@@ -117,7 +117,7 @@ erDiagram
 |--------|------|-------|
 | id | uuid PK | |
 | tenant_id | uuid | **No cascading FK.** The row outlives the tenant's data as evidence of deletion. |
-| requested_by | uuid | |
+| requested_by | uuid NULL | [D] nullable until the owner request flow exists (week-2 skeleton, migration `tenancy/0003`) |
 | requested_at, grace_until | timestamptz | grace period 30 days (provisional, pending legal review; U13) |
 | status | text CHECK (scheduled, purging, completed, failed, canceled) | |
 | completed_at | timestamptz NULL | |
@@ -136,7 +136,7 @@ erDiagram
 | last_error | text NULL | |
 | updated_at | timestamptz | |
 
-These are platform tables. They're accessed by the purge worker's role (which bypasses RLS), not through tenant-scoped sessions.
+These are platform tables. They're accessed by the purge worker's role (which bypasses RLS), not through tenant-scoped sessions. Implemented (week-2 skeleton): forced RLS with no policies, grants to `menux_platform` only; a unique partial index allows one open (`scheduled`/`purging`) job per tenant.
 
 ### 4.2 `identity`
 | Table | Key columns | Notes |
@@ -209,8 +209,9 @@ Open: is the platform the merchant of record or a marketplace facilitator? Do pl
 Retention: 1 year hot (proposed), then exported to S3 (Object Lock for tamper evidence). App role has INSERT only.
 
 ### 4.8 Messaging (per schema)
-- `<schema>.outbox`: id, type, payload jsonb, occurred_at, published_at NULL, attempts. Index on `published_at IS NULL`.
-- `<schema>.inbox` (processed messages): message_id PK, handler, processed_at.
+- `<schema>.outbox`: id, **queue**, type, **tenant_id NULL**, payload jsonb, occurred_at, published_at NULL, attempts. Partial index on unsent rows. [D] week 2: `queue` routes the message and `tenant_id` becomes the SQS `tenantId` attribute without parsing the payload. `menux_app` may only INSERT, and only for the selected tenant (RLS `WITH CHECK`); the relay (`menux_platform`) reads and marks rows.
+- `<schema>.inbox` (processed messages): message_id, handler, **tenant_id NULL**, processed_at; PK **(message_id, handler)**. [D] week 2: one event can feed several in-process handlers; `tenant_id` lets RLS scope inbox rows like other tenant rows.
+- First implemented in `tenancy` (migration `tenancy/0003`); other modules add theirs when they first publish or consume messages.
 
 ## 5. Key indexes (initial)
 | Table | Index | Purpose |

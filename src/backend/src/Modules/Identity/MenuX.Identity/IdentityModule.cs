@@ -1,5 +1,6 @@
 using MenuX.Identity.Contracts;
 using MenuX.Identity.Infrastructure;
+using MenuX.Infrastructure.Deletion;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MenuX.Identity;
@@ -11,6 +12,14 @@ public static class IdentityModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IIdentityApi, IdentityApi>();
+        return services;
+    }
+
+    /// <summary>Worker-only services: the identity tenant purge (needs AddMenuXPlatformPersistence).</summary>
+    public static IServiceCollection AddIdentityWorker(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddSingleton<ITenantDataPurge, IdentityTenantPurge>();
         return services;
     }
 }

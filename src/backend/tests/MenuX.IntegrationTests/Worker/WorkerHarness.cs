@@ -1,0 +1,196 @@
+using Amazon.SQS;
+using Amazon.SQS.Model;
+using MenuX.Host.Worker;
+using MenuX.Infrastructure.Messaging;
+using MenuX.Infrastructure.Tenancy;
+using MenuX.Tenancy.Deletion;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using Testcontainers.LocalStack;
+
+[assembly: AssemblyFixture(typeof(MenuX.IntegrationTests.Worker.LocalStackFixture))]
+
+namespace MenuX.IntegrationTests.Worker;
+
+/// <summary>
+/// LocalStack with SQS, same image as compose.yaml (4.14.0, no token; versions.md §1.1). Local/CI only,
+/// dummy credentials, test data only.
+/// </summary>
+public sealed class LocalStackFixture : IAsyncLifetime
+{
+    private readonly LocalStackContainer _container = new LocalStackBuilder("localstack/localstack:4.14.0")
+        .WithEnvironment("SERVICES", "sqs")
+        .WithEnvironment("SQS_ENDPOINT_STRATEGY", "path")
+        .Build();
+
+    public string ServiceUrl => _container.GetConnectionString();
+
+    public async ValueTask InitializeAsync() => await _container.StartAsync();
+
+    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+}
+
+/// <summary>
+/// Worker tests share one PostgreSQL database, and the relay and supervisor work across all tenants, so
+/// they run one at a time.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class WorkerTestGroup
+{
+    public const string Name = "Worker";
+}
+
+/// <summary>
+/// The worker's real composition (<see cref="WorkerComposition"/>) without hosted services, so a test
+/// drives the relay, consumers and supervisor step by step. Each harness gets its own queue prefix.
+/// </summary>
+public sealed class WorkerHarness : IAsyncDisposable
+{
+    private readonly ServiceProvider _provider;
+
+    private WorkerHarness(ServiceProvider provider) => _provider = provider;
+
+    public IServiceProvider Services => _provider;
+
+    public IAmazonSQS Sqs => _provider.GetRequiredService<IAmazonSQS>();
+
+    public SqsOptions SqsOptions => _provider.GetRequiredService<IOptions<SqsOptions>>().Value;
+
+    public static async Task<WorkerHarness> CreateAsync(
+        PostgresFixture db, LocalStackFixture localStack, Action<IServiceCollection>? configure = null,
+        IDictionary<string, string?>? settings = null)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:App"] = db.App(),
+            ["ConnectionStrings:Platform"] = db.PlatformConnectionString,
+            ["Sqs:ServiceUrl"] = localStack.ServiceUrl,
+            ["Sqs:QueuePrefix"] = $"t{Guid.NewGuid():N}"[..12],
+            ["Sqs:WaitTimeSeconds"] = "1",
+            ["Sqs:RetryBaseDelaySeconds"] = "0",
+            ["Sqs:VisibilityTimeoutSeconds"] = "30",
+            ["TenantDeletion:QuietPeriod"] = "00:00:00",
+        };
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            values[key] = value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMenuXWorker(configuration, runBackgroundServices: false);
+        configure?.Invoke(services);
+        var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+        var harness = new WorkerHarness(provider);
+        await SqsQueueProvisioner.EnsureQueuesAsync(harness.Sqs, harness.SqsOptions);
+        return harness;
+    }
+
+    public Task<int> RelayAsync() => _provider.GetRequiredService<OutboxRelay>().RelayOnceAsync();
+
+    public Task<int> PollAsync(string queue) => _provider.GetRequiredService<SqsMessageProcessor>().PollOnceAsync(queue, waitTimeSeconds: 1);
+
+    /// <summary>Polls until a receive returns nothing.</summary>
+    public async Task<int> DrainAsync(string queue, int maxPolls = 20)
+    {
+        var total = 0;
+        for (var i = 0; i < maxPolls; i++)
+        {
+            var received = await PollAsync(queue);
+            if (received == 0)
+            {
+                return total;
+            }
+
+            total += received;
+        }
+
+        throw new InvalidOperationException($"Queue {queue} did not drain after {maxPolls} polls.");
+    }
+
+    public Task RunSupervisorAsync() => _provider.GetRequiredService<TenantDeletionSupervisor>().RunOnceAsync();
+
+    /// <summary>Writes an outbox message as the application role for <paramref name="tenantId"/>, committed.</summary>
+    public async Task<Guid> EnqueueAsync(Guid tenantId, OutboundMessage message)
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextSetter>().Apply(new TenantContextValues(tenantId, null));
+        var id = await scope.ServiceProvider.GetRequiredService<IOutbox>().EnqueueAsync(TenancyOutbox.Schema, message);
+        await scope.ServiceProvider.GetRequiredService<MenuX.Infrastructure.Persistence.PostgresUnitOfWork>().CommitAsync();
+        return id;
+    }
+
+    public async Task<string> QueueUrlAsync(string queue) => (await Sqs.GetQueueUrlAsync(SqsOptions.QueueName(queue))).QueueUrl;
+
+    public async Task<string> DeadLetterUrlAsync(string queue) => (await Sqs.GetQueueUrlAsync(SqsOptions.DeadLetterQueueName(queue))).QueueUrl;
+
+    /// <summary>Approximate visible + in-flight counts.</summary>
+    public async Task<(int Visible, int InFlight)> CountAsync(string url)
+    {
+        var attributes = await Sqs.GetQueueAttributesAsync(url, ["ApproximateNumberOfMessages", "ApproximateNumberOfMessagesNotVisible"]);
+        return (attributes.ApproximateNumberOfMessages, attributes.ApproximateNumberOfMessagesNotVisible);
+    }
+
+    public async Task<List<Message>> PeekAsync(string url, int waitSeconds = 1)
+    {
+        var response = await Sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+        {
+            QueueUrl = url,
+            MaxNumberOfMessages = 10,
+            WaitTimeSeconds = waitSeconds,
+            VisibilityTimeout = 0,
+            MessageAttributeNames = ["All"],
+            MessageSystemAttributeNames = ["All"],
+        });
+        return response.Messages ?? [];
+    }
+
+    public ValueTask DisposeAsync() => _provider.DisposeAsync();
+}
+
+/// <summary>Superuser SQL helpers for setting up and checking data across tenants.</summary>
+public static class Sql
+{
+    public static async Task<T> ScalarAsync<T>(string connectionString, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        var result = await command.ExecuteScalarAsync();
+        return (T)Convert.ChangeType(result!, typeof(T), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public static async Task ExecuteAsync(string connectionString, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Creates a tenant directly (superuser) with the given status; returns its ID.</summary>
+    public static async Task<Guid> CreateTenantAsync(string admin, string status = "active")
+    {
+        var id = Guid.CreateVersion7();
+        await ExecuteAsync(admin, """
+            INSERT INTO tenancy.tenants (id, slug, legal_name, display_name, business_type, country_code, default_currency,
+                default_language, supported_languages, status, market_pack, home_region)
+            VALUES (@id, @slug, 'Test Ltd', 'Test', 'restaurant', 'US', 'USD', 'en-US', ARRAY['en-US'], @status, 'us-pilot', 'us-east-1')
+            """, ("id", id), ("slug", $"t-{id:N}"), ("status", status));
+        return id;
+    }
+}

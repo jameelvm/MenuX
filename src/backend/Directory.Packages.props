@@ -8,11 +8,14 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
+    <!-- Background jobs on Amazon SQS (ADR-18, week 2). Local: LocalStack 4.14.0 only, until the final AWS phase. -->
+    <PackageVersion Include="AWSSDK.SQS" Version="4.1.0.2" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test-only packages. -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.Keycloak" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.LocalStack" Version="4.17.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />

@@ -15,6 +15,8 @@ Tags: [S] stated · [D] derived · [A] assumption · [R] recommendation.
 | PostgreSQL (Docker) | **postgres:18.6-alpine** | `compose.yaml` | RDS for PostgreSQL release calendar: latest major **18** (18.1 GA 2025-11-14; latest minor listed **18.6**, 2026-08-25). Community PostgreSQL 19.0 is out, but RDS is not offering 19 yet (RDS adds a major within 30 days of x.1) | Same major as RDS, as doc 10 §3 requires. Npgsql 10.0.4 targets net10.0 and supports PostgreSQL 18. **RDS PostgreSQL 18 availability in `us-east-1` (the test region): pending AWS**, checked with `aws rds describe-db-engine-versions` in the final AWS phase (doc 10 §12.7, A3). |
 | DynamoDB Local | **amazon/dynamodb-local:3.3.2** | `compose.yaml` | Docker Hub | Verified locally: conditional `TransactWriteItems` (a repeated write is cancelled with `ConditionalCheckFailed`) and a keys-only GSI query |
 | LocalStack (S3) | **localstack/localstack:4.14.0** | `compose.yaml` | LocalStack blog: since **2026-03-23** the LocalStack image requires an auth token (free "Hobby" tier needs an account; CI credits not included) | Verified locally: 4.14.0 starts **without** a token; S3 bucket versioning works; `PUT` with `If-None-Match: *` returns 200, then **412** on repeat. Pinned images get no backported fixes. **Decision needed** (§4). |
+| AWS SDK for .NET — SQS | **AWSSDK.SQS 4.1.0.2** (published 2026-11-17) | `Directory.Packages.props` | NuGet | Week 2 (ADR-18). Emulator only until the final AWS phase: `Sqs:ServiceUrl` is required and the client uses explicit dummy credentials, never the default credential chain or `~/.aws` |
+| Testcontainers LocalStack | **Testcontainers.LocalStack 4.17.0** | `Directory.Packages.props` | NuGet | Test-only; same 4.14.0 image as `compose.yaml`, `SERVICES=sqs` |
 | Mailpit | **axllent/mailpit:v1.34.0** | `compose.yaml` | Docker Hub | Verified locally: SMTP message received |
 | Angular | **22.3.0** (`@angular/*` ^22.3.0, exact versions in `package-lock.json`) | `src/frontend/package.json` | npm `@angular/cli`; angular.dev releases: active support to 2027-06-30, LTS to 2028-06-30. Angular 23 targeted for about June 2027 (12-month cycle) | Workspace `menux` with `admin` (prefix `adm`) and `public` (prefix `pub`); TypeScript ~6.0, Vitest. Verified: `npm ci` (0 vulnerabilities), both builds and unit tests pass |
 | Node.js | **24.22.3** (24 "Krypton" LTS, 2026-11-10) | `src/frontend/.nvmrc` (CI reads it) | nodejs.org release index; Angular CLI 22.3 requires Node `^22.22.3`, `^24.15.0` or `>=26` | Installed locally 2026-11-21 with `winget install OpenJS.NodeJS.24 --version 24.22.3` (winget's `OpenJS.NodeJS.LTS` now installs Node 26) |
@@ -40,9 +42,11 @@ Tags: [S] stated · [D] derived · [A] assumption · [R] recommendation.
 
 **What it has been verified for (2026-11-21):** S3 bucket versioning, and conditional `PUT` with `If-None-Match: *` (200, then 412 on repeat).
 
+**SQS, verified 2026-11-25 (week 2; automated in `SqsEmulatorBehaviourTests`):** queue attributes (redrive policy with `maxReceiveCount = 5`, DLQ retention 14 days, visibility timeout); long polling (an empty receive waits, a message arriving mid-wait is returned promptly); visibility timeout (hidden while it runs, redelivered with `ApproximateReceiveCount = 2`); `ChangeMessageVisibility(0)` releases a message immediately; a message moves to the DLQ after exactly 5 failed receives; DLQ redrive with `StartMessageMoveTask` returns it to the source queue. `SQS_ENDPOINT_STRATEGY=path` makes queue URLs follow the request host (no public DNS name needed). Still to confirm against real AWS: doc 10 §12.7, A5.
+
 **Reassess before depending on unsupported or newer AWS API behaviour [R]:**
 1. Before any test relies on an S3 or AWS feature beyond the verified list above. If it isn't emulated correctly, the test could pass locally and fail on AWS.
-2. When adding any further AWS service to the local stack. Today it runs S3 only. **Triggered by ADR-18 (accepted 2026-11-21):** SQS will be added to this same image in **week 2** (product owner's choice: no image switch, no token). At that point verify DLQ redrive, visibility timeout, `ChangeMessageVisibility` and long polling before relying on them.
+2. When adding any further AWS service to the local stack. Today it runs S3 and SQS (SQS added 2026-11-25, verified as listed above). **Triggered by ADR-18 (accepted 2026-11-21):** SQS will be added to this same image in **week 2** (product owner's choice: no image switch, no token). At that point verify DLQ redrive, visibility timeout, `ChangeMessageVisibility` and long polling before relying on them.
 3. At the latest before the first AWS environment (week 9), when integration tests can also run against real AWS.
 
 **Options at reassessment:**
@@ -56,7 +60,7 @@ Tags: [S] stated · [D] derived · [A] assumption · [R] recommendation.
 |-----------|---------|--------|-------|
 | EF Core | **10.0.15** | NuGet | EF Core **11.0.0** is out but targets **net11.0** only, so it can't be used on .NET 10 LTS. Stay on 10.0.x. |
 | Npgsql EF Core provider | **10.0.4** (net10.0) | NuGet | Matches EF Core 10 |
-| AWS SDK for .NET | v4: AWSSDK.DynamoDBv2 **4.1.0.3**, AWSSDK.S3 **4.1.2**, AWSSDK.SecurityToken **4.1.1.1** | NuGet | Current major is v4 |
+| AWS SDK for .NET | v4 (AWSSDK.SQS now pinned, §1): AWSSDK.DynamoDBv2 **4.1.0.3**, AWSSDK.S3 **4.1.2**, AWSSDK.SecurityToken **4.1.1.1** | NuGet | Current major is v4 |
 | Keycloak | **26.8.2** | Docker Hub `keycloak/keycloak` | **Pinned in `compose.yaml` and the BFF tests (week 2, ADR-06 accepted)**; local only, never deployed |
 | Terraform + AWS provider | Terraform **1.17.2** (installed locally 2026-11-21; HashiCorp binary, GPG signature and SHA-256 verified); `hashicorp/aws` **6.73.0** (latest, 2026-11-11) | releases.hashicorp.com; registry.terraform.io | Nothing pinned in the repository or CI yet. Pin `required_version = "~> 1.17.0"` and provider `~> 6.73` with a committed `.terraform.lock.hcl` when the configuration is prepared; S3 native state locking (`use_lockfile`). Checked offline only (`fmt`, `validate`); **no AWS calls until the final AWS phase** |
 | Anthropic SDK for C# | — | — | Phase 2 |

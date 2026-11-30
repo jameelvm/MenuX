@@ -1,0 +1,77 @@
+using System.Text.Json;
+
+namespace MenuX.Infrastructure.Messaging;
+
+/// <summary>A received SQS message, after the attributes set by the relay have been read.</summary>
+public sealed record InboundMessage(Guid MessageId, string Queue, string Type, Guid? TenantId, string Body, int ReceiveCount)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public T Read<T>() =>
+        JsonSerializer.Deserialize<T>(Body, Json) ?? throw new InvalidOperationException($"Message {MessageId} has an empty body.");
+}
+
+/// <summary>
+/// Handles one message type. Handlers are idempotent and never assume ordering (ADR-18 §6): they load the
+/// current state and act only if it is still actionable. They run in their own DI scope with the tenant
+/// context set from the message; the scope's unit of work is committed when the handler returns.
+/// </summary>
+public interface IMessageHandler
+{
+    Task HandleAsync(InboundMessage message, CancellationToken cancellationToken);
+}
+
+/// <summary>Which tenants a handler runs for (ADR-18 §8).</summary>
+public enum TenantRequirement
+{
+    /// <summary>Default: messages for non-active tenants are acknowledged and dropped (logged).</summary>
+    ActiveTenant,
+
+    /// <summary>Runs whatever the tenant status (tenant deletion tasks only).</summary>
+    AnyStatus,
+}
+
+/// <summary>
+/// A handler registration. <see cref="InboxSchema"/>: de-duplicate by message ID in
+/// <c>&lt;schema&gt;.inbox</c>, in the handler's transaction (events); leave null when the handler is
+/// idempotent through conditional state transitions (jobs).
+/// </summary>
+public sealed record MessageHandlerRegistration(
+    string Queue, string MessageType, Type HandlerType, TenantRequirement TenantRequirement = TenantRequirement.ActiveTenant,
+    string? InboxSchema = null);
+
+/// <summary>All registered handlers, by queue and message type.</summary>
+public sealed class MessageHandlerRegistry
+{
+    private readonly List<MessageHandlerRegistration> _registrations = [];
+
+    public IReadOnlyList<MessageHandlerRegistration> All => _registrations;
+
+    public IEnumerable<string> Queues => _registrations.Select(r => r.Queue).Distinct(StringComparer.Ordinal);
+
+    public void Add(MessageHandlerRegistration registration)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        if (!QueueNames.All.Contains(registration.Queue))
+        {
+            throw new ArgumentException($"Unknown queue '{registration.Queue}'.", nameof(registration));
+        }
+
+        if (registration.InboxSchema is not null && !OutboxSchemas.IsValidName(registration.InboxSchema))
+        {
+            throw new ArgumentException($"Invalid inbox schema '{registration.InboxSchema}'.", nameof(registration));
+        }
+
+        // Job queues have exactly one handler per type; the events queue may fan out to several in-process handlers.
+        if (registration.Queue != QueueNames.Events
+            && _registrations.Any(r => r.Queue == registration.Queue && r.MessageType == registration.MessageType))
+        {
+            throw new InvalidOperationException($"A handler for {registration.Queue}/{registration.MessageType} is already registered.");
+        }
+
+        _registrations.Add(registration);
+    }
+
+    public IReadOnlyList<MessageHandlerRegistration> For(string queue, string messageType) =>
+        [.. _registrations.Where(r => r.Queue == queue && r.MessageType == messageType)];
+}

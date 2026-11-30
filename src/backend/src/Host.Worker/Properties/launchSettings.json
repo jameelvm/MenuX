@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "MenuX.Host.Worker": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

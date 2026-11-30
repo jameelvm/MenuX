@@ -27,6 +27,12 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public string AppConnectionString { get; private set; } = string.Empty;
 
+    /// <summary>Platform role (BYPASSRLS): outbox relay, purge worker, deletion supervisor.</summary>
+    public string PlatformConnectionString { get; private set; } = string.Empty;
+
+    /// <summary>Superuser: test data setup and assertions that must see every tenant.</summary>
+    public string AdminConnectionString { get; private set; } = string.Empty;
+
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
@@ -51,6 +57,8 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         OwnerConnectionString = WithUser(admin, "menux_owner", OwnerPassword);
         AppConnectionString = WithUser(admin, "menux_app", AppPassword);
+        PlatformConnectionString = WithUser(admin, "menux_platform", PlatformPassword);
+        AdminConnectionString = admin;
         await MenuX.Infrastructure.Persistence.SqlMigrationRunner.ApplyAsync(OwnerConnectionString, MigrationCatalog.All);
     }
 
