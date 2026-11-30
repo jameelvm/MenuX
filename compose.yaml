@@ -40,12 +40,15 @@ services:
     # Newer images require an account token. Reassess before relying on newer AWS API behaviour (versions.md §1.1).
     image: localstack/localstack:4.14.0
     environment:
-      SERVICES: s3
+      # sqs added in week 2 (ADR-18): background-job queues + DLQs, created by the worker on start (Sqs:ProvisionQueues).
+      SERVICES: s3,sqs
+      # Queue URLs as http://localhost:4566/<account>/<queue> (no public DNS name needed; works offline).
+      SQS_ENDPOINT_STRATEGY: path
       AWS_DEFAULT_REGION: ${AWS_REGION:-us-east-1}
     ports:
       - "127.0.0.1:${LOCALSTACK_PORT:-4566}:4566"
     healthcheck:
-      test: ['CMD-SHELL', 'curl -fs http://localhost:4566/_localstack/health | grep -Eq "\"s3\": \"(running|available)\""']
+      test: ['CMD-SHELL', 'curl -fs http://localhost:4566/_localstack/health | grep -Eq "\"s3\": \"(running|available)\"" && curl -fs http://localhost:4566/_localstack/health | grep -Eq "\"sqs\": \"(running|available)\""']
       interval: 5s
       timeout: 3s
       retries: 30

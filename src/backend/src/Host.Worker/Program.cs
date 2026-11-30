@@ -1,24 +1,9 @@
-using MenuX.Tenancy;
-using MenuX.Identity;
-using MenuX.Catalog;
-using MenuX.Menus;
-using MenuX.Publishing;
-using MenuX.Media;
-using MenuX.Notifications;
-using MenuX.Audit;
+using MenuX.Host.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-// Work-item pollers and outbox dispatch are added in later weeks (ADR-18 is still Proposed).
-builder.Services
-    .AddTenancyModule()
-    .AddIdentityModule()
-    .AddCatalogModule()
-    .AddMenusModule()
-    .AddPublishingModule()
-    .AddMediaModule()
-    .AddNotificationsModule()
-    .AddAuditModule();
+// Outbox relay, SQS consumers and the tenant deletion supervisor (ADR-18; week 2).
+builder.Services.AddMenuXWorker(builder.Configuration);
 
 var host = builder.Build();
 host.Run();
