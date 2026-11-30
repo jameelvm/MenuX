@@ -1,6 +1,7 @@
 using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Telemetry;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -34,6 +35,8 @@ public sealed partial class TenantDeletionSupervisor(
 
     public async Task RunOnceAsync(CancellationToken cancellationToken = default)
     {
+        // One span per pass; the purge tasks it enqueues continue this trace through the outbox and SQS.
+        using var activity = MenuXTelemetry.Source.StartActivity("tenant deletion supervisor", System.Diagnostics.ActivityKind.Internal, parentContext: default);
         await StartDueJobsAsync(cancellationToken).ConfigureAwait(false);
         await EnqueueDueModulesAsync(cancellationToken).ConfigureAwait(false);
         await FinalizeCompletedJobsAsync(cancellationToken).ConfigureAwait(false);
@@ -79,6 +82,7 @@ public sealed partial class TenantDeletionSupervisor(
                 start.Parameters.AddWithValue("quiet", options.Value.QuietPeriod);
                 start.Parameters.AddWithValue("modules", _modules);
                 await start.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                MenuXTelemetry.DeletionJobs.Add(1, new KeyValuePair<string, object?>("menux.event", "started"));
                 LogJobStarted(logger, jobId, tenantId, _modules.Length);
             }
 
@@ -167,6 +171,7 @@ public sealed partial class TenantDeletionSupervisor(
                 finalize.Parameters.AddWithValue("job", jobId);
                 finalize.Parameters.AddWithValue("tenant", tenantId);
                 await finalize.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                MenuXTelemetry.DeletionJobs.Add(1, new KeyValuePair<string, object?>("menux.event", "completed"));
                 LogJobCompleted(logger, jobId, tenantId);
             }
 

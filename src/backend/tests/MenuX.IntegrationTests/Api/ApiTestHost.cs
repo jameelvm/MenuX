@@ -21,7 +21,7 @@ namespace MenuX.IntegrationTests.Api;
 /// (header X-Test-Sub = subject, fixed issuer) so API tests don't need Keycloak for every user; the real
 /// login is covered end to end by BffLoginTests. Everything after authentication is production code.
 /// </summary>
-public sealed class ApiFactory(PostgresFixture db) : WebApplicationFactory<OidcOptions>
+public sealed class ApiFactory(PostgresFixture db, Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<OidcOptions>
 {
     public const string Issuer = "https://test.idp/realms/menux";
 
@@ -33,6 +33,7 @@ public sealed class ApiFactory(PostgresFixture db) : WebApplicationFactory<OidcO
         {
             ["ConnectionStrings:App"] = db.App(),
             ["Oidc:Authority"] = "https://test.idp/realms/menux",
+            ["OTEL_EXPORTER_OTLP_ENDPOINT"] = string.Empty, // tests capture telemetry in memory; no collector
         }));
         builder.ConfigureTestServices(services =>
         {
@@ -43,6 +44,7 @@ public sealed class ApiFactory(PostgresFixture db) : WebApplicationFactory<OidcO
                 o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
                 o.DefaultChallengeScheme = TestAuthHandler.SchemeName;
             });
+            configureServices?.Invoke(services);
         });
     }
 

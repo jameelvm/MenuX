@@ -17,7 +17,9 @@ public static class AuditEndpoints
     public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
-        api.MapGet("/audit", ListAsync).RequirePermission(Permissions.AuditRead);
+        api.MapGet("/audit", ListAsync).RequirePermission(Permissions.AuditRead)
+            .WithTags("Audit").WithName("ListAuditEvents").WithSummary("The selected tenant's audit trail, newest first (limit 1–200, default 50)")
+            .Produces<List<AuditEventResponse>>();
         return api;
     }
 

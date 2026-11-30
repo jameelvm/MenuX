@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Telemetry;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -52,11 +54,31 @@ public sealed partial class OutboxRelay(
         await using (connection.ConfigureAwait(false))
         await using (transaction.ConfigureAwait(false))
         {
-            var rows = await ReadUnsentAsync(connection, transaction, schema, cancellationToken).ConfigureAwait(false);
+            List<OutboxRow> rows;
+            using (TelemetryServiceCollectionExtensions.SuppressPollingSpans())
+            {
+                rows = await ReadUnsentAsync(connection, transaction, schema, cancellationToken).ConfigureAwait(false);
+            }
+
+            var schemaTag = new KeyValuePair<string, object?>(MenuXTelemetry.Keys.Schema, schema);
+            MenuXTelemetry.OutboxUnsent.Record(rows.Count, schemaTag);
+            MenuXTelemetry.OutboxOldestUnsentAge.Record(
+                rows.Count == 0 ? 0 : Math.Max(0, (DateTimeOffset.UtcNow - rows.Min(r => r.OccurredAt)).TotalSeconds), schemaTag);
             if (rows.Count == 0)
             {
                 return 0;
             }
+
+            // One relay span per pass, linked to each message's producer span (the messages' own traces
+            // continue in the consumer, through the traceparent attribute).
+            using var activity = MenuXTelemetry.Source.StartActivity(
+                "outbox relay", ActivityKind.Internal, parentContext: default,
+                links: rows.Select(r => TracePropagation.Extract(r.TraceParent, r.TraceState))
+                    .Where(c => c != default).Select(c => new ActivityLink(c)));
+            activity?.SetTag(MenuXTelemetry.Keys.Schema, schema);
+            activity?.SetTag(MenuXTelemetry.Keys.MessagingSystem, MenuXTelemetry.SqsSystem);
+            activity?.SetTag(MenuXTelemetry.Keys.MessagingOperation, "send");
+            activity?.SetTag(MenuXTelemetry.Keys.MessagingBatchCount, rows.Count);
 
             var sentIds = new List<Guid>();
             var failedIds = new List<Guid>();
@@ -71,10 +93,14 @@ public sealed partial class OutboxRelay(
                         Entries = [.. chunk.Select(ToEntry)],
                     }, cancellationToken).ConfigureAwait(false);
 
-                    sentIds.AddRange((response.Successful ?? []).Select(s => Guid.ParseExact(s.Id, "N")));
+                    var queueTag = new KeyValuePair<string, object?>(MenuXTelemetry.Keys.MessagingDestination, group.Key);
+                    var successful = response.Successful ?? [];
+                    sentIds.AddRange(successful.Select(s => Guid.ParseExact(s.Id, "N")));
+                    MenuXTelemetry.OutboxSent.Add(successful.Count, queueTag);
                     foreach (var failure in response.Failed ?? [])
                     {
                         failedIds.Add(Guid.ParseExact(failure.Id, "N"));
+                        MenuXTelemetry.OutboxSendFailed.Add(1, queueTag);
                         LogSendFailed(logger, schema, failure.Id, failure.Code, failure.Message);
                     }
                 }
@@ -93,7 +119,7 @@ public sealed partial class OutboxRelay(
 #pragma warning disable CA2100 // Schema names come from OutboxSchemas (validated identifiers).
         await using var command = new NpgsqlCommand(
             $"""
-            SELECT id, queue, type, tenant_id, payload::text FROM {schema}.outbox
+            SELECT id, queue, type, tenant_id, payload::text, occurred_at, trace_parent, trace_state FROM {schema}.outbox
             WHERE published_at IS NULL ORDER BY occurred_at, id LIMIT {RowsPerPass}
             FOR UPDATE SKIP LOCKED
             """, connection, transaction);
@@ -104,7 +130,8 @@ public sealed partial class OutboxRelay(
         {
             rows.Add(new OutboxRow(
                 reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetGuid(3), reader.GetString(4)));
+                reader.IsDBNull(3) ? null : reader.GetGuid(3), reader.GetString(4), reader.GetFieldValue<DateTimeOffset>(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetString(7)));
         }
 
         return rows;
@@ -138,6 +165,16 @@ public sealed partial class OutboxRelay(
             attributes[MessageAttributes.TenantId] = new() { DataType = "String", StringValue = tenantId.ToString() };
         }
 
+        if (row.TraceParent is { } traceParent)
+        {
+            attributes[TracePropagation.TraceParent] = new() { DataType = "String", StringValue = traceParent };
+        }
+
+        if (row.TraceState is { Length: > 0 } traceState)
+        {
+            attributes[TracePropagation.TraceState] = new() { DataType = "String", StringValue = traceState };
+        }
+
         return new SendMessageBatchRequestEntry
         {
             Id = row.Id.ToString("N", CultureInfo.InvariantCulture),
@@ -149,7 +186,8 @@ public sealed partial class OutboxRelay(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox {Schema}: SQS rejected message {MessageId} ({Code}: {Reason}); it stays unsent")]
     private static partial void LogSendFailed(ILogger logger, string schema, string messageId, string code, string reason);
 
-    private sealed record OutboxRow(Guid Id, string Queue, string Type, Guid? TenantId, string Payload);
+    private sealed record OutboxRow(
+        Guid Id, string Queue, string Type, Guid? TenantId, string Payload, DateTimeOffset OccurredAt, string? TraceParent, string? TraceState);
 }
 
 /// <summary>Runs the relay continuously in the worker.</summary>

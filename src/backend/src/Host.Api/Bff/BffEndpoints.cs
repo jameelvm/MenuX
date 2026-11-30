@@ -11,14 +11,16 @@ public static class BffEndpoints
     public static IEndpointRouteBuilder MapBff(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var bff = app.MapGroup("/bff");
+        var bff = app.MapGroup("/bff").WithTags("Session (BFF)");
 
         // Starts the server-side OIDC login. Only local return URLs are accepted (no open redirect).
         bff.MapGet("/login", (string? returnUrl) =>
             Results.Challenge(
                 new AuthenticationProperties { RedirectUri = IsLocalUrl(returnUrl) ? returnUrl : "/" },
                 [OpenIdConnectDefaults.AuthenticationScheme]))
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .WithName("Login").WithSummary("Start the server-side sign-in (redirects to the identity provider)")
+            .Produces(StatusCodes.Status302Found);
 
         // The SPA calls this on start: 200 with the session (and a fresh anti-forgery token) or 401.
         bff.MapGet("/session", (HttpContext context, ClaimsPrincipal user) =>
@@ -28,7 +30,9 @@ public static class BffEndpoints
                     user.FindFirstValue(BffAuthentication.IssuerClaim) ?? string.Empty,
                     user.FindFirstValue(BffAuthentication.SubjectClaim) ?? string.Empty));
             })
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithName("GetSession").WithSummary("Current session; also issues the anti-forgery token cookie")
+            .Produces<SessionResponse>();
 
         // Ends the local session and the identity-provider session. State-changing: anti-forgery required.
         bff.MapPost("/logout", () =>
@@ -36,7 +40,9 @@ public static class BffEndpoints
                     new AuthenticationProperties { RedirectUri = "/" },
                     [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]))
             .RequireAuthorization()
-            .AddEndpointFilter(AntiforgeryValidation.RequireAntiforgeryToken);
+            .AddEndpointFilter(AntiforgeryValidation.RequireAntiforgeryToken)
+            .WithName("Logout").WithSummary("End the local and identity-provider session")
+            .Produces(StatusCodes.Status302Found);
 
         return app;
     }

@@ -1,7 +1,9 @@
 using MenuX.Tenancy;
 using MenuX.Host.Api.Bff;
 using MenuX.Host.Api.Tenancy;
+using MenuX.Host.Api.OpenApi;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Telemetry;
 using MenuX.Tenancy.Endpoints;
 using MenuX.Identity.Endpoints;
 using MenuX.Audit.Endpoints;
@@ -14,6 +16,10 @@ using MenuX.Notifications;
 using MenuX.Audit;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// OpenTelemetry: traces, metrics and logs over OTLP (Aspire Dashboard locally; ADOT → CloudWatch/X-Ray later).
+builder.Services.AddMenuXTelemetry(builder.Configuration, "menux-api");
+builder.Services.AddMenuXOpenApi();
 
 // PostgreSQL as the application role (no BYPASSRLS), one transaction per request (doc 09 §4.2).
 builder.Services.AddMenuXPersistence(sp =>
@@ -37,12 +43,20 @@ builder.Services.AddMenuXBff(builder.Configuration);
 
 var app = builder.Build();
 
+app.UseMenuXCorrelation();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseMenuXTenantTelemetry();
+
+if (app.Environment.IsDevelopment())
+{
+    // OpenAPI document at /openapi/v1.json (committed copy: docs/api/openapi.v1.json).
+    app.MapOpenApi().AllowAnonymous();
+}
 
 // Liveness only.
-app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous().ExcludeFromDescription();
 app.MapBff();
 
 // Admin API: authenticated; writes need the anti-forgery token and pass the tenant-status gate;

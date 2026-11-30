@@ -211,6 +211,7 @@ Retention: 1 year hot (proposed), then exported to S3 (Object Lock for tamper ev
 ### 4.8 Messaging (per schema)
 - `<schema>.outbox`: id, **queue**, type, **tenant_id NULL**, payload jsonb, occurred_at, published_at NULL, attempts. Partial index on unsent rows. [D] week 2: `queue` routes the message and `tenant_id` becomes the SQS `tenantId` attribute without parsing the payload. `menux_app` may only INSERT, and only for the selected tenant (RLS `WITH CHECK`); the relay (`menux_platform`) reads and marks rows.
 - `<schema>.inbox` (processed messages): message_id, handler, **tenant_id NULL**, processed_at; PK **(message_id, handler)**. [D] week 2: one event can feed several in-process handlers; `tenant_id` lets RLS scope inbox rows like other tenant rows.
+- `<schema>.outbox` also has **trace_parent, trace_state** (text NULL; migration `tenancy/0004`, slice 5): the producer span's W3C trace context, copied by the relay into SQS message attributes so the consumer continues the trace. Every new outbox table needs these columns.
 - First implemented in `tenancy` (migration `tenancy/0003`); other modules add theirs when they first publish or consume messages.
 
 ## 5. Key indexes (initial)

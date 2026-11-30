@@ -85,6 +85,9 @@ public sealed class WorkerHarness : IAsyncDisposable
         configure?.Invoke(services);
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
+        // As the host would: build the telemetry providers so spans and metrics are recorded.
+        _ = provider.GetService<OpenTelemetry.Trace.TracerProvider>();
+        _ = provider.GetService<OpenTelemetry.Metrics.MeterProvider>();
         var harness = new WorkerHarness(provider);
         await SqsQueueProvisioner.EnsureQueuesAsync(harness.Sqs, harness.SqsOptions);
         return harness;

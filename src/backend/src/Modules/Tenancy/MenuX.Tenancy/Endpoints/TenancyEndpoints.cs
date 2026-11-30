@@ -38,14 +38,31 @@ public static partial class TenancyEndpoints
     public static IEndpointRouteBuilder MapTenancyEndpoints(this IEndpointRouteBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
-        api.MapGet("/me/tenants", ListMyTenantsAsync);
-        api.MapPost("/tenants", CreateTenantAsync);
-        api.MapGet("/tenant", GetTenantAsync).RequireTenant();
-        api.MapPut("/tenant", UpdateTenantAsync).RequirePermission(Permissions.TenantManage);
-        api.MapGet("/locations", ListLocationsAsync).RequireTenant();
-        api.MapGet("/locations/{locationId:guid}", GetLocationAsync).RequireTenant();
-        api.MapPost("/locations", CreateLocationAsync).RequirePermission(Permissions.LocationManage);
-        api.MapPut("/locations/{locationId:guid}", UpdateLocationAsync).RequirePermission(Permissions.LocationManage);
+        var tenancy = api.MapGroup(string.Empty).WithTags("Tenancy");
+        tenancy.MapGet("/me/tenants", ListMyTenantsAsync)
+            .WithName("ListMyTenants").WithSummary("Tenants the signed-in user belongs to (tenant picker)")
+            .Produces<List<TenantSummary>>();
+        tenancy.MapPost("/tenants", CreateTenantAsync)
+            .WithName("CreateTenant").WithSummary("Self-service signup: create a tenant and become its Owner (verified email required)")
+            .Produces<TenantResponse>(StatusCodes.Status201Created).ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict);
+        tenancy.MapGet("/tenant", GetTenantAsync).RequireTenant()
+            .WithName("GetTenant").WithSummary("The selected tenant's profile")
+            .Produces<TenantResponse>();
+        tenancy.MapPut("/tenant", UpdateTenantAsync).RequirePermission(Permissions.TenantManage)
+            .WithName("UpdateTenant").WithSummary("Update the selected tenant's profile")
+            .Produces<TenantResponse>().ProducesValidationProblem();
+        tenancy.MapGet("/locations", ListLocationsAsync).RequireTenant()
+            .WithName("ListLocations").WithSummary("Locations of the selected tenant (limited to the member's location scope)")
+            .Produces<List<LocationResponse>>();
+        tenancy.MapGet("/locations/{locationId:guid}", GetLocationAsync).RequireTenant()
+            .WithName("GetLocation").WithSummary("One location of the selected tenant")
+            .Produces<LocationResponse>();
+        tenancy.MapPost("/locations", CreateLocationAsync).RequirePermission(Permissions.LocationManage)
+            .WithName("CreateLocation").WithSummary("Add a location (outlet) to the selected tenant")
+            .Produces<LocationResponse>(StatusCodes.Status201Created).ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict);
+        tenancy.MapPut("/locations/{locationId:guid}", UpdateLocationAsync).RequirePermission(Permissions.LocationManage)
+            .WithName("UpdateLocation").WithSummary("Update a location")
+            .Produces<LocationResponse>().ProducesValidationProblem();
         return api;
     }
 
