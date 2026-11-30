@@ -1,0 +1,1546 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "MenuX Admin API",
+    "description": "Admin API for the MenuX back office. Sign in through \u0060GET /bff/login\u0060; the browser then sends the HttpOnly session cookie automatically. Writes need the \u0060X-XSRF-TOKEN\u0060 header (value of the \u0060__Host-XSRF-TOKEN\u0060 cookie issued by \u0060GET /bff/session\u0060). Tenant-scoped endpoints need \u0060X-Tenant-Id\u0060. Errors use RFC 9457 problem details.",
+    "version": "v1"
+  },
+  "paths": {
+    "/bff/login": {
+      "get": {
+        "tags": [
+          "Session (BFF)"
+        ],
+        "summary": "Start the server-side sign-in (redirects to the identity provider)",
+        "operationId": "Login",
+        "parameters": [
+          {
+            "name": "returnUrl",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Found"
+          }
+        }
+      }
+    },
+    "/bff/session": {
+      "get": {
+        "tags": [
+          "Session (BFF)"
+        ],
+        "summary": "Current session; also issues the anti-forgery token cookie",
+        "operationId": "GetSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/bff/logout": {
+      "post": {
+        "tags": [
+          "Session (BFF)"
+        ],
+        "summary": "End the local and identity-provider session",
+        "operationId": "Logout",
+        "responses": {
+          "302": {
+            "description": "Found"
+          },
+          "403": {
+            "description": "Missing or invalid anti-forgery token, the business is read-only (suspended or being deleted), or the action isn\u0027t allowed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/me/tenants": {
+      "get": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Tenants the signed-in user belongs to (tenant picker)",
+        "operationId": "ListMyTenants",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TenantSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/tenants": {
+      "post": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Self-service signup: create a tenant and become its Owner (verified email required)",
+        "operationId": "CreateTenant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or invalid anti-forgery token, the business is read-only (suspended or being deleted), or the action isn\u0027t allowed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/tenant": {
+      "get": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "The selected tenant\u0027s profile",
+        "operationId": "GetTenant",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Update the selected tenant\u0027s profile",
+        "description": "Requires permission \u0060tenant.manage\u0060.",
+        "operationId": "UpdateTenant",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060tenant.manage\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/locations": {
+      "get": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Locations of the selected tenant (limited to the member\u0027s location scope)",
+        "operationId": "ListLocations",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Add a location (outlet) to the selected tenant",
+        "description": "Requires permission \u0060location.manage\u0060.",
+        "operationId": "CreateLocation",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLocationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060location.manage\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/locations/{locationId}": {
+      "get": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "One location of the selected tenant",
+        "operationId": "GetLocation",
+        "parameters": [
+          {
+            "name": "locationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Update a location",
+        "description": "Requires permission \u0060location.manage\u0060.",
+        "operationId": "UpdateLocation",
+        "parameters": [
+          {
+            "name": "locationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLocationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060location.manage\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "The signed-in user\u0027s profile",
+        "operationId": "GetMe",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/roles": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "System roles and the selected tenant\u0027s custom roles",
+        "description": "Requires permission \u0060member.manage\u0060.",
+        "operationId": "ListRoles",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060member.manage\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/members": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "Members of the selected tenant with their roles",
+        "description": "Requires permission \u0060member.manage\u0060.",
+        "operationId": "ListMembers",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060member.manage\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/members/{membershipId}/roles": {
+      "put": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "Replace a member\u0027s roles (only an Owner can grant or remove Owner)",
+        "description": "Requires permission \u0060member.manage\u0060.",
+        "operationId": "ReplaceMemberRoles",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceRolesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaceRolesResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060member.manage\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/audit": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "The selected tenant\u0027s audit trail, newest first (limit 1\u2013200, default 50)",
+        "description": "Requires permission \u0060audit.read\u0060.",
+        "operationId": "ListAuditEvents",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEventResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060audit.read\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AuditEventResponse": {
+        "required": [
+          "id",
+          "occurredAt",
+          "actorType",
+          "actorId",
+          "action",
+          "targetType",
+          "targetId",
+          "metadata"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorType": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "metadata": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateLocationRequest": {
+        "required": [
+          "slug",
+          "name",
+          "locationType",
+          "timezone",
+          "currency"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "locationType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CreateTenantRequest": {
+        "required": [
+          "slug",
+          "displayName",
+          "legalName",
+          "businessType",
+          "countryCode",
+          "supportedLanguages"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "businessType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "countryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supportedLanguages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "LocationResponse": {
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "locationType",
+          "timezone",
+          "currency",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "locationType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "MemberResponse": {
+        "required": [
+          "membershipId",
+          "status",
+          "userId",
+          "email",
+          "displayName",
+          "roles"
+        ],
+        "type": "object",
+        "properties": {
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MeResponse": {
+        "required": [
+          "id",
+          "email",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ReplaceRolesRequest": {
+        "required": [
+          "roleKeys"
+        ],
+        "type": "object",
+        "properties": {
+          "roleKeys": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReplaceRolesResponse": {
+        "required": [
+          "roles"
+        ],
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RoleResponse": {
+        "required": [
+          "key",
+          "name",
+          "isSystem"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isSystem": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SessionResponse": {
+        "required": [
+          "issuer",
+          "subject"
+        ],
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "TenantResponse": {
+        "required": [
+          "id",
+          "slug",
+          "legalName",
+          "displayName",
+          "businessType",
+          "countryCode",
+          "defaultCurrency",
+          "defaultLanguage",
+          "supportedLanguages",
+          "status",
+          "planKey",
+          "marketPack",
+          "subscriptionStatus",
+          "trialEndsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "businessType": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "defaultCurrency": {
+            "type": "string"
+          },
+          "defaultLanguage": {
+            "type": "string"
+          },
+          "supportedLanguages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "planKey": {
+            "type": "string"
+          },
+          "marketPack": {
+            "type": "string"
+          },
+          "subscriptionStatus": {
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "TenantSummary": {
+        "required": [
+          "id",
+          "slug",
+          "displayName",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateLocationRequest": {
+        "required": [
+          "name",
+          "locationType",
+          "timezone",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "locationType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "UpdateTenantRequest": {
+        "required": [
+          "displayName",
+          "legalName",
+          "supportedLanguages"
+        ],
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supportedLanguages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "description": "BFF session cookie set after sign-in (HttpOnly, Secure, SameSite=Strict; holds no tokens readable by the browser).",
+        "name": "__Host-menux-session",
+        "in": "cookie"
+      },
+      "antiforgery": {
+        "type": "apiKey",
+        "description": "Anti-forgery token for POST/PUT/PATCH/DELETE: the value of the __Host-XSRF-TOKEN cookie.",
+        "name": "X-XSRF-TOKEN",
+        "in": "header"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Session (BFF)"
+    },
+    {
+      "name": "Tenancy"
+    },
+    {
+      "name": "Identity"
+    },
+    {
+      "name": "Audit"
+    }
+  ]
+}

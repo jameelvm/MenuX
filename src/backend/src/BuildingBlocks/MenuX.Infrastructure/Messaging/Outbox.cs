@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Telemetry;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -71,9 +73,24 @@ public static class OutboxWriter
         }
 
         var id = Guid.CreateVersion7();
+
+        // Producer span: its context travels with the message (outbox row → SQS attributes → consumer span).
+        using var activity = MenuXTelemetry.Source.StartActivity($"{message.Queue} publish", ActivityKind.Producer);
+        activity?.SetTag(MenuXTelemetry.Keys.MessagingSystem, MenuXTelemetry.SqsSystem);
+        activity?.SetTag(MenuXTelemetry.Keys.MessagingOperation, "create");
+        activity?.SetTag(MenuXTelemetry.Keys.MessagingDestination, message.Queue);
+        activity?.SetTag(MenuXTelemetry.Keys.MessagingMessageId, id.ToString());
+        activity?.SetTag(MenuXTelemetry.Keys.MessageType, message.Type);
+        if (message.TenantId is Guid tenant)
+        {
+            activity?.SetTag(MenuXTelemetry.Keys.TenantId, tenant.ToString());
+        }
+
+        var (traceParent, traceState) = TracePropagation.Inject(activity?.Context ?? Activity.Current?.Context ?? default);
+
 #pragma warning disable CA2100 // The schema name is validated above (lowercase identifier); values are parameters.
         await using var command = new NpgsqlCommand(
-            $"INSERT INTO {schema}.outbox (id, queue, type, tenant_id, payload) VALUES (@id, @queue, @type, @tenant, @payload)",
+            $"INSERT INTO {schema}.outbox (id, queue, type, tenant_id, payload, trace_parent, trace_state) VALUES (@id, @queue, @type, @tenant, @payload, @tp, @ts)",
             connection, transaction);
 #pragma warning restore CA2100
         command.Parameters.AddWithValue("id", id);
@@ -81,6 +98,8 @@ public static class OutboxWriter
         command.Parameters.AddWithValue("type", message.Type);
         command.Parameters.AddWithValue("tenant", (object?)message.TenantId ?? DBNull.Value);
         command.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(message.Payload, Json) });
+        command.Parameters.AddWithValue("tp", (object?)traceParent ?? DBNull.Value);
+        command.Parameters.AddWithValue("ts", (object?)traceState ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return id;
     }

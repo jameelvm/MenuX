@@ -2,6 +2,7 @@
 # Local only: ports bind to 127.0.0.1; no real tenant data; placeholder credentials from .env.
 # Image versions are pinned; see docs/architecture/versions.md for how they were chosen.
 # Keycloak: local OIDC provider for the admin BFF (ADR-06, week 2); Cognito replaces it in AWS.
+# Aspire Dashboard: local OpenTelemetry viewer (week 2); the API and worker export OTLP to port 4317.
 name: menux
 
 services:
@@ -70,6 +71,18 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+
+  aspire-dashboard:
+    # Local telemetry viewer (week 2 slice 5): logs, metrics and traces from the API and worker over OTLP.
+    # UI: http://localhost:18888. Local only, never deployed (CloudWatch/X-Ray via the ADOT collector in week 11).
+    # Anonymous access is acceptable here only because the ports bind to 127.0.0.1, the data is synthetic and
+    # telemetry is redacted before export. Telemetry is kept in memory and lost on restart.
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5
+    environment:
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "127.0.0.1:${ASPIRE_DASHBOARD_PORT:-18888}:18888"
+      - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:18889"
 
   mailpit:
     image: axllent/mailpit:v1.34.0

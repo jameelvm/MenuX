@@ -7,6 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MenuX.IntegrationTests" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Modules\Tenancy\MenuX.Tenancy\MenuX.Tenancy.csproj" />

@@ -1,6 +1,7 @@
 using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Telemetry;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -50,7 +51,16 @@ public sealed partial class PurgeModuleHandler(
                     throw new InvalidOperationException($"Purge of {task.Module} did not converge after {options.Value.MaxPurgePasses} passes.");
                 }
 
-                var count = await purge.PurgeAsync(tenantId, cancellationToken).ConfigureAwait(false);
+                long count;
+                using (var passActivity = MenuXTelemetry.Source.StartActivity($"purge {task.Module}"))
+                {
+                    passActivity?.SetTag(MenuXTelemetry.Keys.Module, task.Module);
+                    passActivity?.SetTag(MenuXTelemetry.Keys.TenantId, tenantId.ToString());
+                    count = await purge.PurgeAsync(tenantId, cancellationToken).ConfigureAwait(false);
+                    passActivity?.SetTag("menux.rows_deleted", count);
+                }
+
+                MenuXTelemetry.PurgeRowsDeleted.Add(count, new KeyValuePair<string, object?>(MenuXTelemetry.Keys.Module, task.Module));
                 if (count == 0)
                 {
                     break;

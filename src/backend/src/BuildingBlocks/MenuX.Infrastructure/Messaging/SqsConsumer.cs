@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Telemetry;
 using MenuX.Infrastructure.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,14 +35,18 @@ public sealed partial class SqsMessageProcessor(
     public async Task<int> PollOnceAsync(string queue, int? waitTimeSeconds = null, CancellationToken cancellationToken = default)
     {
         var url = await queues.GetUrlAsync(queue, cancellationToken).ConfigureAwait(false);
-        var response = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+        ReceiveMessageResponse response;
+        using (TelemetryServiceCollectionExtensions.SuppressPollingSpans()) // idle long polls are not traced
         {
-            QueueUrl = url,
-            MaxNumberOfMessages = options.Value.MaxMessages,
-            WaitTimeSeconds = waitTimeSeconds ?? options.Value.WaitTimeSeconds,
-            MessageAttributeNames = ["All"],
-            MessageSystemAttributeNames = [ReceiveCountAttribute],
-        }, cancellationToken).ConfigureAwait(false);
+            response = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+            {
+                QueueUrl = url,
+                MaxNumberOfMessages = options.Value.MaxMessages,
+                WaitTimeSeconds = waitTimeSeconds ?? options.Value.WaitTimeSeconds,
+                MessageAttributeNames = ["All"],
+                MessageSystemAttributeNames = [ReceiveCountAttribute],
+            }, cancellationToken).ConfigureAwait(false);
+        }
 
         var messages = response.Messages ?? [];
         foreach (var message in messages)
@@ -56,27 +62,63 @@ public sealed partial class SqsMessageProcessor(
         var receiveCount = message.Attributes is { } attrs && attrs.TryGetValue(ReceiveCountAttribute, out var count)
             ? int.Parse(count, CultureInfo.InvariantCulture)
             : 1;
+        var attributes = message.MessageAttributes ?? [];
+        string? Attribute(string name) => attributes.TryGetValue(name, out var value) ? value.StringValue : null;
+
+        // Continue the producer's trace (request → outbox → relay → here), carried in the message attributes.
+        var parent = TracePropagation.Extract(Attribute(TracePropagation.TraceParent), Attribute(TracePropagation.TraceState));
+        using var activity = MenuXTelemetry.Source.StartActivity($"{queue} process", ActivityKind.Consumer, parent);
+        activity?.SetTag(MenuXTelemetry.Keys.MessagingSystem, MenuXTelemetry.SqsSystem);
+        activity?.SetTag(MenuXTelemetry.Keys.MessagingOperation, "process");
+        activity?.SetTag(MenuXTelemetry.Keys.MessagingDestination, queue);
+        activity?.SetTag("messaging.message.delivery_count", receiveCount);
+
+        var started = Stopwatch.GetTimestamp();
+        var type = Attribute(MessageAttributes.Type) ?? "unknown";
+        var outcome = "success";
         try
         {
             var inbound = Parse(queue, message, receiveCount);
-            var handlers = registry.For(queue, inbound.Type);
-            if (handlers.Count == 0)
+            activity?.SetTag(MenuXTelemetry.Keys.MessagingMessageId, inbound.MessageId.ToString());
+            activity?.SetTag(MenuXTelemetry.Keys.MessageType, inbound.Type);
+            if (inbound.TenantId is Guid tenant)
             {
-                if (queue != QueueNames.Events)
+                activity?.SetTag(MenuXTelemetry.Keys.TenantId, tenant.ToString());
+            }
+
+            // Every log line of this message carries tenantId and correlationId (= outbox message ID, doc 06 §5.1).
+            using (logger.BeginScope(new Dictionary<string, object?>
+            {
+                [MenuXTelemetry.Keys.LogTenantId] = inbound.TenantId,
+                [MenuXTelemetry.Keys.LogCorrelationId] = inbound.MessageId,
+                ["queue"] = queue,
+                ["messageType"] = inbound.Type,
+            }))
+            {
+                var handlers = registry.For(queue, inbound.Type);
+                if (handlers.Count == 0)
                 {
-                    // A job without a handler is a defect: let it retry and land in the DLQ for inspection.
-                    throw new InvalidOperationException($"No handler for {queue}/{inbound.Type}.");
+                    if (queue != QueueNames.Events)
+                    {
+                        // A job without a handler is a defect: let it retry and land in the DLQ for inspection.
+                        throw new InvalidOperationException($"No handler for {queue}/{inbound.Type}.");
+                    }
+
+                    outcome = "no_subscribers";
+                    LogNoSubscribers(logger, inbound.Type, inbound.MessageId);
                 }
 
-                LogNoSubscribers(logger, inbound.Type, inbound.MessageId);
-            }
+                foreach (var registration in handlers)
+                {
+                    var handlerOutcome = await RunHandlerAsync(registration, inbound, cancellationToken).ConfigureAwait(false);
+                    if (handlerOutcome != "success")
+                    {
+                        outcome = handlerOutcome;
+                    }
+                }
 
-            foreach (var registration in handlers)
-            {
-                await RunHandlerAsync(registration, inbound, cancellationToken).ConfigureAwait(false);
+                await sqs.DeleteMessageAsync(url, message.ReceiptHandle, cancellationToken).ConfigureAwait(false);
             }
-
-            await sqs.DeleteMessageAsync(url, message.ReceiptHandle, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -86,14 +128,31 @@ public sealed partial class SqsMessageProcessor(
         catch (Exception e)
 #pragma warning restore CA1031
         {
+            outcome = "failed";
+            activity.RecordFailure(e);
             var delay = options.Value.RetryDelay(receiveCount);
             LogHandlerFailed(logger, e, queue, message.MessageId, receiveCount, (int)delay.TotalSeconds);
             await TryChangeVisibilityAsync(url, message, delay, cancellationToken).ConfigureAwait(false);
         }
+        finally
+        {
+            activity?.SetTag(MenuXTelemetry.Keys.Outcome, outcome);
+            var tags = new TagList
+            {
+                { MenuXTelemetry.Keys.MessagingDestination, queue },
+                { MenuXTelemetry.Keys.MessageType, type },
+                { MenuXTelemetry.Keys.Outcome, outcome },
+            };
+            MenuXTelemetry.MessagesProcessed.Add(1, tags);
+            MenuXTelemetry.MessageDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tags);
+        }
     }
 
-    private async Task RunHandlerAsync(MessageHandlerRegistration registration, InboundMessage message, CancellationToken cancellationToken)
+    /// <summary>Runs one handler; returns its outcome (success, dropped_tenant or duplicate). Throws on failure.</summary>
+    private async Task<string> RunHandlerAsync(MessageHandlerRegistration registration, InboundMessage message, CancellationToken cancellationToken)
     {
+        using var activity = MenuXTelemetry.Source.StartActivity($"handle {registration.HandlerType.Name}");
+        activity?.SetTag(MenuXTelemetry.Keys.Handler, registration.HandlerType.Name);
         var scope = scopes.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
         {
@@ -108,7 +167,8 @@ public sealed partial class SqsMessageProcessor(
                 if (status != "active")
                 {
                     LogDroppedForTenantStatus(logger, message.Type, message.MessageId, tenantId, status ?? "missing");
-                    return;
+                    activity?.SetTag(MenuXTelemetry.Keys.Outcome, "dropped_tenant");
+                    return "dropped_tenant";
                 }
             }
 
@@ -117,12 +177,24 @@ public sealed partial class SqsMessageProcessor(
                 && !await TryRecordInboxAsync(unitOfWork, inbox, message, registration.HandlerType.Name, cancellationToken).ConfigureAwait(false))
             {
                 LogDuplicate(logger, message.Type, message.MessageId, registration.HandlerType.Name);
-                return;
+                activity?.SetTag(MenuXTelemetry.Keys.Outcome, "duplicate");
+                return "duplicate";
             }
 
-            var handler = (IMessageHandler)services.GetRequiredService(registration.HandlerType);
-            await handler.HandleAsync(message, cancellationToken).ConfigureAwait(false);
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var handler = (IMessageHandler)services.GetRequiredService(registration.HandlerType);
+                await handler.HandleAsync(message, cancellationToken).ConfigureAwait(false);
+                await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                activity.RecordFailure(e);
+                throw;
+            }
+
+            activity?.SetTag(MenuXTelemetry.Keys.Outcome, "success");
+            return "success";
         }
     }
 

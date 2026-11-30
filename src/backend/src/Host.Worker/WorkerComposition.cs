@@ -3,6 +3,7 @@ using MenuX.Catalog;
 using MenuX.Identity;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Telemetry;
 using MenuX.Media;
 using MenuX.Menus;
 using MenuX.Notifications;
@@ -21,6 +22,7 @@ public static class WorkerComposition
     public static IServiceCollection AddMenuXWorker(this IServiceCollection services, IConfiguration configuration, bool runBackgroundServices = true)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        services.AddMenuXTelemetry(configuration, "menux-worker");
         services.AddMenuXPersistence(_ => configuration.GetConnectionString("App")
             ?? throw new InvalidOperationException("ConnectionStrings:App is not configured."));
         services.AddMenuXPlatformPersistence(_ => configuration.GetConnectionString("Platform")

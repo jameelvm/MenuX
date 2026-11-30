@@ -158,7 +158,7 @@ CREATE POLICY tenant_isolation ON ordering.orders
 | Encryption | TLS 1.2+ everywhere; KMS CMKs per data class; RDS encryption; DynamoDB CMK. |
 | Dependencies | Dependabot/Renovate; `dotnet list package --vulnerable` and `npm audit` in CI; container image scanning (ECR/Inspector); SBOM. |
 | Supply chain | Pin GitHub Actions by SHA; OIDC to AWS; signed images (optional). |
-| Logging | No PII or secrets in logs; tenant ID + correlation ID on every line; security events → audit table. |
+| Logging | No PII or secrets in logs; tenant ID + correlation ID on every line; security events → audit table. Implemented (week 2 slice 5): code logs identifiers only; bodies and headers are never recorded; query strings redacted by the instrumentation; SQL text without parameter values; a redaction processor masks values under sensitive keys (password, token, secret, cookie, email, …) and email/bearer/JWT patterns in all exported spans and logs. Limitation: a bare secret under a harmless key name can't be recognised, so the code-level rule stays the primary control. |
 | Detection | GuardDuty, Security Hub (CIS/AWS FSBP), CloudTrail organization trail to log-archive account, Config rules. |
 
 ## 6. AI-specific security [R] — applies in phase 2 (ADR-08, ADR-15)

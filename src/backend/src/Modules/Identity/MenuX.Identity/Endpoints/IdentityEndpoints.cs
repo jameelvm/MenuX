@@ -16,10 +16,19 @@ public static class IdentityEndpoints
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
-        api.MapGet("/me", GetMeAsync);
-        api.MapGet("/roles", ListRolesAsync).RequirePermission(Permissions.MemberManage);
-        api.MapGet("/members", ListMembersAsync).RequirePermission(Permissions.MemberManage);
-        api.MapPut("/members/{membershipId:guid}/roles", ReplaceRolesAsync).RequirePermission(Permissions.MemberManage);
+        var identity = api.MapGroup(string.Empty).WithTags("Identity");
+        identity.MapGet("/me", GetMeAsync)
+            .WithName("GetMe").WithSummary("The signed-in user's profile")
+            .Produces<MeResponse>();
+        identity.MapGet("/roles", ListRolesAsync).RequirePermission(Permissions.MemberManage)
+            .WithName("ListRoles").WithSummary("System roles and the selected tenant's custom roles")
+            .Produces<List<RoleResponse>>();
+        identity.MapGet("/members", ListMembersAsync).RequirePermission(Permissions.MemberManage)
+            .WithName("ListMembers").WithSummary("Members of the selected tenant with their roles")
+            .Produces<List<MemberResponse>>();
+        identity.MapPut("/members/{membershipId:guid}/roles", ReplaceRolesAsync).RequirePermission(Permissions.MemberManage)
+            .WithName("ReplaceMemberRoles").WithSummary("Replace a member's roles (only an Owner can grant or remove Owner)")
+            .Produces<ReplaceRolesResponse>().ProducesProblem(StatusCodes.Status409Conflict);
         return api;
     }
 
@@ -30,6 +39,8 @@ public static class IdentityEndpoints
     public sealed record RoleResponse(string Key, string Name, bool IsSystem);
 
     public sealed record ReplaceRolesRequest(IReadOnlyList<string>? RoleKeys);
+
+    public sealed record ReplaceRolesResponse(IReadOnlyList<string> Roles);
 
     private static async Task<IResult> GetMeAsync(ITenantContext tenant, PostgresUnitOfWork uow, CancellationToken ct)
     {
@@ -179,6 +190,6 @@ public static class IdentityEndpoints
         await audit.RecordAsync(new AuditEntry("member.roles_changed", "membership", membershipId.ToString(),
             new Dictionary<string, string?> { ["before"] = string.Join(',', current.Order()), ["after"] = string.Join(',', requested.Order()) }), ct);
 
-        return Results.Ok(new { roles = requested.Order().ToList() });
+        return Results.Ok(new ReplaceRolesResponse([.. requested.Order()]));
     }
 }

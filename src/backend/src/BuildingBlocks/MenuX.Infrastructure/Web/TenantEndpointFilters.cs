@@ -14,7 +14,7 @@ public static class TenantEndpointFilters
     /// <summary>The endpoint needs a selected tenant (X-Tenant-Id header with a verified membership).</summary>
     public static TBuilder RequireTenant<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (context, next) =>
+        builder.WithMetadata(new TenantScopedEndpoint(null)).AddEndpointFilter(async (context, next) =>
             TenantOf(context.HttpContext).TenantId is null
                 ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Select a tenant (X-Tenant-Id header).")
                 : await next(context).ConfigureAwait(false));
@@ -22,7 +22,7 @@ public static class TenantEndpointFilters
     /// <summary>The endpoint needs a selected tenant and the given permission in it.</summary>
     public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, string permission)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (context, next) =>
+        builder.WithMetadata(new TenantScopedEndpoint(permission)).AddEndpointFilter(async (context, next) =>
         {
             var tenant = TenantOf(context.HttpContext);
             if (tenant.TenantId is null)
@@ -45,3 +45,9 @@ public static class TenantEndpointFilters
     private static ITenantContext TenantOf(HttpContext httpContext) =>
         httpContext.RequestServices.GetRequiredService<ITenantContext>();
 }
+
+/// <summary>
+/// Endpoint metadata: the endpoint needs a selected tenant (X-Tenant-Id) and optionally a permission.
+/// Read by the OpenAPI document so the spec shows the header and the 400/403/404 responses.
+/// </summary>
+public sealed record TenantScopedEndpoint(string? Permission);
