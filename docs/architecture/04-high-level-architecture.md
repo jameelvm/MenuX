@@ -309,7 +309,7 @@ The single-account learning environment (§5.2) was designed for learning, not f
 - Shell requirements: inline critical CSS, skeleton UI, zoneless change detection, no heavy UI component library, strict bundle budgets enforced in CI, all text from JSON (no tenant data in the shell).
 - The admin portal is also a static CSR SPA (it needs no SEO), on its own hostname (X-5).
 - **Rev 0.3 amendments (ADR-05):** guest UI labels come from **runtime JSON dictionaries** loaded with the shell (Angular's compile-time i18n would need one build per locale); a supported-browser matrix that includes **in-app browsers** opened from camera and messaging apps; an architecture lint rule forbidding imports from admin libraries or large UI kits in the public project.
-- **Arabic and right-to-left (ADR-19, draft):** both apps support right-to-left from day one (CSS logical properties, `dir` per language, mirrored icons), with `en` + `ar` dictionaries and an Arabic web font inside the bundle budget; RTL and Arabic rendering are tested in CI.
+- **Arabic and right-to-left (ADR-19, accepted 2026-12-02):** both apps support right-to-left from day one (CSS logical properties, `dir` per language, mirrored icons), with `en` + `ar` dictionaries and an Arabic web font inside the bundle budget; RTL and Arabic rendering are tested in CI.
 - Verify the exact Angular configuration names (output mode, per-route render modes) for the Angular version chosen at environment preparation (doc 10 §3).
 - **Revisit trigger:** if the reference low-end device fails NFR-PERF-01 in week 6, or SEO/link previews become a requirement → evaluate publish-time rendering first (it keeps static hosting); consider dynamic SSR last.
 

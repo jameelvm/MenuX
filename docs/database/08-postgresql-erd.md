@@ -86,7 +86,7 @@ erDiagram
 | supported_languages | text[] | default + up to 4 (U5); Arabic and English supported end to end |
 | status | text CHECK (pending, active, suspended, pending_deletion, deleting, deleted) | |
 | plan_key | text NOT NULL DEFAULT 'pilot' | static plan limits from configuration (U7, approved 2026-11-21). When billing is introduced, `plan_key` matches `billing.plans.key` and `billing.subscriptions` links tenant ↔ plan (§4.3) |
-| market_pack | text NOT NULL | e.g., `us-pilot`, `ae` (ADR-19, draft) |
+| market_pack | text NOT NULL | e.g., `us-pilot`, `ae` (ADR-19, accepted 2026-12-02) |
 | home_region | text NOT NULL | AWS region holding the tenant's data (ADR-17, draft) |
 | subscription_status | text NOT NULL DEFAULT 'none' CHECK (none, trialing, active, past_due, canceled) | [D] 2026-11-23: commercial-state mirror for billing readiness; values follow `billing.subscriptions`; updated by the future billing module. **Rules pending** (U7) |
 | trial_ends_at | timestamptz NULL | [D] 2026-11-23: trial end, set by the future billing rules; no duration assumed |

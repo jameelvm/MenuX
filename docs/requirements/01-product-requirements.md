@@ -18,14 +18,14 @@ Venues use printed menus that are expensive to reprint, slow to update (prices, 
 ## 3. Target customers (tenants)
 
 **Rev 0.2 decision: food businesses first** (ADR-14). General retail inventory is outside the first release.
-**Markets (draft 2026-11-21, C4 pending final approval): pilot/validation in the United States, then commercial launch in the United Arab Emirates.** The product is market-neutral with per-market configuration (market packs, ADR-19).
+**Markets (decided 2026-12-02, C4; doc 13 §1e): pilot/validation in the United States, then commercial launch in the United Arab Emirates.** The product is market-neutral with per-market configuration (market packs, ADR-19).
 
 | Segment | Source | Notes / open questions |
 |---------|--------|------------------------|
 | Restaurants | [S] | Single venue or several; multiple locations per tenant (ADR-13). **No hierarchy above the tenant in MVP-1** (U4): a chain is one tenant with many locations; independently owned franchisees are separate tenants. |
 | Hotels | [S] | Usually have **several outlets** (restaurant, bar, room service). **Each outlet is a location** (U4). Non-food outlets (e.g., spa) are out of the first release. |
 | Cafes | [S] | Likely the smallest tenants; probably self-serve onboarding. |
-| Shops | [S] | **Rev 0.2:** the first release covers **food shops that sell from a menu** (e.g., bakeries, delis, takeaway counters). General retail inventory (SKUs, stock levels, barcodes, variant matrices) is **out of the first release**. Food-shop specifics such as price per weight: open (U10). |
+| Shops | [S] | **Rev 0.2:** the first release covers **food shops that sell from a menu** (e.g., bakeries, delis, takeaway counters). General retail inventory (SKUs, stock levels, barcodes, variant matrices) is **out of the first release**. **U10 (decided 2026-12-02):** food shops are in MVP-1 only when they sell through a menu; price per weight and prepacked-food labelling are out of MVP-1. |
 
 ## 4. Goals
 
@@ -65,7 +65,7 @@ Proposed [A], to confirm:
 5. AI capabilities through Claude. [S] First capability: menu import from photo/PDF behind human review (ADR-15). **Phase 2.**
 6. Multiple locations per tenant. [S] (Rev 0.2 #8)
 7. Food businesses first. [S] (Rev 0.2 #9)
-8. Markets: US pilot/validation, then UAE commercial launch. [S] (C4, draft 2026-11-21)
+8. Markets: US pilot/validation, then UAE commercial launch. [S] (C4, decided 2026-12-02)
 9. MVP-1 product defaults (Rev 0.3): item reuse across menus with per-menu price overrides (no location pricing); multilingual content (default + up to 4 languages, manual); weekly menu schedules; sold-out flag applied on publish (real-time overlay in phase 2); no publish approval workflow.
 
 ### 6.2 Implied scope — decisions
@@ -104,7 +104,7 @@ Listed so they can be prioritized, not because they are requirements:
 | Decision (Rev 0.2) | **.NET 10 LTS** (ADR-01). PostgreSQL and Angular versions are verified when preparing the implementation environment (doc 10 §3). |
 | Decision (Rev 0.2) | Hybrid DynamoDB + PostgreSQL accepted (ADR-03). |
 | Constraint (Rev 0.2) | Primarily a **single-developer learning project**; local-first development, then one AWS account (ADR-16). |
-| Proposed (Rev 0.3 draft) | Markets: **US pilot → UAE commercial launch** (C4, draft 2026-11-21). Hosting: `me-central-1` (ADR-17, Proposed; week-1 feasibility check only, region decision before the pilot environment). Development capacity ~20 h/week (U12). |
+| Proposed (Rev 0.3 draft) | Markets: **US pilot → UAE commercial launch** (C4, **decided 2026-12-02**). Hosting: `me-central-1` (ADR-17, Proposed; week-1 feasibility check only, region decision before the pilot environment). Development capacity ~20 h/week (U12). |
 | Unknown | Budget, launch date, expected scale. |
 | Unknown | Compliance targets (GDPR, PCI DSS, SOC 2). |
 
@@ -122,7 +122,7 @@ Listed so they can be prioritized, not because they are requirements:
 
 - **MVP-1 local (weeks 1–8):** tenants with multiple locations, food catalogue, menus, media, publishing, QR codes, static public menu, tenant export/deletion; all protected tests green.
 - **MVP-1 in AWS (weeks 9–12):** temporary test deployments in `us-east-1` (deploy, test, tear down; doc 10 §12.6), with Cognito, CI/CD, observability, restore drills, production-readiness review.
-- **Market sequence (C4, draft):** US pilot with US restaurants **after week 12**, once the pilot gates are met (doc 10 §12.5) → UAE commercial launch once UAE readiness is done (UAE market pack verified, full multi-language editing UI, UAE legal track, production environment). **Pilot success criteria: proposed in §11 (not approved).**
+- **Market sequence (C4, decided 2026-12-02):** US pilot with US restaurants **after week 12**, once the pilot gates are met (doc 10 §12.5) → UAE commercial launch once UAE readiness is done (UAE market pack verified, full multi-language editing UI, UAE legal track, production environment). **Pilot success criteria: proposed in §11 (not approved).**
 - **Phase 2 (unscheduled):** AI menu import + Claude API integration (first candidate), multi-account production, real-time sold-out, billing, analytics, branding.
 - **Future:** ordering (pay at venue first), online payments.
 - **Explicitly not in MVP-1:** ordering, online payments, SaaS billing, retail inventory, AI features.
