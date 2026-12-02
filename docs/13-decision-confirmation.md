@@ -6,7 +6,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 >
 > The §4 changes have been drafted into docs 01–11 as proposals (Rev 0.3 draft); they take effect only after confirmation.
 >
-> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
+> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
 
 ---
 
@@ -18,16 +18,16 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 | P2 | ADR-05 static Angular shell + CSR, **with changes** | doc 12 §2 | Runtime UI dictionaries (`en` + `ar`), in-app browser matrix; **Arabic/RTL from day one** (draft 2026-11-21) |
 | P3 | **Approved 2026-11-21.** ADR-06 Fargate + Cognito (Keycloak locally), **with changes** | doc 12 §2 | Provider-neutral identity columns (X-2), token contract tests |
 | P4 | ADR-08 AI suggestions need human approval, **with changes** | doc 12 §2 | No allergen inference; AI inputs under the tenant prefix |
-| P5 | ADR-09 TenantIndex deletion, **with TI-1…TI-13** | doc 12 §3 | |
+| P5 | **Approved 2026-12-02 (§1e, D3-1).** ADR-09 TenantIndex deletion, **with TI-1…TI-13** and F5 | doc 12 §3 | TI-5 restated for ADR-18 (no Streams) |
 | P6 | ADR-10 authoritative pointer, **with PUB-1…PUB-8** | doc 12 §4 | |
 | P7 | ADR-11 QR IDs + rate limiting, **with changes** | doc 12 §2 | Edge format check; WAF in `us-east-1` |
 | P8 | ~~Poller-only job dispatch (PUB-9)~~ **Superseded 2026-11-21 by ADR-18 (Amazon SQS via outbox relay).** | doc 12 §4.3 | Streams → Pipes dropped from MVP-1 |
 | P9 | TTL-based manifest refresh, ~30 s (PUB-12) | doc 12 §4.4 | Invalidate only on revoke, rename and suspension |
 | P10 | QR automatic IP blocking → phase 2; alarms in MVP-1 | doc 12 §2 ADR-11 | |
 | P11 | **Approved 2026-11-21.** BFF cookie session for the admin portal (T2) | doc 12 §2 ADR-06 | |
-| P12 | U3: reuse items across menus; per-menu price override; no location pricing | doc 12 §6 | |
+| P12 | **Approved 2026-12-02 (§1e, D3-3).** U3: reuse items across menus; per-menu price override; no location pricing | doc 12 §6 | Location pricing phase 2 |
 | P13 | **Approved 2026-11-21.** U4: hotel outlets = locations; no hierarchy above the tenant | doc 12 §6 | |
-| P14 | U5: multilingual model; up to 4 extra languages, entered manually; no AI translation | doc 12 §6 | **Arabic + English end to end in MVP-1**; full multi-language UI required before the UAE launch (draft 2026-11-21) |
+| P14 | **Approved 2026-12-02 (§1e, D3-4).** U5: multilingual model; up to 4 extra languages, entered manually; no AI translation | doc 12 §6 | **Arabic + English end to end in MVP-1**, including right-to-left; full multi-language admin UI required before the UAE launch |
 | P15 | U6: schedules in MVP-1; real-time sold-out in phase 2 (sold-out flag via publish) | doc 12 §6 | **Plus date-range overrides** (Ramadan, holidays) (draft 2026-11-21) |
 | P16 | **Approved 2026-11-21.** U7: SaaS billing deferred; static plan limits + `tenants.plan_key` | doc 12 §6 | |
 | P17 | U11: no publish approval workflow | doc 12 §6 | |
@@ -41,14 +41,14 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 | # | Draft item | Where |
 |---|-----------|-------|
 | D1 | C4: pilot/validation market **United States**; target commercial launch market **UAE** | C4 below |
-| D2 | ADR-17 rewritten: `me-central-1` proposed from week 9; **week-1 feasibility/service check only**, region decision before week 9; blocker and fallback presented before any change; storage in the UAE disclosed to US pilot users | doc 11 ADR-17 |
+| D2 | ADR-17 rewritten: `me-central-1` proposed from week 9; **week-1 feasibility/service check only**, region decision before week 9; blocker and fallback presented before any change; storage in the UAE disclosed to US pilot users | doc 11 ADR-17 *(Later update 2026-11-22, recorded 2026-12-02: the region decision was moved from "before week 9" to "before the pilot environment"; see ADR-17 and doc 10 §12.7. The draft text above is kept as originally recorded.)* |
 | D3 | ADR-19 (new): market-neutral core with market packs; nothing market-specific hard-coded | doc 11 ADR-19 |
 | D4 | P2, P14, P15 updated; F6 (Unicode/Arabic normalization) and F7 (market packs) revised; about 3–5 days of work **without squeezing the protected tests or the 12-week frame** | doc 14 §3, doc 10 §12 |
 | D5 | Optional `containsPork`, `containsAlcohol`, `halalStatus` fields; rules pending UAE research | doc 02 FR-CAT-09, doc 07 |
 | D6 | C1 remains **unconfirmed** except P3, P11, P13, P16 (approved) and P8 (superseded); C5 answered 2026-11-21 | §1d, §2 |
 | D7 | Doc-by-doc changes and split legal tracks, all as Rev 0.3 draft; **not committed or pushed** | docs 01–14, README |
 
-ADR-17 and ADR-19 remain **Proposed** until the final approval step.
+**Update 2026-12-02 (§1e):** D1 (C4), D3 (ADR-19) and the F6/F7 parts of D4 are **decided**. ADR-17 (D2) remains **Proposed**: region decision before the pilot environment. P2 and P15 (rest of D4) stay open until their week. D5's fields are part of the UAE pack skeleton; their rules stay pending UAE research (L3).
 
 ### 1b. Confirmed week-1 start decisions (product owner, 2026-11-21)
 
@@ -80,14 +80,50 @@ ADR-17 and ADR-19 remain **Proposed** until the final approval step.
 | Billing readiness | Subscription or trial required for restaurant use | **Confirmed 2026-11-23, rules pending** | Architecture ready (commercial-state fields next to `plan_key`, one access-policy seam); **no trial duration, pricing or access rules assumed** — finalised in the billing phase. U7 unchanged (billing deferred) |
 | AWS timing | When AWS work happens | **Confirmed 2026-11-22** | No AWS deployment until the final AWS phase (weeks 9–12): no state bucket, budget, OIDC provider, deployer role or test environment before then; no SSO profile or account ID needed yet; Terraform prepared locally (`fmt`/`validate` only); AWS-only checks pending (doc 10 §12.7) |
 
-C1 is therefore decided for **P3, P11, P13, P16** (approved) and **P8** (superseded). The other P-items stay open until their week in §1c.
+C1 is therefore decided for **P3, P11, P13, P16** (approved) and **P8** (superseded); since 2026-12-02 also **P5, P12, P14** (§1e). The other P-items stay open until their week in §1c.
+
+### 1e. Confirmed week-3 gate decisions (product owner, 2026-12-02)
+
+Restated by Claude and confirmed by the product owner **exactly as written** below. Not changed by these decisions: C1 for the remaining P-items, ADR-17 (Proposed), legal items L1–L7.
+
+**D3-1 — ADR-09 → Accepted (P5 approved, with TI-1…TI-13 and F5)**
+- Every tenant-owned item in every DynamoDB module table carries `TENANT_PK`/`TENANT_SK`, indexed by a keys-only `TenantIndex` on that table.
+- `DynamoItemWriter` (BuildingBlocks) is the only DynamoDB write path, including transaction and batch members. It always sets `TENANT_PK`/`TENANT_SK`; requires `attribute_exists` unless an intentional upsert is explicitly allowed (F5: `MANIFEST`, `TENANTGUARD`, counters); allows only `[A-Za-z0-9_-]` in key segments and no user text in table keys; never removes `PK`, `SK` or `TENANT_*`. PartiQL is not used.
+- Mandatory tests stay: an architecture test forbidding SDK write calls outside BuildingBlocks, and the coverage scan (TI-3): every local table is scanned and any item without tenant keys that isn't on the platform-item allow-list fails.
+- Media has its own table with a TenantIndex (TI-4). Deletion follows doc 07 §7.3 (full orchestration in week 8).
+- **TI-5, restated for ADR-18:** no DynamoDB Streams in MVP-1. Purge deletes write no outbox records, so they trigger nothing downstream, and every SQS handler drops messages for tenants that aren't `active`. If Streams are introduced later, their consumers must ignore `REMOVE` records for non-active tenants and for TTL deletions.
+
+**D3-2 — C4 answered; ADR-19 → Accepted; F6 and F7 approved; ADR-17 stays Proposed**
+- C4: pilot/validation market **United States**; target commercial launch market **United Arab Emirates**.
+- ADR-19: everything market-specific lives in market packs; nothing market-specific is hard-coded. US pilot pack: USD; `en-US`; FDA nine major allergens; prices shown before tax. UAE pack (skeleton in MVP-1): AED; `ar-AE` + `en`, right-to-left; `containsPork`, `containsAlcohol`, `halalStatus` attributes. The UAE allergen scheme (GSO/Codex), VAT-inclusive display and attribute rules stay **to verify** (legal item L3). Allergens are stored as canonical codes and shown through each pack's scheme.
+- F6: names in GSI1 sort keys are normalized Unicode/Arabic-aware (NFKC, case folding, diacritics and tatweel removed, alef/ya/ta-marbuta variants unified) and truncated to 100 code points. F7: market packs replace the earlier US-only defaults.
+- ADR-17 stays **Proposed**: the AWS region decision is due before the pilot environment; this decision doesn't change the region.
+
+**D3-3 — P12 / U3 → Approved**
+- Catalog items can be reused across multiple menus. Each menu can override an item's price on the item's placement (`priceOverride`).
+- Location-specific pricing is excluded from MVP-1 and deferred to phase 2 (workaround: a separate menu per location).
+
+**D3-4 — P14 / U5 → Approved**
+- Names and descriptions are stored as multilingual maps (`{language: text}`) from day one.
+- MVP-1 supports the tenant's default language plus up to four additional languages, entered manually.
+- Arabic and English work end to end, including right-to-left.
+- No AI translation in MVP-1 (phase 2 writes suggestions into the same maps). The full multi-language admin UI is required before the UAE commercial launch.
+
+**D3-5 — U10 → Approved**
+- Food shops are in MVP-1 only when they sell products through a menu (e.g., bakeries, delis, takeaway counters).
+- Price per weight and prepacked-food labelling are excluded from MVP-1.
+- Prices are stored as an extensible object containing `amount` and `currency`, so a unit can be added later without a migration.
+
+*Note (cross-reference, not part of the decisions):* FR-CAT-07 already stores prices in minor units, so `amount` is in minor units.
+
+*Follow-up approval (product owner, 2026-12-02, after the review of the recorded decisions):* the per-menu `priceOverride` on placements and the modifier `priceDelta` use the same `{ amount, currency }` price object (doc 07 §2).
 
 ### 1c. Decision gates by week (from the 2026-11-21 decision list)
 
 | Before week | Decisions needed first (each answered separately) |
 |-------------|---------------------------------------------------|
 | 2 | **Decided 2026-11-21 (§1d):** C5 roadmap weeks 2–12; ADR-06 (P3, P11); ADR-18 rewritten to SQS via outbox relay (supersedes P8, F1); P13/U4; P16/U7 |
-| 3 | ADR-09 (TenantIndex, single writer, deletion — P5, TI-1…13, F5); C4 + ADR-17 + ADR-19 (US pilot → UAE launch, market packs — F6, F7); P12/U3 (item reuse, per-menu prices); P14/U5 (languages, Arabic + English); U10 (food-shop extras) |
+| 3 | **Decided 2026-12-02 (§1e):** ADR-09 (P5, TI-1…13, F5); C4 + ADR-19 (US pilot → UAE launch, market packs — F6, F7); P12/U3; P14/U5; U10. **ADR-17 stays Proposed** (region decision: see the "Pilot" row) |
 | 4 | P15/U6 (schedules + date overrides, sold-out via publish); ADR-05 for admin right-to-left (P2) |
 | 5 | ADR-10 (publishing — P6, PUB-1…14, F4); P17/U11 (no approval workflow); ADR-04 (static guest path, manifest TTL — P1, P9) |
 | 6 | ADR-11 (QR, rate limits, alarm-only blocking — P7, P10) |
@@ -105,7 +141,7 @@ None of these blocks week-1 foundation work (W1, §1b). Each is needed only by t
 | C1 | **Formal approval** of P1–P21 | Approve all / list exceptions, or decide item by item | Not needed for week 1. Each part is needed by the week listed in §1c (from week 2); all of it before the Rev 0.3 baseline is published | Turns proposals into the baseline |
 | C2 | ~~U12 weekly hours~~ | **Answered: ~20 h/week** → P20 | — | — |
 | C3 | ~~U12 learning priorities~~ | **Answered** → P20 | — | — |
-| C4 | **Markets** | **Draft (draft 2026-11-21):** pilot/validation = United States; target commercial launch = UAE; region `me-central-1` proposed (ADR-17; region decision before the pilot environment). Pending final approval | Not needed for week 1 (the `me-central-1` check is a week-1 task under W2). Markets and market packs before week 3; region before the pilot environment (§1c) | Region, data residency, languages, currency, allergen scheme, legal tracks |
+| C4 | ~~**Markets**~~ | **Answered 2026-12-02 (§1e, D3-2):** pilot/validation = United States; target commercial launch = UAE. The region (`me-central-1` proposed) stays open under ADR-17: decision before the pilot environment | Not needed for week 1 (the `me-central-1` check is a week-1 task under W2). Markets and market packs before week 3; region before the pilot environment (§1c) | Region, data residency, languages, currency, allergen scheme, legal tracks |
 | C5 | ~~Roadmap doc 10 §12~~ | **Answered 2026-11-21: weeks 2–12 approved as written** (§1d). The §12.5 pilot schedule is still decided before the pilot (§1c) | — | — |
 
 ## 3. Requires legal or market research
@@ -129,7 +165,7 @@ Drafted into docs 01–11 on 2026-11-21 as proposals (Rev 0.3 draft); they becom
 | Area | Changes | Documents |
 |------|---------|-----------|
 | Publishing | ACTIVEJOB lock + `JOB#{ulid}` (PUB-1); FIFO dedup ID per location (PUB-2); serialized pointer writes + `liveDraftVersion` (PUB-3); header edits bump META (PUB-4); MANIFEST state items (PUB-5); UNPUBLISH + location deactivation (PUB-6); full-state `VER#` + rollback + snapshot cleanup grace (PUB-7); tenant guard (PUB-8); poller-only dispatch (PUB-9); lease heartbeat (PUB-10); `MenuPublicationCommitted` (PUB-11); TTL-only manifests (PUB-12); single work-index shard (PUB-14) | 04 §4.1, 05 §4, 06 §4–6, 07 §3.3 |
-| TenantIndex | No-upsert writer + `if_not_exists` tagging (TI-1); single `DynamoItemWriter` (TI-2); full-table coverage scan (TI-3); media table + outbox/inbox tagging (TI-4); ignore Stream `REMOVE` (TI-5); guard + verification delays (TI-6); key character rules (TI-7); resume/retry semantics (TI-9); supervisor (TI-10); S3 versions + layout (TI-11); identity and other stores (TI-12); bulk pacing (TI-13) | 07 §1, §3, §7; 06 §9; 09 §4.3–4.4 |
+| TenantIndex | No-upsert writer + `if_not_exists` tagging (TI-1); single `DynamoItemWriter` (TI-2); full-table coverage scan (TI-3); media table + outbox/inbox tagging (TI-4); no downstream events from purges (TI-5; restated 2026-12-02 for ADR-18: no Streams, handlers skip non-active tenants); guard + verification delays (TI-6); key character rules (TI-7); resume/retry semantics (TI-9); supervisor (TI-10); S3 versions + layout (TI-11); identity and other stores (TI-12); bulk pacing (TI-13) | 07 §1, §3, §7; 06 §9; 09 §4.3–4.4 |
 | Cross-doc | X-1 media table · X-2 `idp_issuer`/`idp_subject` · X-3 S3 layout · X-4 `SUG#` · X-5 two hostnames · X-6 TENANT_SK wording · X-7 dispatch · X-9 FR-MENU-07 · X-10 retention | 02, 04, 05, 06, 07, 08, 09 |
 | Public app / edge | Runtime UI dictionaries; in-app browser matrix; public-project dependency rule; cache-control table; CloudFront Function format check; WAF `us-east-1`; alarm-only miss detection | 04 §4.2, §6.2; 09 §4.6 |
 | Identity | BFF cookie session; provider-neutral identity; token contract tests | 04 §6.5, 08 §4.2, 09 §3 |

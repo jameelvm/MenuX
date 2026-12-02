@@ -21,7 +21,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 | 06 | Fargate; Cognito in AWS, Keycloak locally; BFF session | **Accepted** (2026-11-21, product owner) | 0.3 |
 | 07 | Catalog and Menu Authoring as separate modules | **Accepted** (Rev 0.2) | 0.2 |
 | 08 | AI suggestions require human approval | **Proposed** (Rev 0.3 draft; recommended with amendments) | 0.3 |
-| 09 | Tenant data enumeration and deletion via TenantIndex | **Proposed** (Rev 0.3 draft; with TI-1…TI-13) | 0.3 |
+| 09 | Tenant data enumeration and deletion via TenantIndex | **Accepted** (2026-12-02, product owner; with TI-1…TI-13 and F5) | 0.3 |
 | 10 | Authoritative publication pointer + publish state machine | **Proposed** (Rev 0.3 draft; with PUB-1…PUB-14) | 0.3 |
 | 11 | QR identifiers (128-bit) and rate limiting | **Proposed** (Rev 0.3 draft; recommended with amendments) | 0.3 |
 | 12 | Ordering and online payments out of MVP-1; SaaS billing deferred (U7) | **Accepted** (Rev 0.2; U7 approved 2026-11-21) | 0.3 |
@@ -29,9 +29,9 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 | 14 | Food businesses first; no retail inventory | **Accepted** (Rev 0.2) | 0.2 |
 | 15 | First AI capability: menu import (behind human review) — **phase 2** | **Proposed** (pending product confirmation) | 0.3 |
 | 16 | Single-developer, local-first delivery | **Accepted** (Rev 0.2) | 0.2 |
-| 17 | Markets (US pilot → UAE launch) and hosting region | **Proposed** (draft 2026-11-21): US pilot, UAE target; `me-central-1` proposed (region decision before the pilot environment) | new 0.3 |
+| 17 | Markets (US pilot → UAE launch) and hosting region | **Proposed** — markets decided by C4 (2026-12-02); the **region** stays proposed (`me-central-1`; region decision before the pilot environment) | new 0.3 |
 | 18 | Background jobs on Amazon SQS via transactional outbox; SNS later | **Accepted** (2026-11-21, product owner; rewritten, supersedes the poller-only draft and P8) | new 0.3 |
-| 19 | Market-neutral core with market packs | **Proposed** (draft 2026-11-21) | new 0.3 |
+| 19 | Market-neutral core with market packs | **Accepted** (2026-12-02, product owner; with F6, F7) | new 0.3 |
 
 ### ADR-01: Runtime — .NET 10 LTS
 - **Status:** Accepted (Rev 0.2). Superseded the brief's ASP.NET Core 8.
@@ -73,8 +73,11 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **Rev 0.3 amendments:** uploaded source files at `t/{tenantId}/ai-inputs/…` with a 30-day lifecycle; import **extracts allergens only when printed** and flags them "unverified", never inferring them; JSON through **structured outputs** (forced `tool_choice` isn't supported on the default model); handle `refusal` stop reasons; set effort explicitly; at most one concurrent AI job per tenant; limits on file size and pages. Default model `claude-opus-5-5`; a cheaper model only after measured evaluation.
 
 ### ADR-09: Tenant data enumeration and deletion via TenantIndex
-- **Status:** Proposed (Rev 0.3 draft, with TI-1 … TI-13; pending confirmation).
+- **Status:** **Accepted** (product owner, 2026-12-02; P5 approved), including TI-1 … TI-13 and refinement F5 (doc 13 §1e, D3-1).
 - **Decision:** Every tenant-owned item in every module table carries `TENANT_PK`/`TENANT_SK`, indexed by a keys-only `TenantIndex`. All writes go through one `DynamoItemWriter` that always sets the tags and blocks accidental upserts. Deletion: tenant guard → quiet period → projections first → resumable TenantIndex purge → verification passes (30 min and 24 h) → S3 versions and delete markers → identities → finalization by a supervisor. Full design: doc 07 §1, §7.
+- **Writer rules (as accepted):** `DynamoItemWriter` (BuildingBlocks) is the only DynamoDB write path, including transaction and batch members. It always sets `TENANT_PK`/`TENANT_SK`; requires `attribute_exists` unless an intentional upsert is explicitly allowed (F5: `MANIFEST`, `TENANTGUARD`, counters); allows only `[A-Za-z0-9_-]` in key segments and no user text in table keys; never removes `PK`, `SK` or `TENANT_*`. PartiQL is not used. Media has its own table with a TenantIndex (TI-4).
+- **Mandatory tests:** an architecture test forbidding SDK write calls outside BuildingBlocks (TI-2); the coverage scan (TI-3): every local table is scanned and any item without tenant keys that isn't on the platform-item allow-list fails. Both stay in the protected test set (doc 10 §12.2).
+- **TI-5 restated for ADR-18 (2026-12-02):** no DynamoDB Streams in MVP-1. Purge deletes write no outbox records, so they trigger nothing downstream, and every SQS handler drops messages for tenants that aren't `active`. If Streams are introduced later, their consumers must ignore `REMOVE` records for non-active tenants and for TTL deletions.
 
 ### ADR-10: Authoritative publication pointer + publish state machine
 - **Status:** Proposed (Rev 0.3 draft, with PUB-1 … PUB-14; pending confirmation).
@@ -101,7 +104,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **Status:** Accepted (Rev 0.2 #11). Rev 0.3 draft (pending confirmation): ~20 h/week; 12 weeks = local MVP-1 + first AWS environment; protected tests never cut (doc 10 §12).
 
 ### ADR-17: Markets and hosting region
-- **Status:** **Proposed** (draft 2026-11-21; part of C4, pending final approval).
+- **Status:** **Proposed.** The **markets** part was decided by C4 on 2026-12-02 (US pilot/validation, UAE target commercial launch; doc 13 §1e, D3-2). The **region** stays Proposed: decision before the pilot environment.
 - **Decision:** **Pilot/validation market: United States** (US restaurants, pilot terms). **Target commercial launch market: United Arab Emirates.** Hosting (**proposed**): a single environment in **`me-central-1`** (UAE) for the **pilot environment** (doc 10 §12.5 phase A) and then the UAE launch. Weeks 9–12 use temporary `us-east-1` test deployments, which don't depend on this decision (doc 10 §12.6). Week 1 is **feasibility/service verification only** (checking that every required AWS service and version is available there), with no region commitment; the **region decision is due before the pilot environment** (doc 10 §12.5 phase A; changed from "before week 9" on 2026-11-21 because test deployments now use `us-east-1`). If anything is missing, the specific blocker and the fallback (Option A: `us-east-1` for the pilot, a UAE deployment later) go to the product owner before the decision changes.
 - **Requirements regardless of region:** Terraform takes the region as a parameter, nothing hard-coded; `tenants.home_region`; CloudFront certificate and CloudFront-scope WAF in `us-east-1` (AWS requirement); no region-specific features.
 - **Disclosure:** US pilot users are told their data is stored in the UAE.
@@ -126,7 +129,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **Revisit trigger:** a need for strict ordering (FIFO queues) or event fan-out (SNS).
 
 ### ADR-19: Market-neutral core with market packs
-- **Status:** **Proposed** (draft 2026-11-21).
+- **Status:** **Accepted** (product owner, 2026-12-02; with F6 and F7; doc 13 §1e, D3-2). The UAE pack is a **skeleton** in MVP-1: its allergen scheme (GSO/Codex), VAT-inclusive display and the halal/pork/alcohol rules stay **to verify** under legal item L3.
 - **Decision:** A **market pack** holds everything market-specific: default currency, languages and text direction, allergen scheme, dietary and compliance attributes, price-display policy, date and number formats, legal notices, region. **No market-specific value is hard-coded.**
   - **US pilot pack:** USD; `en-US`; FDA nine major allergens; prices shown before tax.
   - **UAE pack:** AED (100 fils); `ar-AE` + `en`, right-to-left; GSO/Codex-based allergen scheme (to verify); `containsPork`/`containsAlcohol`/`halalStatus` attributes (rules to verify); VAT-inclusive price display (to verify); Saturday–Sunday weekend.
@@ -145,7 +148,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 | M4 | Target markets / regions | **Proposed (draft 2026-11-21):** US pilot, UAE commercial launch; region `me-central-1` proposed (region decision before the pilot environment) |
 | M5 | Business model | **Decided (2026-11-21):** billing deferred beyond MVP-1; `plan_key` + static plan limits (U7) |
 | M6 | Tenant hierarchy | **Decided (2026-11-21):** outlets = locations under the tenant; no hierarchy above the tenant in MVP-1 (U4) |
-| M7 | Definition of "shops" | **Resolved:** food shops; retail inventory out (ADR-14). Specifics open (U10) |
+| M7 | Definition of "shops" | **Resolved:** food shops that sell through a menu; retail inventory out (ADR-14); price per weight and prepacked labelling out of MVP-1 (U10, 2026-12-02) |
 | M8 | Scale expectations | Open; needed before production |
 | M9 | Real-time availability | **Proposed:** phase 2; sold-out flag via publish in MVP-1 (U6) |
 | M10 | Allergen/dietary compliance | Market-pack allergen schemes (US: FDA nine; UAE: to verify) and optional halal/pork/alcohol fields; legal review on both tracks |
@@ -191,16 +194,27 @@ W1: week-1 foundation work may start while C1 and C5 remain open. W2: week-1 sco
 | First-login profile (2026-11-23) | Profile source | ID token read once at first login; then the MenuX database; session `iss` + `sub` only |
 | Billing readiness (2026-11-23) | Subscription/trial for restaurant use | Extensible seam only (commercial state + access policy); trial, pricing and access rules **pending** the billing phase; U7 unchanged |
 
-Still open: C1 for the remaining P-items (by the week in doc 13 §1c), C4, ADR-17 (Proposed; region decision before the pilot environment), and every other Proposed ADR.
+### C.0b Confirmed 2026-12-02 (week-3 gate decisions, product owner)
+Restated by Claude and confirmed by the product owner exactly as written (doc 13 §1e).
+
+| ID | Decision | Result |
+|----|----------|--------|
+| D3-1 | ADR-09 (P5, TI-1…TI-13, F5) | **Accepted.** `DynamoItemWriter` is the only DynamoDB write path; tenant keys enforced; architecture test and coverage scan mandatory; TI-5 restated for ADR-18 (no Streams) |
+| D3-2 | C4, ADR-19, F6, F7 | **C4 answered:** US pilot/validation, UAE target commercial launch. **ADR-19 Accepted:** market packs (US pilot pack; UAE skeleton with L3 items to verify); canonical allergen codes; **F6, F7 approved**. **ADR-17 stays Proposed** (region before the pilot environment) |
+| D3-3 | P12 / U3 | **Approved:** items reusable across menus; per-menu price override on the placement; no location-specific prices in MVP-1 (phase 2; workaround: a menu per location) |
+| D3-4 | P14 / U5 | **Approved:** multilingual maps from day one; default + up to 4 more languages, manual; Arabic + English end to end incl. right-to-left; no AI translation in MVP-1; full multi-language admin UI before the UAE launch |
+| D3-5 | U10 | **Approved:** food shops only when they sell through a menu; price per weight and prepacked-food labelling out of MVP-1; prices stored as an extensible object containing `amount` and `currency` (amounts in minor units per FR-CAT-07) |
+
+Still open: C1 for the remaining P-items (by the week in doc 13 §1c), ADR-17 (Proposed; region decision before the pilot environment), legal items L1–L7, and every other Proposed ADR.
 
 ### C.1 Provisionally agreed in Rev 0.3 (not yet confirmed)
 
 | ID | Decision | Proposed resolution |
 |----|----------|-----------|
 | U1 | AI menu import as first AI capability | Accepted; phase 2 (ADR-15) |
-| U2 | Markets | **Draft (draft 2026-11-21):** US pilot/validation, UAE commercial launch (C4 pending final approval) |
-| U3 | Item reuse; location prices | Reuse yes; per-menu override yes; location pricing phase 2 |
-| U5 | Languages | Multilingual model; default + up to 4 languages, manual; no AI translation in MVP-1 |
+| U2 | Markets | **Decided 2026-12-02 (C4, C.0b):** US pilot/validation, UAE commercial launch; region still open (ADR-17) |
+| U3 | Item reuse; location prices | **Approved 2026-12-02 (P12, C.0b):** reuse yes; per-menu override yes; location pricing phase 2 |
+| U5 | Languages | **Approved 2026-12-02 (P14, C.0b):** multilingual model; default + up to 4 languages, manual; Arabic + English end to end; no AI translation in MVP-1 |
 | U6 | Schedules; sold-out | Schedules in MVP-1; real-time sold-out in phase 2; sold-out flag via publish |
 | U11 | Approval workflow | None in MVP-1 |
 | U12 | Hours; learning goals | ~20 h/week; DynamoDB + consistency → AWS + Terraform → Angular → security fundamentals → testing/CI/CD/observability/production readiness |
@@ -222,7 +236,7 @@ Still open: C1 for the remaining P-items (by the week in doc 13 §1c), C4, ADR-1
 | ADR-17 | Verify `me-central-1` services and versions | Week 1 | `me-central-1`; blocker and fallback presented if anything is missing |
 | U8 | Branding depth; custom domains | Phase 2 | — |
 | U9 | Enterprise SSO in year one | Before phase 2 | Not needed |
-| U10 | Food-shop specifics (price per weight, prepacked labelling) | Week 3 | Not in MVP-1 |
+| ~~U10~~ | Food-shop specifics (price per weight, prepacked labelling) | — | **Decided 2026-12-02 (C.0b):** not in MVP-1; extensible price object |
 | T1 | DynamoDB LeadingKeys session policies | **Required gate before onboarding any real pilot tenant** (draft 2026-11-21; doc 10 §12.5) | — |
 | T3 | ~~.NET Aspire AppHost~~ | — | **Decided (W3, 2026-11-21): plain Docker Compose** |
 | T4 | Search beyond in-memory filtering | When item counts exceed ~2–5k per tenant | Not needed |

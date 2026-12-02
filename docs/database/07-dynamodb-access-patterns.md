@@ -80,9 +80,9 @@ Revision 0.2: tenant enumeration and deletion fixed (§1 principle 9, §7 new); 
 
 | Entity | PK | SK | GSI1PK | GSI1SK | Notes |
 |--------|----|----|--------|--------|-------|
-| Item | `T#{tenantId}` | `ITEM#{itemId}` | `T#{tenantId}#ITEMSTATUS#{status}` | `{nameNormalized}#{itemId}` | Attributes: name{lang}, description{lang}, price (minor units) + currency, variants[], modifierGroupIds[], allergens[] (**canonical codes**, shown through the market pack's scheme), dietary[], containsPork?, containsAlcohol?, halalStatus? (optional; rules pending UAE research), calories? (optional), imageAssetId, status, version, updatedAt, updatedBy. `GSI1SK` = name normalized per F6, truncated to 100 characters |
-| Modifier group | `T#{tenantId}` | `MODGRP#{groupId}` | — | — | options[] embedded (name{lang}, priceDelta), min/max selections |
-| Catalog settings | `T#{tenantId}` | `SETTINGS` | — | — | marketPack, default language, supportedLanguages (incl. `ar`), allergenScheme (from the market pack; ADR-19, draft) |
+| Item | `T#{tenantId}` | `ITEM#{itemId}` | `T#{tenantId}#ITEMSTATUS#{status}` | `{nameNormalized}#{itemId}` | Attributes: name{lang}, description{lang}, price `{amount, currency}` (extensible price object, U10; `amount` in minor units), variants[], modifierGroupIds[], allergens[] (**canonical codes**, shown through the market pack's scheme), dietary[], containsPork?, containsAlcohol?, halalStatus? (optional; rules pending UAE research), calories? (optional), imageAssetId, status, version, updatedAt, updatedBy. `GSI1SK` = name normalized per F6, truncated to 100 characters |
+| Modifier group | `T#{tenantId}` | `MODGRP#{groupId}` | — | — | options[] embedded (name{lang}, priceDelta as `{amount, currency}` — same price object, approved 2026-12-02), min/max selections |
+| Catalog settings | `T#{tenantId}` | `SETTINGS` | — | — | marketPack, default language, supportedLanguages (incl. `ar`), allergenScheme (from the market pack; ADR-19, accepted 2026-12-02) |
 
 Pattern mapping:
 - C1 `GetItem(PK=T#t, SK=ITEM#i)`
@@ -105,7 +105,7 @@ Pattern mapping:
 | Location assignment | `T#{tenantId}` | `LOCMENU#{locationId}#{menuId}` | — | — | written in the same transaction as the header's `locationIds` |
 | Menu meta (in menu partition) | `T#{tenantId}#M#{menuId}` | `META` | — | — | small copy: draftVersion (the concurrency anchor for the whole menu) |
 | Section | `T#{tenantId}#M#{menuId}` | `SEC#{sectionId}` | — | — | name{lang}, description{lang}, sortOrder, visibility |
-| Placement | `T#{tenantId}#M#{menuId}` | `PLC#{sectionId}#{itemId}` | `T#{tenantId}#I#{itemId}` | `M#{menuId}#{sectionId}` | sortOrder, priceOverride?, hidden?, soldOut? (U6, applied on publish), badge? |
+| Placement | `T#{tenantId}#M#{menuId}` | `PLC#{sectionId}#{itemId}` | `T#{tenantId}#I#{itemId}` | `M#{menuId}#{sectionId}` | sortOrder, priceOverride? as `{amount, currency}` (per-menu override, U3/P12; same price object, approved 2026-12-02), hidden?, soldOut? (U6, applied on publish), badge? |
 | Availability (phase 2, U6) | `T#{tenantId}#L#{locationId}` | `AVAIL#{itemId}` | — | — | soldOut: true, until?, setBy; TTL on `until` |
 
 Pattern mapping:
@@ -197,7 +197,7 @@ Patterns: **MD1** get asset (`GetItem`); **MD2** create upload session (`PutItem
 4. ~~Price per location~~ — **Phase 2 (U3).** Would add per-location price maps or per-location snapshots.
 5. **Draft edit history / undo beyond published versions?** Not in MVP-1. Would need an event log (outbox → S3).
 
-## 7. Tenant data enumeration, export and deletion (Rev 0.3 draft, ADR-09 proposed)
+## 7. Tenant data enumeration, export and deletion (ADR-09, accepted 2026-12-02)
 
 ### 7.1 Problem (Rev 0.1 flaw)
 A DynamoDB `Query` matches **exactly one partition key value**, and partition keys can't be matched with `begins_with`. `Query(PK = "T#t")` returns only the tenant root partition. It can't return items under `T#t#M#m`, `T#t#L#l` or `T#t#OUTBOX`, or the tenant's `QR#`/`ROUTE#` items. Deriving child keys from parent items fails with orphaned children, IDs owned elsewhere (locations live in PostgreSQL) and items in other tables.

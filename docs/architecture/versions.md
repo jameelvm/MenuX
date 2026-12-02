@@ -1,6 +1,6 @@
 # Versions record (week 1)
 
-Checked **2026-11-21** for doc 10 §3 and doc 14 §6. This file records facts and the versions pinned in the repository. It approves nothing: C1 (other P-items) and C4 remain open, and ADR-17 remains **Proposed** (region decision due before the pilot environment). C5 was approved on 2026-11-21 separately (doc 13 §1d).
+Checked **2026-11-21** for doc 10 §3 and doc 14 §6. This file records facts and the versions pinned in the repository. It approves nothing: C1 (other P-items) remains open (C4 was decided separately on 2026-12-02, doc 13 §1e), and ADR-17 remains **Proposed** (region decision due before the pilot environment). C5 was approved on 2026-11-21 separately (doc 13 §1d).
 
 Tags: [S] stated · [D] derived · [A] assumption · [R] recommendation.
 

@@ -25,12 +25,12 @@ Revision 0.2: multiple locations (FR-TEN-04, FR-MENU-05) accepted; food-first ca
 | FR-CAT-01 | Create, edit, archive menu items (name, description, price, image). | [S] | Must |
 | FR-CAT-02 | Items can have variants or sizes (e.g., small/large). | [S] MVP-1 scope (doc 12 §8) | Must |
 | FR-CAT-03 | Items can have modifier groups (e.g., "choose a sauce", min/max choices, price deltas). | [S] MVP-1 scope | Must |
-| FR-CAT-04 | Items carry allergen and dietary tags as **canonical codes**, displayed through the allergen scheme of the tenant's market pack (US pilot: FDA nine major allergens; UAE: GSO/Codex-based, to verify). No scheme is hard-coded. | [S] MVP-1 scope; ADR-19 (draft) | Must |
-| FR-CAT-05 | One item can be reused across several menus, with per-menu price or visibility overrides. **Location-specific prices: phase 2.** | [S] U3 | Must |
-| FR-CAT-06 | Item content in several languages: multilingual data model; default language plus up to 4 more, entered manually; no AI translation in MVP-1. **Arabic + English work end to end in MVP-1** (entry, storage, display, right-to-left). | [S] U5, P14 (draft) | Must; editing UI for more than two languages is flex scope for the 12 weeks and required before the UAE launch |
-| FR-CAT-07 | Prices in the tenant's currency, defaulted from the market pack (US pilot USD; UAE AED, 100 fils); one currency per tenant; stored in minor units. | [D] ADR-19 (draft) | Must |
+| FR-CAT-04 | Items carry allergen and dietary tags as **canonical codes**, displayed through the allergen scheme of the tenant's market pack (US pilot: FDA nine major allergens; UAE: GSO/Codex-based, to verify). No scheme is hard-coded. | [S] MVP-1 scope; ADR-19 (accepted 2026-12-02) | Must |
+| FR-CAT-05 | One item can be reused across several menus, with per-menu price or visibility overrides. **Location-specific prices: phase 2.** | [S] U3, P12 (approved 2026-12-02) | Must |
+| FR-CAT-06 | Item content in several languages: multilingual data model; default language plus up to 4 more, entered manually; no AI translation in MVP-1. **Arabic + English work end to end in MVP-1** (entry, storage, display, right-to-left). | [S] U5, P14 (approved 2026-12-02) | Must; editing UI for more than two languages is flex scope for the 12 weeks and required before the UAE launch |
+| FR-CAT-07 | Prices in the tenant's currency, defaulted from the market pack (US pilot USD; UAE AED, 100 fils); one currency per tenant; stored as an extensible price object containing `amount` (minor units) and `currency` (U10, approved 2026-12-02), so a unit can be added later without a migration. | [D] ADR-19 (accepted 2026-12-02); [S] U10 | Must |
 | FR-CAT-08 | Optional calorie value per item/variant. | [A] pending legal research (US and UAE tracks) | Could (data field only) |
-| FR-CAT-09 | Optional structured attributes `containsPork`, `containsAlcohol`, `halalStatus` on items/variants; exact rules and display requirements pending UAE research. | [A] UAE target market (draft) | Should (optional fields in MVP-1) |
+| FR-CAT-09 | Optional structured attributes `containsPork`, `containsAlcohol`, `halalStatus` on items/variants; exact rules and display requirements pending UAE research. | [A] UAE target market (C4 decided 2026-12-02; rules pending L3) | Should (optional fields in MVP-1) |
 
 Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General retail inventory (SKUs, stock levels, barcodes, variant matrices) is out of the first release.
 
@@ -48,7 +48,7 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 | FR-MENU-09 | Two editors cannot silently overwrite each other's changes. | [D] | Must |
 | FR-MENU-10 | Take a live menu offline (unpublish); required before archiving or deleting a live menu. Only one publish/rollback/unpublish per menu at a time. | [D] ADR-10 | Must |
 | FR-MENU-11 | No publish approval workflow; publishing is controlled by the `menu.publish` permission. | [S] U11 | Must |
-| FR-MENU-12 | Price-display policy per location: tax-inclusive flag and footnote text per language (e.g., US pre-tax prices; UAE VAT-inclusive with service-charge notes, to verify). | [D] ADR-19 (draft) | Must |
+| FR-MENU-12 | Price-display policy per location: tax-inclusive flag and footnote text per language (e.g., US pre-tax prices; UAE VAT-inclusive with service-charge notes, to verify). | [D] ADR-19 (accepted 2026-12-02; UAE rules to verify, L3) | Must |
 
 ### FR-MEDIA — Media
 | ID | Requirement | Tag | Priority |
