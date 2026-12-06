@@ -77,7 +77,7 @@ Retention for active and deleted tenants: doc 08 §6 (U13, provisional pending l
 | Within one menu (sections + placements) | Strong for the writer | Single partition; conditional writes with `version` attribute; `TransactWriteItems` for multi-item changes (≤ 100 items). |
 | Draft → live menu | Eventual (seconds) | Publish job state machine. The authoritative pointer is committed in one transaction; projections are rebuilt idempotently (doc 04 §4.1). |
 | Authoritative pointer → public files | Eventual (≤ ~30 s after LIVE, by TTL) | Per-location `MANIFEST` dirty state rebuilt under a lease; reconciler every 5 min. Customers always see a complete earlier or later version, never a mix. |
-| Catalog item edit → menus that use it | Eventual | `ItemChanged` outbox item (same transaction as the item write) → relay → SQS `events` → handler → menus flagged "unpublished changes". **Published menus never change implicitly.** A change becomes visible only after a republish. |
+| Catalog item edit → menus that use it | Eventual | `ItemChanged`/`ItemArchived`/`ModifierGroupChanged` outbox item (same transaction as the item or group write; F3 approved 2026-12-06) → relay → SQS `events` → handler → menus flagged "unpublished changes". **Published menus never change implicitly.** A change becomes visible only after a republish. |
 | Order ↔ menu | Snapshot | Order line copies name, price, modifiers, tax category from the **published version** the guest saw; server re-validates the price against that version. |
 | Tenant lifecycle ↔ catalogue | Eventual | `TenantSuspended`/`TenantDeletionScheduled` events via the PostgreSQL outbox → relay → SQS `events` → handlers in each module; deletion via per-module job rows (doc 07 §7.3). |
 

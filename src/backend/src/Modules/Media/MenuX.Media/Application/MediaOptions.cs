@@ -1,20 +1,20 @@
 namespace MenuX.Media.Application;
 
 /// <summary>
-/// Media settings (section <c>Media</c>). Defaults marked [A] are assumptions pending product-owner
-/// confirmation; all are configuration, so changing them needs no code change.
+/// Media settings (section <c>Media</c>). Upload policy decided by the product owner 2026-12-06 (doc 13
+/// §1f D3-8); all values are configuration, so changing them needs no code change.
 /// </summary>
 public sealed class MediaOptions
 {
     public const string Section = "Media";
 
-    /// <summary>[A] Maximum upload size (FR-MEDIA-03): 10 MB covers full-resolution phone photos.</summary>
+    /// <summary>Maximum size per original upload (FR-MEDIA-03): 10 MB (decided 2026-12-06).</summary>
     public long MaxUploadBytes { get; set; } = 10 * 1024 * 1024;
 
-    /// <summary>[D] Formats SkiaSharp decodes reliably (library-licences.md); no HEIC in MVP-1.</summary>
+    /// <summary>JPEG, PNG and WebP (decided 2026-12-06); no HEIC in MVP-1.</summary>
     public IList<string> AllowedContentTypes { get; } = ["image/jpeg", "image/png", "image/webp"];
 
-    /// <summary>[A] The two WebP rendition widths (doc 12: WebP only, two sizes): list thumbnail and detail view.</summary>
+    /// <summary>The two approved WebP rendition widths, never upscaled (decided 2026-12-06): list thumbnail and detail view.</summary>
     public IList<int> RenditionWidths { get; } = [400, 1200];
 
     /// <summary>[D] WebP quality.</summary>

@@ -129,7 +129,7 @@ For a small team, collapsing each module's `Application/Domain/Infrastructure` i
 | `TenantDeletionRequested` | Tenancy | **All modules** (via per-module rows in `tenancy.tenant_deletion_module_status`) | Each module purges its own data via TenantIndex and S3 prefixes (doc 07 §7) |
 | `TenantDataPurged` | Each module (status row → `done`) | Tenancy supervisor | Tenant marked `deleted` when all modules are done |
 | `LocationCreated/Renamed/Deactivated` | Tenancy | Publishing | Route items and projections; manifest rebuild |
-| `ItemChanged` / `ItemArchived` | Catalog | Menus (mark affected menus "has unpublished changes") | Draft awareness |
+| `ItemChanged` / `ItemArchived` / `ModifierGroupChanged` | Catalog (DynamoDB `OUTBOX` item in the write transaction; F3 approved 2026-12-06) | Menus (set `hasUnpublishedChanges = true` on existing affected menus; never creates menus; drops inactive tenants; duplicate/out-of-order safe) | Draft awareness. Catalog never calls Menus directly; image changes emit nothing |
 | `MenuPublicationCommitted` | Publishing (outbox item written in the commit transaction) | Menus (set `hasUnpublishedChanges = (draftVersion ≠ liveDraftVersion)`, update `lastPublishedInfo`); Ordering*, Analytics* later | Fires at commit, before guests can see the change (PUB-11) |
 | `MenuLive` | Publishing (when every affected location's manifest is rebuilt) | Notifications, admin UI | "Live" status for the editor |
 | `TenantDeletionScheduled` / `TenantDeletionCanceled` | Tenancy | Publishing (tenant guard BLOCKED/ACTIVE, manifests unavailable/rebuilt) | Grace-period behaviour |

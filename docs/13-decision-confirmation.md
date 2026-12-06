@@ -6,7 +6,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 >
 > The §4 changes have been drafted into docs 01–11 as proposals (Rev 0.3 draft); they take effect only after confirmation.
 >
-> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
+> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. **Week-3 closing decisions 2026-12-06 (§1f):** F3 (catalog change events), T10 (presigned POST in the AWS phase), upload policy, market-pack values stay assumptions. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
 
 ---
 
@@ -118,13 +118,32 @@ Restated by Claude and confirmed by the product owner **exactly as written** bel
 
 *Follow-up approval (product owner, 2026-12-02, after the review of the recorded decisions):* the per-menu `priceOverride` on placements and the modifier `priceDelta` use the same `{ amount, currency }` price object (doc 07 §2).
 
+### 1f. Week-3 closing decisions (product owner, 2026-12-06)
+
+Stated by the product owner in writing on 2026-12-06, after a written proposal for each. Not changed: C1 for the remaining P-items, ADR-17 (Proposed), ADR-10 (Proposed), legal items L1–L7.
+
+**D3-6 — F3 → Approved (option A, with the proposed refinements)**
+- No DynamoDB Streams in MVP-1. DynamoDB modules publish integration events as `OUTBOX` items written in the same `TransactWriteItems` operation as the corresponding state change, then relayed to the SQS `events` queue.
+- Initial events: `ItemChanged` (create and update), `ItemArchived` (archive and restore), `ModifierGroupChanged`.
+- Menu Authoring consumes these events and sets `hasUnpublishedChanges = true` for existing affected menus.
+- Catalog must not call Menu Authoring directly. Events are tenant-scoped and safe under duplicate and out-of-order delivery. The handler must not create menu records. Tenant purge operations must not emit events. Events for inactive tenants are dropped. Image changes don't generate these events.
+- **The publish race must be resolved in week 5 under ADR-10**, with a protected test proving that a catalog change occurring during publishing can't have its unpublished-change indication cleared by the publish completion (doc 10 §12.2 item 4).
+
+**D3-7 — T10 → Approved:** presigned `POST` for direct browser-to-S3 uploads in the AWS phase, with backend authorization and post-upload verification (doc 11 C.2 T10). Local development keeps the presigned `PUT` until then.
+
+**D3-8 — Upload policy confirmed:** 10 MB maximum per original image; JPEG, PNG and WebP; the original is preserved (private, never served); the two approved WebP renditions, 400 px and 1200 px wide, never upscaled (no-upscaling decided the same day). Storage quota enforcement stays disabled (FR-MEDIA-04 seam; no limit values until the SaaS plans are decided).
+
+**D3-9 — Market-pack values stay assumptions:** the UAE allergen codes, the dietary codes and the halal values remain assumptions requiring verification (L3). They must not be represented as legally verified.
+
+*Also decided on 2026-12-06 and recorded where they apply:* FR-MEDIA-04 as an entitlement seam without limits (doc 07 §3.5); image deletion allowed while an item references it (option A, doc 07 §3.1); renditions never upscaled (doc 07 §3.5).
+
 ### 1c. Decision gates by week (from the 2026-11-21 decision list)
 
 | Before week | Decisions needed first (each answered separately) |
 |-------------|---------------------------------------------------|
 | 2 | **Decided 2026-11-21 (§1d):** C5 roadmap weeks 2–12; ADR-06 (P3, P11); ADR-18 rewritten to SQS via outbox relay (supersedes P8, F1); P13/U4; P16/U7 |
 | 3 | **Decided 2026-12-02 (§1e):** ADR-09 (P5, TI-1…13, F5); C4 + ADR-19 (US pilot → UAE launch, market packs — F6, F7); P12/U3; P14/U5; U10. **ADR-17 stays Proposed** (region decision: see the "Pilot" row) |
-| 4 | P15/U6 (schedules + date overrides, sold-out via publish); ADR-05 for admin right-to-left (P2) |
+| 4 | P15/U6 (schedules + date overrides, sold-out via publish); ADR-05 for admin right-to-left (P2). **F3 decided 2026-12-06 (§1f).** |
 | 5 | ADR-10 (publishing — P6, PUB-1…14, F4); P17/U11 (no approval workflow); ADR-04 (static guest path, manifest TTL — P1, P9) |
 | 6 | ADR-11 (QR, rate limits, alarm-only blocking — P7, P10) |
 | 7 | ADR-05 public app (P2) |
