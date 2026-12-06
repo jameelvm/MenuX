@@ -4,6 +4,7 @@ using MenuX.Identity;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Storage;
 using MenuX.Infrastructure.Telemetry;
 using MenuX.Media;
 using MenuX.Menus;
@@ -30,6 +31,8 @@ public static class WorkerComposition
             ?? throw new InvalidOperationException("ConnectionStrings:Platform is not configured."));
         services.AddMenuXSqs(configuration, runBackgroundServices);
         services.AddMenuXDynamo(configuration, provisionOnStart: runBackgroundServices);
+        services.AddDynamoOutboxRelay(runBackgroundServices);
+        services.AddMenuXS3(configuration, provisionOnStart: runBackgroundServices);
 
         services
             .AddTenancyModule()
@@ -46,6 +49,7 @@ public static class WorkerComposition
             .AddTenancyWorker(configuration, runBackgroundServices)
             .AddIdentityWorker()
             .AddCatalogWorker()
+            .AddMediaWorker()
             .AddAuditWorker();
         return services;
     }

@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Net;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,8 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var membershipA = await TestDb.MembershipIdAsync(db, tenantA, ownerA.UserId);
         var groupA = await ownerA.CreateModifierGroupAsync(tenantA);
         var itemA = await ownerA.CreateCatalogItemAsync(tenantA, groupA);
+        var assetA = (await (await ownerA.SendAsync(HttpMethod.Post, "/api/media/uploads", tenantA, new { contentType = "image/png", bytes = 10 }))
+            .Content.ReadFromJsonAsync<MenuX.Media.Endpoints.UploadResponse>(TestContext.Current.CancellationToken))!.Asset.Id;
 
         // Tenant A's resources, by route parameter name.
         var samples = new Dictionary<string, Guid>(StringComparer.Ordinal)
@@ -43,6 +46,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["membershipId"] = membershipA,
             ["itemId"] = itemA,
             ["groupId"] = groupA,
+            ["assetId"] = assetA,
         };
 
         // Minimal valid bodies, so a 404 can't be masked by a 400.
@@ -60,6 +64,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["PUT /api/catalog/modifier-groups/{groupId:guid}"] = CatalogBodies.Group("Hijacked", version: 1),
             ["POST /api/catalog/modifier-groups/{groupId:guid}/archive"] = new { version = 1 },
             ["POST /api/catalog/modifier-groups/{groupId:guid}/restore"] = new { version = 1 },
+            ["POST /api/media/uploads"] = new { contentType = "image/png", bytes = 10 },
         };
 
         var endpoints = _api.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -110,6 +115,8 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         Assert.True(failures.Count == 0, "Cross-tenant failures:\n" + string.Join('\n', failures));
 
         // Tenant A is unchanged.
+        Assert.Equal(MenuX.Media.Domain.MediaStatus.AwaitingUpload,
+            (await ownerA.GetJsonAsync<MenuX.Media.Endpoints.MediaAssetResponse>($"/api/media/{assetA}", tenantA)).Status);
         var tenant = await ownerA.GetJsonAsync<MenuX.Tenancy.Endpoints.TenancyEndpoints.TenantResponse>("/api/tenant", tenantA);
         Assert.Equal("Test Bistro", tenant.DisplayName);
         var item = await ownerA.GetJsonAsync<MenuX.Catalog.Endpoints.ItemResponse>($"/api/catalog/items/{itemA}", tenantA);

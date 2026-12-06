@@ -12,6 +12,11 @@
     <PackageVersion Include="AWSSDK.SQS" Version="4.1.0.2" />
     <!-- DynamoDB (week 3, ADR-09): only DynamoItemWriter writes. Local: DynamoDB Local until the final AWS phase. -->
     <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.4" />
+    <!-- S3 (week 3, media): LocalStack 4.14.0 until the final AWS phase; presigned uploads, renditions, purges. -->
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
+    <!-- Image processing (week 3, media; decided 2026-11-21, MIT): decode JPEG/PNG/WebP, resize, encode WebP. -->
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <!-- Observability (week 2 slice 5): OpenTelemetry → OTLP (Aspire Dashboard locally; ADOT collector → CloudWatch/X-Ray in week 11). -->
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />

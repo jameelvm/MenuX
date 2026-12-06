@@ -4,6 +4,7 @@ using MenuX.Catalog.Infrastructure;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.IntegrationTests.Dynamo;
+using MenuX.Media.Infrastructure;
 using MenuX.Tenancy.Deletion;
 
 namespace MenuX.IntegrationTests.Worker;
@@ -36,6 +37,8 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         await SeedTenantDataAsync(survivor, sharedUser);
         await SeedCatalogAsync(doomed, 30);
         await SeedCatalogAsync(survivor, 3);
+        await SeedMediaAsync(doomed, 3);
+        await SeedMediaAsync(survivor, 2);
 
         // Grace period over (the request flow itself comes later).
         await RequestDeletionAsync(doomed, DateTimeOffset.UtcNow.AddDays(-31));
@@ -43,12 +46,12 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         await worker.RunSupervisorAsync();
         Assert.Equal("deleting", await StatusAsync(doomed));
         var jobId = await Sql.ScalarAsync<Guid>(Admin, "SELECT id FROM tenancy.tenant_deletion_jobs WHERE tenant_id = @t", ("t", doomed));
-        Assert.Equal(4L, await Sql.ScalarAsync<long>(Admin,
+        Assert.Equal(5L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'pending'", ("j", jobId)));
 
         await worker.RelayAsync();
-        Assert.Equal(4, await worker.DrainAsync(QueueNames.Tenancy));
-        Assert.Equal(4L, await Sql.ScalarAsync<long>(Admin,
+        Assert.Equal(5, await worker.DrainAsync(QueueNames.Tenancy));
+        Assert.Equal(5L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'done' AND lease_owner IS NULL", ("j", jobId)));
 
         await worker.RunSupervisorAsync();
@@ -78,6 +81,57 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         // DynamoDB catalog (TenantIndex purge): nothing of the deleted tenant, the other tenant intact.
         Assert.Equal(0, await CatalogItemCountAsync(doomed));
         Assert.Equal(3, await CatalogItemCountAsync(survivor));
+
+        // Media: every object version under the tenant prefix and every item; the other tenant intact.
+        Assert.Equal(0, await MediaObjectVersionCountAsync(doomed));
+        Assert.Equal(0, await TenantItemCountAsync(MediaTable.Name, doomed));
+        Assert.Equal(4, await MediaObjectVersionCountAsync(survivor)); // 2 objects, each overwritten once
+        Assert.Equal(2, await TenantItemCountAsync(MediaTable.Name, survivor));
+    }
+
+    /// <summary>
+    /// Media data for a tenant: items through the production writer and S3 objects written twice, so the
+    /// versioned bucket holds old versions the purge must remove too (TI-11).
+    /// </summary>
+    private async Task SeedMediaAsync(Guid tenantId, int count)
+    {
+        await using var services = DynamoDbFixture.Current.Services();
+        var writer = DynamoDbFixture.WriterFor(services, tenantId);
+        for (var i = 0; i < count; i++)
+        {
+            var assetId = Guid.CreateVersion7();
+            var key = new DynamoItemKey(DynamoKeys.TenantPartition(tenantId), DynamoKeys.Key("MEDIA", assetId.ToString("D")));
+            await writer.ExecuteAsync(writer.Create(MediaTable.Name, key, new Dictionary<string, AttributeValue> { ["status"] = new("ready") }), Ct);
+            for (var v = 0; v < 2; v++)
+            {
+                await localStack.S3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+                {
+                    BucketName = LocalStackFixture.S3Options.BucketName(MediaTable.Bucket),
+                    Key = MediaStore.SourceKey(tenantId, assetId),
+                    ContentBody = $"v{v}",
+                }, Ct);
+            }
+        }
+    }
+
+    private async Task<int> MediaObjectVersionCountAsync(Guid tenantId) =>
+        (await localStack.S3.ListVersionsAsync(new Amazon.S3.Model.ListVersionsRequest
+        {
+            BucketName = LocalStackFixture.S3Options.BucketName(MediaTable.Bucket),
+            Prefix = MediaStore.TenantPrefix(tenantId),
+        }, Ct)).Versions?.Count ?? 0;
+
+    private static async Task<int> TenantItemCountAsync(string table, Guid tenantId)
+    {
+        var response = await DynamoDbFixture.Current.Client.QueryAsync(new QueryRequest
+        {
+            TableName = DynamoDbFixture.Table(table),
+            IndexName = DynamoKeys.TenantIndex,
+            KeyConditionExpression = "TENANT_PK = :t",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":t"] = new(DynamoKeys.TenantPartition(tenantId)) },
+            Select = Amazon.DynamoDBv2.Select.COUNT,
+        }, Ct);
+        return response.Count ?? 0;
     }
 
     /// <summary>Writes catalog items for a tenant through the production writer.</summary>

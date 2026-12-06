@@ -38,8 +38,9 @@ public sealed class DynamoOptions
 /// <c>TenantIndex</c> (ADR-09) and the sparse keys-only <c>WorkIndex</c> (principle 13); <c>GSI1</c> is
 /// optional. <see cref="GlobalKeyPrefixes"/> lists tenant-owned items whose partition key doesn't start
 /// with <c>T#{tenantId}</c> (e.g. public <c>QR#</c> lookups, doc 07 §4); empty for most tables.
+/// <see cref="HasOutbox"/>: the module writes <c>OUTBOX</c> items here; the DynamoDB outbox relay drains it.
 /// </summary>
-public sealed record DynamoTableDefinition(string Name, bool HasGsi1 = false, IReadOnlyList<string>? GlobalKeyPrefixes = null)
+public sealed record DynamoTableDefinition(string Name, bool HasGsi1 = false, IReadOnlyList<string>? GlobalKeyPrefixes = null, bool HasOutbox = false)
 {
     public IReadOnlyList<string> GlobalKeyPrefixes { get; init; } = GlobalKeyPrefixes ?? [];
 }
