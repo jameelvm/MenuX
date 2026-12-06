@@ -45,7 +45,7 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 | FR-MENU-06 | Schedule menus with weekly time windows in the location's timezone **plus date-range overrides** (e.g., Ramadan iftar/suhoor menus, holidays). | [S] U6, P15 (draft) | Must |
 | FR-MENU-07 | Mark an item unavailable ("86'd") immediately, without a full republish. | [S] U6 | **Phase 2.** MVP-1: `soldOut` flag on the placement, visible after publish (< 60 s) |
 | FR-MENU-08 | Preview the customer view before publishing. | [D] | Should |
-| FR-MENU-09 | Two editors cannot silently overwrite each other's changes. | [D] | Must |
+| FR-MENU-09 | Two editors cannot silently overwrite each other's changes. Conflict handling: **proposed default (T9, not approved):** the save is rejected (`409 Conflict`); the editor sees that someone else changed the item and reloads the latest version with one click; their unsaved values stay visible so they can re-apply them. No automatic merge, no live updates. | [D]; conflict UI [R] | Must |
 | FR-MENU-10 | Take a live menu offline (unpublish); required before archiving or deleting a live menu. Only one publish/rollback/unpublish per menu at a time. | [D] ADR-10 | Must |
 | FR-MENU-11 | No publish approval workflow; publishing is controlled by the `menu.publish` permission. | [S] U11 | Must |
 | FR-MENU-12 | Price-display policy per location: tax-inclusive flag and footnote text per language (e.g., US pre-tax prices; UAE VAT-inclusive with service-charge notes, to verify). | [D] ADR-19 (accepted 2026-12-02; UAE rules to verify, L3) | Must |
