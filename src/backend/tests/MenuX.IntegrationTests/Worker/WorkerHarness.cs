@@ -73,6 +73,11 @@ public sealed class WorkerHarness : IAsyncDisposable
             ["Sqs:VisibilityTimeoutSeconds"] = "30",
             ["TenantDeletion:QuietPeriod"] = "00:00:00",
         };
+        foreach (var (key, value) in Dynamo.DynamoDbFixture.HostSettings)
+        {
+            values[key] = value;
+        }
+
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
             values[key] = value;

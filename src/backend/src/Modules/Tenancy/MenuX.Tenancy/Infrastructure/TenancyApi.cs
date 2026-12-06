@@ -44,6 +44,20 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
         var found = await db.Locations.CountAsync(l => distinct.Contains(l.Id), cancellationToken).ConfigureAwait(false);
         return found == distinct.Count;
     }
+
+    public async Task<TenantProfile?> GetCurrentTenantProfileAsync(CancellationToken cancellationToken = default)
+    {
+        if (((ITenantContext)services.GetService(typeof(ITenantContext))!).TenantId is not Guid tenantId)
+        {
+            return null;
+        }
+
+        var db = (TenancyDbContext)services.GetService(typeof(TenancyDbContext))!;
+        var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken).ConfigureAwait(false);
+        return tenant is null
+            ? null
+            : new TenantProfile(tenant.Id, tenant.MarketPack, tenant.DefaultCurrency, tenant.DefaultLanguage, tenant.SupportedLanguages);
+    }
 }
 
 /// <summary>

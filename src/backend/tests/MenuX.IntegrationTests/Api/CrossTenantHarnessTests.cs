@@ -33,12 +33,16 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var locationA = await ownerA.CreateLocationAsync(tenantA);
         await ownerB.CreateLocationAsync(tenantB);
         var membershipA = await TestDb.MembershipIdAsync(db, tenantA, ownerA.UserId);
+        var groupA = await ownerA.CreateModifierGroupAsync(tenantA);
+        var itemA = await ownerA.CreateCatalogItemAsync(tenantA, groupA);
 
         // Tenant A's resources, by route parameter name.
         var samples = new Dictionary<string, Guid>(StringComparer.Ordinal)
         {
             ["locationId"] = locationA,
             ["membershipId"] = membershipA,
+            ["itemId"] = itemA,
+            ["groupId"] = groupA,
         };
 
         // Minimal valid bodies, so a 404 can't be masked by a 400.
@@ -48,6 +52,14 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["POST /api/locations"] = new { slug = "x-loc", name = "X", timezone = "America/New_York" },
             ["PUT /api/locations/{locationId:guid}"] = new { name = "Hijacked" },
             ["PUT /api/members/{membershipId:guid}/roles"] = new { roleKeys = new[] { "editor" } },
+            ["POST /api/catalog/items"] = CatalogBodies.Item("Hijacked"),
+            ["PUT /api/catalog/items/{itemId:guid}"] = CatalogBodies.Item("Hijacked", version: 1),
+            ["POST /api/catalog/items/{itemId:guid}/archive"] = new { version = 1 },
+            ["POST /api/catalog/items/{itemId:guid}/restore"] = new { version = 1 },
+            ["POST /api/catalog/modifier-groups"] = CatalogBodies.Group("Hijacked"),
+            ["PUT /api/catalog/modifier-groups/{groupId:guid}"] = CatalogBodies.Group("Hijacked", version: 1),
+            ["POST /api/catalog/modifier-groups/{groupId:guid}/archive"] = new { version = 1 },
+            ["POST /api/catalog/modifier-groups/{groupId:guid}/restore"] = new { version = 1 },
         };
 
         var endpoints = _api.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -100,5 +112,9 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         // Tenant A is unchanged.
         var tenant = await ownerA.GetJsonAsync<MenuX.Tenancy.Endpoints.TenancyEndpoints.TenantResponse>("/api/tenant", tenantA);
         Assert.Equal("Test Bistro", tenant.DisplayName);
+        var item = await ownerA.GetJsonAsync<MenuX.Catalog.Endpoints.ItemResponse>($"/api/catalog/items/{itemA}", tenantA);
+        Assert.Equal(("Burger", 1L, "active"), (item.Name["en-US"], item.Version, item.Status));
+        var group = await ownerA.GetJsonAsync<MenuX.Catalog.Endpoints.ModifierGroupResponse>($"/api/catalog/modifier-groups/{groupA}", tenantA);
+        Assert.Equal(("Sauce", 1L, "active"), (group.Name["en-US"], group.Version, group.Status));
     }
 }

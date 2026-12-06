@@ -106,6 +106,20 @@ For a small team, collapsing each module's `Application/Domain/Infrastructure` i
 5. `SharedKernel` contains only value types used everywhere (`TenantId`, `Money`, `LanguageCode`). No business logic.
 6. Tenant context (`ITenantContext`) comes from the request and is never taken from the payload.
 
+## 3a. HTTP endpoints: Minimal APIs [S] (product owner, 2026-12-05)
+
+**Decision:** Minimal APIs are the official HTTP endpoint pattern for MenuX, for every module (including Catalog, Menu Authoring, Publishing and Media).
+
+1. **Module-owned routes.** Each module exposes its own routes through a module-specific mapping method (e.g., `MapCatalogEndpoints`), called by `Host.Api` on the `/api` group.
+2. **Minimal APIs, not MVC controllers.**
+3. **Endpoint handlers do HTTP work only:** request binding, input validation, authorization metadata and response mapping (status codes, problem details).
+4. **Business workflows live in application services/handlers**, not in large endpoint classes.
+5. **Dependency injection** through handler parameters or application services.
+6. **Endpoint metadata is preserved** for permissions (`RequireTenant`, `RequirePermission`), OpenAPI generation and the automated authorization tests (the cross-tenant harness discovers every `/api` endpoint).
+7. **Organize endpoints by feature** when a file grows large (e.g., `CatalogItemEndpoints` and `ModifierGroupEndpoints`).
+
+**Existing code:** the week-2 endpoints (Tenancy, Identity, Audit) stay as they are; they are not converted. New endpoints follow all seven rules.
+
 ## 4. Key integration events
 
 | Event | Producer | Consumers | Purpose |

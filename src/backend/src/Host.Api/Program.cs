@@ -8,6 +8,7 @@ using MenuX.Infrastructure.Telemetry;
 using MenuX.Tenancy.Endpoints;
 using MenuX.Identity.Endpoints;
 using MenuX.Audit.Endpoints;
+using MenuX.Catalog.Endpoints;
 using MenuX.Identity;
 using MenuX.Catalog;
 using MenuX.Menus;
@@ -71,6 +72,7 @@ var api = app.MapGroup("/api")
 api.MapTenancyEndpoints();
 api.MapIdentityEndpoints();
 api.MapAuditEndpoints();
+api.MapCatalogEndpoints();
 
 app.Run();
 

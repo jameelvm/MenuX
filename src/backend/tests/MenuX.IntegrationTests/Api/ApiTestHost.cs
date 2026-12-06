@@ -34,7 +34,7 @@ public sealed class ApiFactory(PostgresFixture db, Action<IServiceCollection>? c
             ["ConnectionStrings:App"] = db.App(),
             ["Oidc:Authority"] = "https://test.idp/realms/menux",
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = string.Empty, // tests capture telemetry in memory; no collector
-        }));
+        }).AddInMemoryCollection(Dynamo.DynamoDbFixture.HostSettings));
         builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
@@ -137,9 +137,49 @@ public sealed class ApiClient(HttpClient http, Guid userId) : IDisposable
         return (await response.Content.ReadFromJsonAsync<IdResponse>())!.Id;
     }
 
+    public async Task<Guid> CreateModifierGroupAsync(Guid tenantId, string name = "Sauce")
+    {
+        var response = await SendAsync(HttpMethod.Post, "/api/catalog/modifier-groups", tenantId, CatalogBodies.Group(name));
+        Assert.True(response.IsSuccessStatusCode, $"create modifier group: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        return (await response.Content.ReadFromJsonAsync<IdResponse>())!.Id;
+    }
+
+    public async Task<Guid> CreateCatalogItemAsync(Guid tenantId, Guid? groupId = null, string name = "Burger")
+    {
+        var response = await SendAsync(HttpMethod.Post, "/api/catalog/items", tenantId, CatalogBodies.Item(name, groupId: groupId));
+        Assert.True(response.IsSuccessStatusCode, $"create item: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        return (await response.Content.ReadFromJsonAsync<IdResponse>())!.Id;
+    }
+
     public void Dispose() => Http.Dispose();
 
     public sealed record IdResponse(Guid Id);
+}
+
+/// <summary>Minimal valid catalog request bodies for a US pilot tenant (default language en-US, USD).</summary>
+public static class CatalogBodies
+{
+    public static object Item(string name, long? version = null, Guid? groupId = null, long amount = 1299) => new
+    {
+        name = new Dictionary<string, string> { ["en-US"] = name },
+        price = new { amount, currency = "USD" },
+        modifierGroupIds = groupId is { } g ? new[] { g } : Array.Empty<Guid>(),
+        allergens = new[] { "milk", "wheat" },
+        version,
+    };
+
+    public static object Group(string name, long? version = null) => new
+    {
+        name = new Dictionary<string, string> { ["en-US"] = name },
+        options = new[]
+        {
+            new { name = new Dictionary<string, string> { ["en-US"] = "Ketchup" }, priceDelta = new { amount = 0L, currency = "USD" } },
+            new { name = new Dictionary<string, string> { ["en-US"] = "Aioli" }, priceDelta = new { amount = 75L, currency = "USD" } },
+        },
+        minSelections = 0,
+        maxSelections = 1,
+        version,
+    };
 }
 
 internal sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

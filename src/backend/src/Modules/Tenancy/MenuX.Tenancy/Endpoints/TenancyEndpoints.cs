@@ -4,6 +4,7 @@ using MenuX.Identity.Contracts;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.Infrastructure.Web;
+using MenuX.Tenancy.Contracts;
 using MenuX.Tenancy.Domain;
 using MenuX.Tenancy.Infrastructure;
 using Microsoft.AspNetCore.Builder;
@@ -124,7 +125,7 @@ public static partial class TenancyEndpoints
             return Problem(StatusCodes.Status403Forbidden, "Verify your email address before creating a business.");
         }
 
-        var pack = MarketPack.For(request.CountryCode!);
+        var pack = MarketPacks.ForCountry(request.CountryCode!);
         var tenantId = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant
@@ -373,7 +374,7 @@ public static partial class TenancyEndpoints
             errors["businessType"] = ["restaurant, hotel, cafe, shop or other."];
         }
 
-        if (request.CountryCode is null || !MarketPack.IsSupported(request.CountryCode))
+        if (request.CountryCode is null || !MarketPacks.IsSupportedCountry(request.CountryCode))
         {
             errors["countryCode"] = ["Supported countries: US (pilot), AE."];
         }
@@ -406,23 +407,4 @@ public static partial class TenancyEndpoints
 
     [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]{1,48})[a-z0-9]$")]
     private static partial Regex SlugPattern();
-}
-
-/// <summary>
-/// Market-pack defaults per country (ADR-19, Proposed; doc 14 F7): US pilot pack and UAE pack. Only the
-/// defaults needed for tenant creation; the full packs (allergen schemes etc.) arrive with the catalog.
-/// </summary>
-internal sealed record MarketPack(string Key, string CountryCode, string Currency, string DefaultLanguage, IReadOnlyList<string> Languages)
-{
-    private static readonly MarketPack Us = new("us-pilot", "US", "USD", "en-US", ["en-US"]);
-    private static readonly MarketPack Ae = new("ae", "AE", "AED", "ar-AE", ["ar-AE", "en"]);
-
-    public static bool IsSupported(string countryCode) => countryCode is "US" or "AE";
-
-    public static MarketPack For(string countryCode) => countryCode switch
-    {
-        "US" => Us,
-        "AE" => Ae,
-        _ => throw new ArgumentOutOfRangeException(nameof(countryCode), countryCode, "Unsupported country."),
-    };
 }

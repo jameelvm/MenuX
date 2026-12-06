@@ -1,5 +1,9 @@
+using Amazon.DynamoDBv2.Model;
 using Amazon.SQS.Model;
+using MenuX.Catalog.Infrastructure;
+using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
+using MenuX.IntegrationTests.Dynamo;
 using MenuX.Tenancy.Deletion;
 
 namespace MenuX.IntegrationTests.Worker;
@@ -30,6 +34,8 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         var sharedUser = await CreateUserAsync();
         await SeedTenantDataAsync(doomed, soleUser, sharedUser);
         await SeedTenantDataAsync(survivor, sharedUser);
+        await SeedCatalogAsync(doomed, 30);
+        await SeedCatalogAsync(survivor, 3);
 
         // Grace period over (the request flow itself comes later).
         await RequestDeletionAsync(doomed, DateTimeOffset.UtcNow.AddDays(-31));
@@ -37,12 +43,12 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         await worker.RunSupervisorAsync();
         Assert.Equal("deleting", await StatusAsync(doomed));
         var jobId = await Sql.ScalarAsync<Guid>(Admin, "SELECT id FROM tenancy.tenant_deletion_jobs WHERE tenant_id = @t", ("t", doomed));
-        Assert.Equal(3L, await Sql.ScalarAsync<long>(Admin,
+        Assert.Equal(4L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'pending'", ("j", jobId)));
 
         await worker.RelayAsync();
-        Assert.Equal(3, await worker.DrainAsync(QueueNames.Tenancy));
-        Assert.Equal(3L, await Sql.ScalarAsync<long>(Admin,
+        Assert.Equal(4, await worker.DrainAsync(QueueNames.Tenancy));
+        Assert.Equal(4L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'done' AND lease_owner IS NULL", ("j", jobId)));
 
         await worker.RunSupervisorAsync();
@@ -68,6 +74,36 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
 
         Assert.True(await UserExistsAsync(sharedUser));
         Assert.Equal(1L, await Sql.ScalarAsync<long>(Admin, "SELECT count(*) FROM identity.memberships WHERE user_id = @u", ("u", sharedUser)));
+
+        // DynamoDB catalog (TenantIndex purge): nothing of the deleted tenant, the other tenant intact.
+        Assert.Equal(0, await CatalogItemCountAsync(doomed));
+        Assert.Equal(3, await CatalogItemCountAsync(survivor));
+    }
+
+    /// <summary>Writes catalog items for a tenant through the production writer.</summary>
+    private static async Task SeedCatalogAsync(Guid tenantId, int count)
+    {
+        await using var services = DynamoDbFixture.Current.Services();
+        var writer = DynamoDbFixture.WriterFor(services, tenantId);
+        for (var i = 0; i < count; i++)
+        {
+            var key = new DynamoItemKey(DynamoKeys.TenantPartition(tenantId), DynamoKeys.Key("ITEM", Guid.CreateVersion7().ToString("D")));
+            await writer.ExecuteAsync(writer.Create(CatalogTable.Name, key, new Dictionary<string, AttributeValue> { ["status"] = new("active") }), Ct);
+        }
+    }
+
+    /// <summary>Items of the tenant in the catalog table, counted through TenantIndex.</summary>
+    private static async Task<int> CatalogItemCountAsync(Guid tenantId)
+    {
+        var response = await DynamoDbFixture.Current.Client.QueryAsync(new QueryRequest
+        {
+            TableName = DynamoDbFixture.Table(CatalogTable.Name),
+            IndexName = DynamoKeys.TenantIndex,
+            KeyConditionExpression = "TENANT_PK = :t",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":t"] = new(DynamoKeys.TenantPartition(tenantId)) },
+            Select = Amazon.DynamoDBv2.Select.COUNT,
+        }, Ct);
+        return response.Count ?? 0;
     }
 
     [Fact]

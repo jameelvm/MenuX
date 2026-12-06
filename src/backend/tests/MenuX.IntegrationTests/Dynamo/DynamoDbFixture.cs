@@ -29,9 +29,21 @@ public sealed class DynamoDbFixture : IAsyncLifetime
 
     public IAmazonDynamoDB Client { get; private set; } = null!;
 
+    /// <summary>The running fixture (assembly fixtures start before any test), for the API and worker hosts.</summary>
+    public static DynamoDbFixture Current { get; private set; } = null!;
+
+    /// <summary>Host settings pointing at this container.</summary>
+    public static IDictionary<string, string?> HostSettings => new Dictionary<string, string?>
+    {
+        ["Dynamo:ServiceUrl"] = Current.ServiceUrl,
+        ["Dynamo:TablePrefix"] = TablePrefix,
+        ["Dynamo:ProvisionTables"] = "false",
+    };
+
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
+        Current = this;
         await using var services = Services();
         Client = DynamoClientFactory.Create(new DynamoOptions { ServiceUrl = ServiceUrl, TablePrefix = TablePrefix });
         await DynamoTableProvisioner.EnsureTablesAsync(

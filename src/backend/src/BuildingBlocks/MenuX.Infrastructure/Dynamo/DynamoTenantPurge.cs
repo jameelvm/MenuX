@@ -1,0 +1,59 @@
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using MenuX.Infrastructure.Deletion;
+using MenuX.Infrastructure.Tenancy;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace MenuX.Infrastructure.Dynamo;
+
+/// <summary>
+/// Tenant purge for one module table (doc 07 §7.3 step 4; ADR-09, TI-3, TI-9): each pass reads up to
+/// <see cref="PageSize"/> keys of the tenant from the keys-only <c>TenantIndex</c> and deletes them with
+/// <see cref="DynamoItemWriter.DeleteBatchAsync"/>. The deletion handler calls it until a pass deletes
+/// nothing, so index lag only costs an extra pass. Writes no outbox records (TI-5).
+/// The purge runs in its own scope with the tenant context of the tenant being deleted (no user), so the
+/// writer's tenant checks apply to purges as well.
+/// </summary>
+internal sealed class DynamoTenantPurge(string moduleKey, string table, IServiceScopeFactory scopes) : ITenantDataPurge
+{
+    public const int PageSize = 500;
+
+    public string ModuleKey => moduleKey;
+
+    public async Task<long> PurgeAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var services = scope.ServiceProvider;
+            services.GetRequiredService<ITenantContextSetter>().Apply(new TenantContextValues(tenantId, null));
+            var dynamo = services.GetRequiredService<IAmazonDynamoDB>();
+            var tableName = services.GetRequiredService<IOptions<DynamoOptions>>().Value
+                .TableName(services.GetRequiredService<DynamoTableRegistry>().Get(table).Name);
+
+            var keys = new List<DynamoItemKey>();
+            Dictionary<string, AttributeValue>? start = null;
+            do
+            {
+                var page = await dynamo.QueryAsync(new QueryRequest
+                {
+                    TableName = tableName,
+                    IndexName = DynamoKeys.TenantIndex,
+                    KeyConditionExpression = "#t = :t",
+                    ExpressionAttributeNames = new Dictionary<string, string> { ["#t"] = DynamoKeys.TenantPk },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":t"] = new(DynamoKeys.TenantPartition(tenantId)) },
+                    ExclusiveStartKey = start,
+                    Limit = PageSize - keys.Count,
+                }, cancellationToken).ConfigureAwait(false);
+                keys.AddRange((page.Items ?? []).Select(i => new DynamoItemKey(i[DynamoKeys.Pk].S, i[DynamoKeys.Sk].S)));
+                start = page.LastEvaluatedKey is { Count: > 0 } last ? last : null;
+            }
+            while (start is not null && keys.Count < PageSize);
+
+            return keys.Count == 0
+                ? 0
+                : await services.GetRequiredService<DynamoItemWriter>().DeleteBatchAsync(table, keys, cancellationToken).ConfigureAwait(false);
+        }
+    }
+}

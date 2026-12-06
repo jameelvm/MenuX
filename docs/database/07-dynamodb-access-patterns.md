@@ -97,6 +97,15 @@ Pattern mapping:
 - Item writes that affect menus put an `ItemChanged`/`ItemArchived` outbox item in the same `TransactWriteItems` (principle 13).
 - C8 `Query(TenantIndex, TENANT_PK=T#t)` (§7). `Query(PK=T#t)` happens to cover the catalogue today because all catalogue items sit in the root partition, but the rule is uniform across tables, so a future child partition can't silently escape deletion.
 
+> **Implementation notes (week 3 slice 2, 2026-12-05; [D] unless tagged):**
+> - Item and group keys: `SK = ITEM#{uuid}` / `MODGRP#{uuid}`; `GSI1PK = T#{tenantId}#ITEMSTATUS#{ACTIVE|ARCHIVED}`; `GSI1SK = {F6-normalized default-language name}#{itemId}`. The API uses lower-case statuses (`active`, `archived`); archive and restore change `GSI1PK`. Items and groups are archived and restored, never hard-deleted by editors (FR-CAT-01).
+> - Every change is a versioned full replace (`Replace` with the version the editor loaded); a stale version returns `409` with code `version_conflict` (T9, proposed default, not approved).
+> - `price` is optional when the item has variants; each variant then carries its own price (FR-CAT-02). Modifier option `priceDelta` defaults to 0 and may be negative.
+> - **Catalog settings are not stored yet:** `GET /api/catalog/settings` is derived from the tenant row (`market_pack`, currency, languages; PostgreSQL is the source of truth) and the market pack. A `SETTINGS` item is added only when a catalog-specific setting exists, so the two stores can't drift.
+> - Canonical allergen codes: union of the FDA nine [S] and a Codex/GSO-based list for the UAE skeleton [A] (`gluten_cereals`, `sulphites`; to verify, L3). Dietary codes `vegetarian`, `vegan`, `gluten_free` [A]: provisional, for the product owner to confirm. `halalStatus` values `halal` / `not_halal` [A] pending L3.
+> - **`ItemChanged`/`ItemArchived` outbox items are not written yet:** they depend on draft refinement F3 and have no consumer before week 4 (Menus). Added with week 4 once F3 is decided.
+> - Tenant purge (C8): each pass deletes up to 500 keys found through `TenantIndex` via `DynamoItemWriter.DeleteBatchAsync`; registered as module `catalog`.
+
 > **Partition size note:** all of a tenant's catalogue in one partition key is fine: items are small, throughput per partition (3,000 RCU / 1,000 WCU) is far above admin traffic, and there's no LSI (so no 10 GB item-collection limit). Revisit only for tenants with tens of thousands of SKUs ("shops"?).
 
 ### 3.2 Table `menux-{env}-menus`
