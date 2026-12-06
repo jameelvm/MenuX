@@ -242,6 +242,7 @@ Still open: C1 for the remaining P-items (by the week in doc 13 §1c), ADR-17 (P
 | T4 | Search beyond in-memory filtering | When item counts exceed ~2–5k per tenant | Not needed |
 | T5 | Publish-time HTML rendering | After the week-7 performance budget | Not needed |
 | T8 | Version verification results | Week 1 | Must be recorded |
+| T9 | Edit-conflict UI in the admin app (FR-MENU-09; doc 10 week 4 "conflict UI") | Before the admin editor screens (week 4) | **[R] Option A (proposed 2026-12-05, not approved):** API returns `version` with each editable item and takes it back on save; a failed version check returns `409 Conflict` with an error code; the admin app shows "changed by someone else", reloads the latest version with one click and keeps the editor's unsaved values visible to re-apply. No automatic merge (option B), no live updates (option C). |
 
 ---
 
