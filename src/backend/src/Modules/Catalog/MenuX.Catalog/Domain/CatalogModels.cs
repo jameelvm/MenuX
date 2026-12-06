@@ -63,6 +63,13 @@ public sealed record CatalogItem
     /// <summary>Optional calories (FR-CAT-08).</summary>
     public int? Calories { get; init; }
 
+    /// <summary>
+    /// Optional image (FR-CAT-01): a Media asset ID. Checked when it is set or changed; afterwards the image
+    /// may be deleted in Media, which leaves this reference unresolved (the editor shows "image missing"
+    /// and lets the user pick another) without changing the item.
+    /// </summary>
+    public Guid? ImageAssetId { get; init; }
+
     public required string Status { get; init; }
 
     public long Version { get; init; }

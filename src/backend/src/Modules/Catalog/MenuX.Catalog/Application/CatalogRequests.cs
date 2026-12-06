@@ -20,7 +20,8 @@ public sealed record ItemRequest(
     bool? ContainsAlcohol,
     string? HalalStatus,
     int? Calories,
-    long? Version);
+    long? Version,
+    Guid? ImageAssetId = null);
 
 public sealed record ModifierOptionRequest(Guid? Id, Dictionary<string, string>? Name, PriceDto? PriceDelta);
 
@@ -34,7 +35,8 @@ public sealed record VersionRequest(long? Version);
 /// <summary>The validated, normalized content of an item or group (no identity, status or audit fields).</summary>
 public sealed record ItemContent(
     LocalizedText Name, LocalizedText Description, Price? Price, IReadOnlyList<ItemVariant> Variants, IReadOnlyList<Guid> ModifierGroupIds,
-    IReadOnlyList<string> Allergens, IReadOnlyList<string> Dietary, bool? ContainsPork, bool? ContainsAlcohol, string? HalalStatus, int? Calories);
+    IReadOnlyList<string> Allergens, IReadOnlyList<string> Dietary, bool? ContainsPork, bool? ContainsAlcohol, string? HalalStatus, int? Calories,
+    Guid? ImageAssetId);
 
 public sealed record ModifierGroupContent(LocalizedText Name, IReadOnlyList<ModifierOption> Options, int MinSelections, int MaxSelections);
 
@@ -128,8 +130,13 @@ public sealed class CatalogValidator(TenantProfile tenant)
         }
 
         var itemCalories = Calories(request.Calories, "calories");
+        if (request.ImageAssetId == Guid.Empty)
+        {
+            Error("imageAssetId", "Leave it out (or null) for no image.");
+        }
+
         return IsValid
-            ? new ItemContent(name!, description ?? [], price, variants, groups, allergens, dietary, request.ContainsPork, request.ContainsAlcohol, halal, itemCalories)
+            ? new ItemContent(name!, description ?? [], price, variants, groups, allergens, dietary, request.ContainsPork, request.ContainsAlcohol, halal, itemCalories, request.ImageAssetId)
             : null;
     }
 

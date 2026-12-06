@@ -7,11 +7,16 @@ namespace MenuX.Media.Application;
 /// <summary>Media public API for other modules (doc 05 §3), within the current tenant.</summary>
 internal sealed class MediaApi(MediaStore store) : IMediaApi
 {
-    public async Task<IReadOnlyList<Guid>> UnusableAssetsAsync(IReadOnlyCollection<Guid> assetIds, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Guid>> UnavailableImagesAsync(IReadOnlyCollection<Guid> assetIds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(assetIds);
+        if (assetIds.Count == 0)
+        {
+            return [];
+        }
+
+        // Keys are built from the current tenant only, so another tenant's ID is simply not found.
         var found = await store.GetManyAsync(assetIds, cancellationToken).ConfigureAwait(false);
-        return [.. assetIds.Distinct().Where(id => !found.TryGetValue(id, out var a)
-            || a.Status is MediaStatus.Rejected or MediaStatus.AwaitingUpload)];
+        return [.. assetIds.Distinct().Where(id => !found.TryGetValue(id, out var a) || a.Status != MediaStatus.Ready)];
     }
 }

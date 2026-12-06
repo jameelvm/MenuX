@@ -236,6 +236,11 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
             attributes["calories"] = Number(calories);
         }
 
+        if (item.ImageAssetId is { } image)
+        {
+            attributes["imageAssetId"] = new(image.ToString("D"));
+        }
+
         return attributes;
     }
 
@@ -253,6 +258,7 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
         ContainsAlcohol = a.TryGetValue("containsAlcohol", out var alcohol) ? alcohol.BOOL : null,
         HalalStatus = a.GetValueOrDefault("halalStatus")?.S,
         Calories = a.TryGetValue("calories", out var c) ? int.Parse(c.N, CultureInfo.InvariantCulture) : null,
+        ImageAssetId = a.TryGetValue("imageAssetId", out var img) ? Guid.Parse(img.S) : null,
         Status = a["status"].S,
         Version = long.Parse(a[DynamoKeys.Version].N, CultureInfo.InvariantCulture),
         CreatedAt = ReadTime(a["createdAt"]),

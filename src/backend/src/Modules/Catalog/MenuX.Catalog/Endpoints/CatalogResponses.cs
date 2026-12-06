@@ -18,13 +18,13 @@ public sealed record VariantResponse(Guid Id, IReadOnlyDictionary<string, string
 public sealed record ItemResponse(
     Guid Id, IReadOnlyDictionary<string, string> Name, IReadOnlyDictionary<string, string> Description, PriceResponse? Price,
     IReadOnlyList<VariantResponse> Variants, IReadOnlyList<Guid> ModifierGroupIds, IReadOnlyList<string> Allergens, IReadOnlyList<string> Dietary,
-    bool? ContainsPork, bool? ContainsAlcohol, string? HalalStatus, int? Calories, string Status, long Version,
+    bool? ContainsPork, bool? ContainsAlcohol, string? HalalStatus, int? Calories, Guid? ImageAssetId, string Status, long Version,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid? UpdatedBy)
 {
     internal static ItemResponse From(CatalogItem i) => new(
         i.Id, i.Name, i.Description, i.Price is { } p ? PriceResponse.From(p) : null,
         [.. i.Variants.Select(v => new VariantResponse(v.Id, v.Name, PriceResponse.From(v.Price), v.Calories))],
-        i.ModifierGroupIds, i.Allergens, i.Dietary, i.ContainsPork, i.ContainsAlcohol, i.HalalStatus, i.Calories, i.Status, i.Version,
+        i.ModifierGroupIds, i.Allergens, i.Dietary, i.ContainsPork, i.ContainsAlcohol, i.HalalStatus, i.Calories, i.ImageAssetId, i.Status, i.Version,
         i.CreatedAt, i.UpdatedAt, i.UpdatedBy);
 }
 
