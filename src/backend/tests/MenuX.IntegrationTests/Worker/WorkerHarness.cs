@@ -193,6 +193,19 @@ public sealed class WorkerHarness : IAsyncDisposable
         return response.Messages ?? [];
     }
 
+    /// <summary>
+    /// True when a visible message with this ID is in the queue. Queues are shared by all worker tests,
+    /// so tests check their own message rather than queue-wide counts.
+    /// </summary>
+    public async Task<bool> ContainsAsync(string url, Guid messageId) =>
+        (await PeekAsync(url)).Any(m => HasMessageId(m, messageId));
+
+    public static bool HasMessageId(Message message, Guid messageId) =>
+        message.MessageAttributes.TryGetValue(MessageAttributes.MessageId, out var value) && value.StringValue == messageId.ToString();
+
+    public static bool IsForTenant(Message message, Guid tenantId) =>
+        message.MessageAttributes.TryGetValue(MessageAttributes.TenantId, out var value) && value.StringValue == tenantId.ToString();
+
     public ValueTask DisposeAsync() => _provider.DisposeAsync();
 }
 

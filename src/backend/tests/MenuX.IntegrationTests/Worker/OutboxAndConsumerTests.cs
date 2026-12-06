@@ -140,9 +140,11 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
             QueueUrl = url, MessageBody = "{}", MessageAttributes = Attributes(TestEvent, messageId, suspended),
         }, Ct);
 
-        Assert.Equal(1, await worker.DrainAsync(QueueNames.Events));
+        // The queue is shared with other tests: check this message, not queue-wide counts.
+        Assert.True(await worker.DrainAsync(QueueNames.Events) >= 1);
         Assert.Equal(0, log.Count(messageId));
-        Assert.Equal((0, 0), await worker.CountAsync(url));
+        Assert.False(await worker.ContainsAsync(url, messageId)); // acknowledged
+        Assert.False(await worker.ContainsAsync(await worker.DeadLetterUrlAsync(QueueNames.Events), messageId));
     }
 
     [Fact]
@@ -151,14 +153,15 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);
         var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString);
         var url = await worker.QueueUrlAsync(QueueNames.Events);
+        var messageId = Guid.CreateVersion7();
         await worker.Sqs.SendMessageAsync(new SendMessageRequest
         {
-            QueueUrl = url, MessageBody = "{}", MessageAttributes = Attributes("nobody.listens", Guid.CreateVersion7(), tenant),
+            QueueUrl = url, MessageBody = "{}", MessageAttributes = Attributes("nobody.listens", messageId, tenant),
         }, Ct);
 
-        Assert.Equal(1, await worker.DrainAsync(QueueNames.Events));
-        Assert.Equal((0, 0), await worker.CountAsync(url));
-        Assert.Empty(await worker.PeekAsync(await worker.DeadLetterUrlAsync(QueueNames.Events)));
+        Assert.True(await worker.DrainAsync(QueueNames.Events) >= 1);
+        Assert.False(await worker.ContainsAsync(url, messageId)); // acknowledged
+        Assert.False(await worker.ContainsAsync(await worker.DeadLetterUrlAsync(QueueNames.Events), messageId));
     }
 
     [Fact]
@@ -176,9 +179,8 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
         }
 
         Assert.Equal(5, log.Count(messageId));
-        var dead = Assert.Single(await worker.PeekAsync(await worker.DeadLetterUrlAsync(QueueNames.Publishing)));
-        Assert.Equal(messageId.ToString(), dead.MessageAttributes[MessageAttributes.MessageId].StringValue);
-        Assert.Empty(await worker.PeekAsync(await worker.QueueUrlAsync(QueueNames.Publishing)));
+        Assert.True(await worker.ContainsAsync(await worker.DeadLetterUrlAsync(QueueNames.Publishing), messageId));
+        Assert.False(await worker.ContainsAsync(await worker.QueueUrlAsync(QueueNames.Publishing), messageId));
     }
 
     private static OutboundMessage Event(Guid tenant) => new(QueueNames.Events, TestEvent, tenant, new { tenantId = tenant });

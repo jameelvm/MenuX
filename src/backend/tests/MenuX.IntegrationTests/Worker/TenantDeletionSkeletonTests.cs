@@ -25,6 +25,10 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
 
     private string Admin => db.AdminConnectionString;
 
+    /// <summary>The tenant's own outbox rows (other tests write outbox rows for their tenants at the same time).</summary>
+    private Task<long> TenantOutboxCountAsync(Guid tenant) =>
+        Sql.ScalarAsync<long>(Admin, "SELECT count(*) FROM tenancy.outbox WHERE tenant_id = @t", ("t", tenant));
+
     [Fact]
     public async Task Deleting_a_tenant_purges_its_data_keeps_the_other_tenant_and_shared_users()
     {
@@ -50,7 +54,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'pending'", ("j", jobId)));
 
         await worker.RelayAsync();
-        Assert.Equal(5, await worker.DrainAsync(QueueNames.Tenancy));
+        Assert.True(await worker.DrainAsync(QueueNames.Tenancy) >= 5); // shared queue: the status rows below are the proof
         Assert.Equal(5L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'done' AND lease_owner IS NULL", ("j", jobId)));
 
@@ -170,11 +174,11 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
 
         await worker.RunSupervisorAsync();
         await worker.RelayAsync();
-        var outboxBefore = await Sql.ScalarAsync<long>(Admin, "SELECT count(*) FROM tenancy.outbox");
+        var outboxBefore = await TenantOutboxCountAsync(doomed);
 
         // Capture one task and deliver it again after the purge has finished (at-least-once delivery).
         var url = await worker.QueueUrlAsync(QueueNames.Tenancy);
-        var copy = (await worker.PeekAsync(url)).First();
+        var copy = (await worker.PeekAsync(url)).First(m => WorkerHarness.IsForTenant(m, doomed));
         await worker.DrainAsync(QueueNames.Tenancy);
         var doneAt = await Sql.ScalarAsync<DateTime>(Admin,
             "SELECT max(ms.updated_at) FROM tenancy.tenant_deletion_module_status ms JOIN tenancy.tenant_deletion_jobs j ON j.id = ms.job_id WHERE j.tenant_id = @t",
@@ -186,10 +190,10 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
             MessageBody = copy.Body,
             MessageAttributes = copy.MessageAttributes,
         }, Ct);
-        Assert.Equal(1, await worker.DrainAsync(QueueNames.Tenancy));
+        Assert.True(await worker.DrainAsync(QueueNames.Tenancy) >= 1);
 
         // TI-5: purging produced no new outbox records; the duplicate changed nothing.
-        Assert.Equal(outboxBefore, await Sql.ScalarAsync<long>(Admin, "SELECT count(*) FROM tenancy.outbox"));
+        Assert.Equal(outboxBefore, await TenantOutboxCountAsync(doomed));
         Assert.Equal(doneAt, await Sql.ScalarAsync<DateTime>(Admin,
             "SELECT max(ms.updated_at) FROM tenancy.tenant_deletion_module_status ms JOIN tenancy.tenant_deletion_jobs j ON j.id = ms.job_id WHERE j.tenant_id = @t",
             ("t", doomed)));
