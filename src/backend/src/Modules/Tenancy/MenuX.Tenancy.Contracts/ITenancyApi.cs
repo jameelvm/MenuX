@@ -8,6 +8,10 @@ namespace MenuX.Tenancy.Contracts;
 public sealed record TenantState(
     Guid TenantId, string Status, string PlanKey, string SubscriptionStatus, DateTimeOffset? TrialEndsAt);
 
+/// <summary>The selected tenant's market settings, which other modules use as defaults (ADR-19).</summary>
+public sealed record TenantProfile(
+    Guid TenantId, string MarketPack, string Currency, string DefaultLanguage, IReadOnlyList<string> SupportedLanguages);
+
 /// <summary>Tenancy & Org public API (doc 05 §3).</summary>
 public interface ITenancyApi
 {
@@ -16,6 +20,9 @@ public interface ITenancyApi
 
     /// <summary>Within the current unit of work: true if every location belongs to the selected tenant.</summary>
     Task<bool> LocationsBelongToTenantAsync(IReadOnlyCollection<Guid> locationIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Within the current unit of work: the selected tenant's profile, or null if there is none.</summary>
+    Task<TenantProfile?> GetCurrentTenantProfileAsync(CancellationToken cancellationToken = default);
 }
 
 public enum TenantOperation

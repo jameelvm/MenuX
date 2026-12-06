@@ -1,6 +1,7 @@
 using MenuX.Audit;
 using MenuX.Catalog;
 using MenuX.Identity;
+using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Telemetry;
@@ -28,6 +29,7 @@ public static class WorkerComposition
         services.AddMenuXPlatformPersistence(_ => configuration.GetConnectionString("Platform")
             ?? throw new InvalidOperationException("ConnectionStrings:Platform is not configured."));
         services.AddMenuXSqs(configuration, runBackgroundServices);
+        services.AddMenuXDynamo(configuration, provisionOnStart: runBackgroundServices);
 
         services
             .AddTenancyModule()
@@ -43,6 +45,7 @@ public static class WorkerComposition
         services
             .AddTenancyWorker(configuration, runBackgroundServices)
             .AddIdentityWorker()
+            .AddCatalogWorker()
             .AddAuditWorker();
         return services;
     }

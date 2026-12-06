@@ -76,7 +76,9 @@ Revision 0.2: tenant enumeration and deletion fixed (§1 principle 9, §7 new); 
 
 ## 3. Key design
 
-### 3.1 Table `ms-{env}-catalog`
+> **Implementation note (week 3, 2026-12-02):** physical table names are `{prefix}-{table}`, with the prefix from configuration: `menux-local` locally, **`menux-{env}`** on AWS (product owner, 2026-12-05; replaces the earlier `ms-{env}-*` names, which predated the rename to MenuX). Every table gets the keys-only `TenantIndex` and the sparse keys-only `WorkIndex` (GSI2); `GSI1` (projection ALL [D]) only where listed.
+
+### 3.1 Table `menux-{env}-catalog`
 
 | Entity | PK | SK | GSI1PK | GSI1SK | Notes |
 |--------|----|----|--------|--------|-------|
@@ -95,9 +97,18 @@ Pattern mapping:
 - Item writes that affect menus put an `ItemChanged`/`ItemArchived` outbox item in the same `TransactWriteItems` (principle 13).
 - C8 `Query(TenantIndex, TENANT_PK=T#t)` (§7). `Query(PK=T#t)` happens to cover the catalogue today because all catalogue items sit in the root partition, but the rule is uniform across tables, so a future child partition can't silently escape deletion.
 
+> **Implementation notes (week 3 slice 2, 2026-12-05; [D] unless tagged):**
+> - Item and group keys: `SK = ITEM#{uuid}` / `MODGRP#{uuid}`; `GSI1PK = T#{tenantId}#ITEMSTATUS#{ACTIVE|ARCHIVED}`; `GSI1SK = {F6-normalized default-language name}#{itemId}`. The API uses lower-case statuses (`active`, `archived`); archive and restore change `GSI1PK`. Items and groups are archived and restored, never hard-deleted by editors (FR-CAT-01).
+> - Every change is a versioned full replace (`Replace` with the version the editor loaded); a stale version returns `409` with code `version_conflict` (T9, proposed default, not approved).
+> - `price` is optional when the item has variants; each variant then carries its own price (FR-CAT-02). Modifier option `priceDelta` defaults to 0 and may be negative.
+> - **Catalog settings are not stored yet:** `GET /api/catalog/settings` is derived from the tenant row (`market_pack`, currency, languages; PostgreSQL is the source of truth) and the market pack. A `SETTINGS` item is added only when a catalog-specific setting exists, so the two stores can't drift.
+> - Canonical allergen codes: union of the FDA nine [S] and a Codex/GSO-based list for the UAE skeleton [A] (`gluten_cereals`, `sulphites`; to verify, L3). Dietary codes `vegetarian`, `vegan`, `gluten_free` [A]: provisional, for the product owner to confirm. `halalStatus` values `halal` / `not_halal` [A] pending L3.
+> - **`ItemChanged`/`ItemArchived` outbox items are not written yet:** they depend on draft refinement F3 and have no consumer before week 4 (Menus). Added with week 4 once F3 is decided.
+> - Tenant purge (C8): each pass deletes up to 500 keys found through `TenantIndex` via `DynamoItemWriter.DeleteBatchAsync`; registered as module `catalog`.
+
 > **Partition size note:** all of a tenant's catalogue in one partition key is fine: items are small, throughput per partition (3,000 RCU / 1,000 WCU) is far above admin traffic, and there's no LSI (so no 10 GB item-collection limit). Revisit only for tenants with tens of thousands of SKUs ("shops"?).
 
-### 3.2 Table `ms-{env}-menus`
+### 3.2 Table `menux-{env}-menus`
 
 | Entity | PK | SK | GSI1PK | GSI1SK | Notes |
 |--------|----|----|--------|--------|-------|
@@ -120,7 +131,7 @@ Pattern mapping:
 
 **Why a separate menu partition (`T#t#M#m`) instead of putting sections in `T#t`:** M2 can load the whole draft in one query without reading the rest of the tenant, and all writes to one menu go to one partition. Menu headers stay in the tenant partition so M1 (list menus) is a single query. **Child partitions (`T#t#M#m`, `T#t#L#l`) can't be found by querying `PK=T#t`**, so tenant-wide enumeration uses the TenantIndex (§7), not parent items.
 
-### 3.3 Table `ms-{env}-publishing` (Rev 0.3 draft)
+### 3.3 Table `menux-{env}-publishing` (Rev 0.3 draft)
 
 There is one authoritative publication record per menu (`CURRENT`). The location index items are written only in the same transaction. A per-menu `ACTIVEJOB` lock serializes PUBLISH, ROLLBACK and UNPUBLISH. Per-location `MANIFEST` state drives projection, and `TENANTGUARD` fences commits. Flow and failure handling: doc 04 §4.1.
 
@@ -159,7 +170,7 @@ Pattern mapping:
 - Codes are **public bearer identifiers, not secrets**. Entropy stops discovery of *other* codes by guessing; it doesn't protect a code that has been seen.
 - Rate limiting and miss detection: doc 09 §4.6.
 
-### 3.4 Table `ms-{env}-ai` (phase 2 — created with AI menu import)
+### 3.4 Table `menux-{env}-ai` (phase 2 — created with AI menu import)
 | Entity | PK | SK | Notes |
 |--------|----|----|-------|
 | Job | `T#{tenantId}` | `JOB#{ulid}` | type, status, inputRef (S3), model, promptVersion, createdBy, `ttl` |
@@ -167,7 +178,7 @@ Pattern mapping:
 
 A3 = `Query(PK=T#t, SK begins_with JOB#, ScanIndexForward=false, Limit=20)` (ULIDs sort by time).
 
-### 3.5 Table `ms-{env}-media` (Rev 0.3, X-1)
+### 3.5 Table `menux-{env}-media` (Rev 0.3, X-1)
 
 | Entity | PK | SK | WorkIndex (sparse) | Notes |
 |--------|----|----|--------------------|-------|

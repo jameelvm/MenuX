@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Shared technical plumbing: tenant context, PostgreSQL session/RLS interceptor, SQL migrations, transactional outbox + relay, SQS consumers (ADR-18), tenant purge seam, OpenTelemetry setup. DynamoItemWriter is added in week 3 (after ADR-09). No module references. -->
+  <!-- Shared technical plumbing: tenant context, PostgreSQL session/RLS interceptor, SQL migrations, transactional outbox + relay, SQS consumers (ADR-18), tenant purge seam, OpenTelemetry setup. DynamoItemWriter (ADR-09, week 3) is the only DynamoDB write path. No module references. -->
   <ItemGroup>
     <!-- Endpoint filters for tenant and permission checks shared by all modules. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -8,6 +8,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="AWSSDK.SQS" />
+    <PackageReference Include="AWSSDK.DynamoDBv2" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />

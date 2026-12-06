@@ -2,11 +2,13 @@ using MenuX.Tenancy;
 using MenuX.Host.Api.Bff;
 using MenuX.Host.Api.Tenancy;
 using MenuX.Host.Api.OpenApi;
+using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Telemetry;
 using MenuX.Tenancy.Endpoints;
 using MenuX.Identity.Endpoints;
 using MenuX.Audit.Endpoints;
+using MenuX.Catalog.Endpoints;
 using MenuX.Identity;
 using MenuX.Catalog;
 using MenuX.Menus;
@@ -25,6 +27,8 @@ builder.Services.AddMenuXOpenApi();
 builder.Services.AddMenuXPersistence(sp =>
     sp.GetRequiredService<IConfiguration>().GetConnectionString("App")
     ?? throw new InvalidOperationException("ConnectionStrings:App is not configured."));
+// DynamoDB (DynamoDB Local until the final AWS phase); DynamoItemWriter is the only write path (ADR-09).
+builder.Services.AddMenuXDynamo(builder.Configuration);
 builder.Services.Configure<TenancyOptions>(builder.Configuration.GetSection(TenancyOptions.Section));
 builder.Services.AddMemoryCache();
 
@@ -68,6 +72,7 @@ var api = app.MapGroup("/api")
 api.MapTenancyEndpoints();
 api.MapIdentityEndpoints();
 api.MapAuditEndpoints();
+api.MapCatalogEndpoints();
 
 app.Run();
 
