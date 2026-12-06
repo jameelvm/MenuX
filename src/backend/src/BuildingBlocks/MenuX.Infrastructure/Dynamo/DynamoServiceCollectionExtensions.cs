@@ -46,6 +46,22 @@ public static class DynamoServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// The DynamoDB outbox relay (worker; needs AddMenuXSqs): sends <c>OUTBOX</c> items of tables registered
+    /// with <c>HasOutbox</c> to SQS, continuously when <paramref name="runInBackground"/> is set.
+    /// </summary>
+    public static IServiceCollection AddDynamoOutboxRelay(this IServiceCollection services, bool runInBackground = true)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddSingleton<DynamoOutboxRelay>();
+        if (runInBackground)
+        {
+            services.AddHostedService<DynamoOutboxRelayService>();
+        }
+
+        return services;
+    }
+
     private static DynamoTableRegistry Registry(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

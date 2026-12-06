@@ -34,7 +34,7 @@ public sealed class ApiFactory(PostgresFixture db, Action<IServiceCollection>? c
             ["ConnectionStrings:App"] = db.App(),
             ["Oidc:Authority"] = "https://test.idp/realms/menux",
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = string.Empty, // tests capture telemetry in memory; no collector
-        }).AddInMemoryCollection(Dynamo.DynamoDbFixture.HostSettings));
+        }).AddInMemoryCollection(Dynamo.DynamoDbFixture.HostSettings).AddInMemoryCollection(Worker.LocalStackFixture.HostSettings));
         builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });

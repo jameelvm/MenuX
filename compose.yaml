@@ -45,6 +45,8 @@ services:
       SERVICES: s3,sqs
       # Queue URLs as http://localhost:4566/<account>/<queue> (no public DNS name needed; works offline).
       SQS_ENDPOINT_STRATEGY: path
+      # Week 3 (media): check presigned-URL signatures as AWS does (content type is a signed header).
+      S3_SKIP_SIGNATURE_VALIDATION: "0"
       AWS_DEFAULT_REGION: ${AWS_REGION:-us-east-1}
     ports:
       - "127.0.0.1:${LOCALSTACK_PORT:-4566}:4566"

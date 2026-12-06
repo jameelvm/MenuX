@@ -15,14 +15,23 @@ namespace MenuX.Infrastructure.Dynamo;
 /// The purge runs in its own scope with the tenant context of the tenant being deleted (no user), so the
 /// writer's tenant checks apply to purges as well.
 /// </summary>
-internal sealed class DynamoTenantPurge(string moduleKey, string table, IServiceScopeFactory scopes) : ITenantDataPurge
+public sealed class DynamoTenantPurge(string moduleKey, string table, IServiceScopeFactory scopes) : ITenantDataPurge
 {
     public const int PageSize = 500;
 
     public string ModuleKey => moduleKey;
 
-    public async Task<long> PurgeAsync(Guid tenantId, CancellationToken cancellationToken)
+    public Task<long> PurgeAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        PurgeTableOnceAsync(scopes, table, tenantId, cancellationToken);
+
+    /// <summary>
+    /// One purge pass over a module table for <paramref name="tenantId"/>: up to <see cref="PageSize"/> keys
+    /// from TenantIndex, deleted through the writer in a scope with that tenant's context. Returns the number
+    /// deleted (0 = nothing left that the index shows). Modules with extra stores (e.g. S3) compose this.
+    /// </summary>
+    public static async Task<long> PurgeTableOnceAsync(IServiceScopeFactory scopes, string table, Guid tenantId, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(scopes);
         var scope = scopes.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
         {

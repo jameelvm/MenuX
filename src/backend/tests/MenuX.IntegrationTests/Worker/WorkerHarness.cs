@@ -1,7 +1,10 @@
+using Amazon.S3;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using MenuX.Host.Worker;
+using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
+using MenuX.Infrastructure.Storage;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.Tenancy.Deletion;
 using Microsoft.Extensions.Configuration;
@@ -15,21 +18,51 @@ using Testcontainers.LocalStack;
 namespace MenuX.IntegrationTests.Worker;
 
 /// <summary>
-/// LocalStack with SQS, same image as compose.yaml (4.14.0, no token; versions.md §1.1). Local/CI only,
-/// dummy credentials, test data only.
+/// LocalStack with SQS and S3, same image as compose.yaml (4.14.0, no token; versions.md §1.1). Local/CI
+/// only, dummy credentials, test data only. The media bucket is created once (versioned, as in AWS).
 /// </summary>
 public sealed class LocalStackFixture : IAsyncLifetime
 {
+    public const string BucketPrefix = "menux-it";
+
     private readonly LocalStackContainer _container = new LocalStackBuilder("localstack/localstack:4.14.0")
-        .WithEnvironment("SERVICES", "sqs")
+        .WithEnvironment("SERVICES", "s3,sqs")
         .WithEnvironment("SQS_ENDPOINT_STRATEGY", "path")
+        .WithEnvironment("S3_SKIP_SIGNATURE_VALIDATION", "0") // presigned URLs are checked as in AWS
         .Build();
 
     public string ServiceUrl => _container.GetConnectionString();
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    /// <summary>The running fixture (assembly fixtures start before any test), for the API and worker hosts.</summary>
+    public static LocalStackFixture Current { get; private set; } = null!;
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public IAmazonS3 S3 { get; private set; } = null!;
+
+    public static S3Options S3Options => new() { ServiceUrl = Current.ServiceUrl, BucketPrefix = BucketPrefix };
+
+    /// <summary>S3 host settings pointing at this container.</summary>
+    public static IDictionary<string, string?> HostSettings => new Dictionary<string, string?>
+    {
+        ["S3:ServiceUrl"] = Current.ServiceUrl,
+        ["S3:BucketPrefix"] = BucketPrefix,
+        ["S3:ProvisionBuckets"] = "false",
+    };
+
+    public async ValueTask InitializeAsync()
+    {
+        await _container.StartAsync();
+        Current = this;
+        S3 = S3ClientFactory.Create(S3Options);
+        var registry = new S3BucketRegistry();
+        registry.Add(MenuX.Media.Infrastructure.MediaTable.Bucket);
+        await S3BucketProvisioner.EnsureBucketsAsync(S3, S3Options, registry);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        S3?.Dispose();
+        await _container.DisposeAsync();
+    }
 }
 
 /// <summary>
@@ -73,7 +106,7 @@ public sealed class WorkerHarness : IAsyncDisposable
             ["Sqs:VisibilityTimeoutSeconds"] = "30",
             ["TenantDeletion:QuietPeriod"] = "00:00:00",
         };
-        foreach (var (key, value) in Dynamo.DynamoDbFixture.HostSettings)
+        foreach (var (key, value) in Dynamo.DynamoDbFixture.HostSettings.Concat(LocalStackFixture.HostSettings))
         {
             values[key] = value;
         }
@@ -99,6 +132,9 @@ public sealed class WorkerHarness : IAsyncDisposable
     }
 
     public Task<int> RelayAsync() => _provider.GetRequiredService<OutboxRelay>().RelayOnceAsync();
+
+    /// <summary>One pass of the DynamoDB outbox relay (OUTBOX items → SQS).</summary>
+    public Task<int> RelayDynamoAsync() => _provider.GetRequiredService<DynamoOutboxRelay>().RelayOnceAsync();
 
     public Task<int> PollAsync(string queue) => _provider.GetRequiredService<SqsMessageProcessor>().PollOnceAsync(queue, waitTimeSeconds: 1);
 

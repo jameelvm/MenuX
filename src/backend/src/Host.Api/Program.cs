@@ -14,6 +14,8 @@ using MenuX.Catalog;
 using MenuX.Menus;
 using MenuX.Publishing;
 using MenuX.Media;
+using MenuX.Media.Endpoints;
+using MenuX.Infrastructure.Storage;
 using MenuX.Notifications;
 using MenuX.Audit;
 
@@ -29,6 +31,8 @@ builder.Services.AddMenuXPersistence(sp =>
     ?? throw new InvalidOperationException("ConnectionStrings:App is not configured."));
 // DynamoDB (DynamoDB Local until the final AWS phase); DynamoItemWriter is the only write path (ADR-09).
 builder.Services.AddMenuXDynamo(builder.Configuration);
+// S3 (LocalStack until the final AWS phase): presigned uploads and upload checks; the worker owns the buckets.
+builder.Services.AddMenuXS3(builder.Configuration);
 builder.Services.Configure<TenancyOptions>(builder.Configuration.GetSection(TenancyOptions.Section));
 builder.Services.AddMemoryCache();
 
@@ -73,6 +77,7 @@ api.MapTenancyEndpoints();
 api.MapIdentityEndpoints();
 api.MapAuditEndpoints();
 api.MapCatalogEndpoints();
+api.MapMediaEndpoints();
 
 app.Run();
 
