@@ -3,6 +3,7 @@ using MenuX.Audit.Contracts;
 using MenuX.Catalog.Domain;
 using MenuX.Catalog.Infrastructure;
 using MenuX.Infrastructure.Tenancy;
+using MenuX.Media.Contracts;
 
 namespace MenuX.Catalog.Application;
 
@@ -11,7 +12,7 @@ namespace MenuX.Catalog.Application;
 /// check modifier-group references, save through the store with optimistic concurrency, record audit
 /// events. Items are archived and restored, never hard-deleted (FR-CAT-01).
 /// </summary>
-public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvider profiles, ITenantContext tenant, IAuditLog audit)
+public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvider profiles, ITenantContext tenant, IAuditLog audit, IMediaApi media)
 {
     public Task<CatalogItem?> GetAsync(Guid itemId, CancellationToken ct) => store.GetItemAsync(itemId, ct);
 
@@ -27,6 +28,7 @@ public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvide
         if (content is not null)
         {
             await CheckGroupsAsync(content.ModifierGroupIds, validator, ct).ConfigureAwait(false);
+            await CheckImageAsync(content.ImageAssetId, validator, ct).ConfigureAwait(false);
         }
 
         if (content is null || !validator.IsValid)
@@ -77,6 +79,13 @@ public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvide
         {
             // Only newly added references are checked; existing ones stay valid (e.g. a group archived later).
             await CheckGroupsAsync([.. content.ModifierGroupIds.Except(existing.ModifierGroupIds)], validator, ct).ConfigureAwait(false);
+
+            // Same for the image: only a new or changed image is checked, so an item whose image was
+            // deleted in Media can still be saved unchanged, cleared (null) or given a new image.
+            if (content.ImageAssetId != existing.ImageAssetId)
+            {
+                await CheckImageAsync(content.ImageAssetId, validator, ct).ConfigureAwait(false);
+            }
         }
 
         if (content is null || !validator.IsValid)
@@ -144,6 +153,20 @@ public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvide
         }
     }
 
+    /// <summary>The image must be this tenant's and processed successfully (ready) when it is attached.</summary>
+    private async Task CheckImageAsync(Guid? imageAssetId, CatalogValidator validator, CancellationToken ct)
+    {
+        if (imageAssetId is not Guid id)
+        {
+            return;
+        }
+
+        if ((await media.UnavailableImagesAsync([id], ct).ConfigureAwait(false)).Count > 0)
+        {
+            validator.Error("imageAssetId", "The image isn't available: it doesn't exist, is still being processed, or was rejected.");
+        }
+    }
+
     private static CatalogItem Apply(CatalogItem item, ItemContent content) => item with
     {
         Name = content.Name,
@@ -157,5 +180,6 @@ public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvide
         ContainsAlcohol = content.ContainsAlcohol,
         HalalStatus = content.HalalStatus,
         Calories = content.Calories,
+        ImageAssetId = content.ImageAssetId,
     };
 }

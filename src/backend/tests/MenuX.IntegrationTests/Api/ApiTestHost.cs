@@ -159,13 +159,14 @@ public sealed class ApiClient(HttpClient http, Guid userId) : IDisposable
 /// <summary>Minimal valid catalog request bodies for a US pilot tenant (default language en-US, USD).</summary>
 public static class CatalogBodies
 {
-    public static object Item(string name, long? version = null, Guid? groupId = null, long amount = 1299) => new
+    public static object Item(string name, long? version = null, Guid? groupId = null, long amount = 1299, Guid? imageAssetId = null) => new
     {
         name = new Dictionary<string, string> { ["en-US"] = name },
         price = new { amount, currency = "USD" },
         modifierGroupIds = groupId is { } g ? new[] { g } : Array.Empty<Guid>(),
         allergens = new[] { "milk", "wheat" },
         version,
+        imageAssetId,
     };
 
     public static object Group(string name, long? version = null) => new

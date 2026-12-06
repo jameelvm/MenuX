@@ -2891,6 +2891,13 @@
               "string"
             ],
             "format": "int64"
+          },
+          "imageAssetId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -2908,6 +2915,7 @@
           "containsAlcohol",
           "halalStatus",
           "calories",
+          "imageAssetId",
           "status",
           "version",
           "createdAt",
@@ -2993,6 +3001,13 @@
               "string"
             ],
             "format": "int32"
+          },
+          "imageAssetId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "status": {
             "type": "string"
