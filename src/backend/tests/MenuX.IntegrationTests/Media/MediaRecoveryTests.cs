@@ -21,6 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SkiaSharp;
+using static MenuX.IntegrationTests.Media.MediaOutboxProbe;
 
 namespace MenuX.IntegrationTests.Media;
 
@@ -79,7 +80,9 @@ public sealed class MediaRecoveryTests(PostgresFixture db, LocalStackFixture loc
         // Crash after sending but before marking sent: the relay sends again (at least once).
         await RearmAsync(tenant, outboxKey);
         Assert.True(await worker.RelayDynamoAsync() >= 1);
-        Assert.Equal(2, await worker.DrainAsync(QueueNames.Media)); // the original and the duplicate
+        Assert.False(await IsUnsentAsync(outboxKey));
+        // The original and the duplicate (other tests' messages share the queue, so at least two).
+        Assert.True(await worker.DrainAsync(QueueNames.Media) >= 2);
 
         var ready = await GetAsync(owner, tenant, asset.Id);
         Assert.Equal(MediaStatus.Ready, ready.Status);
@@ -295,40 +298,6 @@ public sealed class MediaRecoveryTests(PostgresFixture db, LocalStackFixture loc
             await action(s);
             return true;
         });
-
-    private static async Task<List<DynamoItemKey>> OutboxItemsAsync(Guid tenant)
-    {
-        var response = await DynamoDbFixture.Current.Client.QueryAsync(new QueryRequest
-        {
-            TableName = DynamoDbFixture.Table(MediaTable.Name),
-            KeyConditionExpression = "PK = :p",
-            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":p"] = new($"{DynamoKeys.TenantPartition(tenant)}#OUTBOX") },
-            ConsistentRead = true,
-        }, Ct);
-        return [.. response.Items.Select(i => new DynamoItemKey(i["PK"].S, i["SK"].S))];
-    }
-
-    private static async Task<bool> IsUnsentAsync(DynamoItemKey key)
-    {
-        var item = await DynamoDbFixture.Current.Client.GetItemAsync(new GetItemRequest
-        {
-            TableName = DynamoDbFixture.Table(MediaTable.Name),
-            Key = new Dictionary<string, AttributeValue> { ["PK"] = new(key.Pk), ["SK"] = new(key.Sk) },
-            ConsistentRead = true,
-        }, Ct);
-        return item.Item.ContainsKey(DynamoKeys.Gsi2Pk) && !item.Item.ContainsKey("sentAt");
-    }
-
-    /// <summary>Puts a sent outbox item back into the WorkIndex, as if the relay crashed before marking it sent.</summary>
-    private static async Task RearmAsync(Guid tenant, DynamoItemKey key)
-    {
-        await using var services = DynamoDbFixture.Current.Services();
-        var writer = DynamoDbFixture.WriterFor(services, tenant);
-        await writer.ExecuteAsync(writer.Update(MediaTable.Name, key, new DynamoUpdate()
-            .Set(DynamoKeys.Gsi2Pk, new AttributeValue(DynamoOutbox.WorkPartition))
-            .Set(DynamoKeys.Gsi2Sk, new AttributeValue($"{DateTimeOffset.UtcNow:O}#rearmed"))
-            .Remove("sentAt").Remove("ttl")), Ct);
-    }
 
     private static async Task<int> TenantItemCountAsync(Guid tenant)
     {
