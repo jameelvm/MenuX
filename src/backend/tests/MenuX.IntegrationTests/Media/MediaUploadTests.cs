@@ -13,6 +13,7 @@ using MenuX.Media.Infrastructure;
 using MenuX.Media.Processing;
 using Microsoft.Extensions.DependencyInjection;
 using SkiaSharp;
+using static MenuX.IntegrationTests.Media.MediaOutboxProbe;
 
 namespace MenuX.IntegrationTests.Media;
 
@@ -54,8 +55,14 @@ public sealed class MediaUploadTests(PostgresFixture db, LocalStackFixture local
         Assert.Equal(first.Id, second.Id);
         Assert.Equal(new StorageUsageResponse(0, photo.Length, 0, null), await UsageAsync(owner, tenant));
 
-        Assert.Equal(1, await worker.RelayDynamoAsync());
-        Assert.Equal(0, await worker.RelayDynamoAsync()); // marked sent: not sent again
+        // One processing job for this upload, sent once and then marked sent so it isn't sent again.
+        // (Relay counts are global: other tests share the table, so check this tenant's outbox item.)
+        var job = Assert.Single(await OutboxItemsAsync(tenant));
+        Assert.True(await worker.RelayDynamoAsync() >= 1);
+        Assert.False(await IsUnsentAsync(job));
+        await worker.RelayDynamoAsync();
+        Assert.Equal([job], await OutboxItemsAsync(tenant));
+        Assert.False(await IsUnsentAsync(job));
         await worker.DrainAsync(QueueNames.Media);
 
         var ready = await owner.GetJsonAsync<MediaAssetResponse>($"/api/media/{upload.Asset.Id}", tenant);
