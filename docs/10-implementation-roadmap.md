@@ -205,9 +205,10 @@ Rev 0.3 notes: Region `me-central-1` proposed (ADR-17; week-1 feasibility check 
 1. Cross-tenant isolation for every endpoint; RLS (no tenant → zero rows; no pooled-connection leakage; no BYPASSRLS for the app role).
 2. TenantIndex coverage scan across all tables; architecture rule "no DynamoDB writes outside `DynamoItemWriter`".
 3. Tenant deletion end-to-end, including crash/resume, in-flight job races, no downstream writes triggered by purge (outbox/handlers skip non-active tenants), S3 versions, multi-tenant users, and the other tenant intact (doc 12 §3.3).
-4. Publish consistency: failure injection at each step, concurrent requests (409), stale draft, retry after FAILED, rollback/republish, unpublish, manifest rebuild convergence, simulated index lag, **duplicate and redelivered SQS messages, crash between commit and send (outbox relay)**.
+4. Publish consistency: failure injection at each step, concurrent requests (409), stale draft, retry after FAILED, rollback/republish, unpublish, manifest rebuild convergence, simulated index lag, **duplicate and redelivered SQS messages, crash between commit and send (outbox relay)**, and **a catalog change during a publish keeps its unpublished-change indication after the publish completes** (F3, added 2026-12-06; week 5).
 5. Recovery: projection rebuild from authoritative state (local and AWS); PITR restore drills (week 12).
 6. Optimistic concurrency on menu and header edits.
+7. Catalog change events (F3, added 2026-12-06; week 4): the event is written only with a successful item or group write, never by purges; duplicate and out-of-order delivery leave the same result; the handler never creates menu records; events for inactive tenants are dropped.
 
 ### 12.3 Priority order if behind (C5, 2026-11-21: nothing is cut or deferred; the end date slips)
 
