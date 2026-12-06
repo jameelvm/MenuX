@@ -76,7 +76,9 @@ Revision 0.2: tenant enumeration and deletion fixed (§1 principle 9, §7 new); 
 
 ## 3. Key design
 
-### 3.1 Table `ms-{env}-catalog`
+> **Implementation note (week 3, 2026-12-02):** physical table names are `{prefix}-{table}`, with the prefix from configuration: `menux-local` locally, **`menux-{env}`** on AWS (product owner, 2026-12-05; replaces the earlier `ms-{env}-*` names, which predated the rename to MenuX). Every table gets the keys-only `TenantIndex` and the sparse keys-only `WorkIndex` (GSI2); `GSI1` (projection ALL [D]) only where listed.
+
+### 3.1 Table `menux-{env}-catalog`
 
 | Entity | PK | SK | GSI1PK | GSI1SK | Notes |
 |--------|----|----|--------|--------|-------|
@@ -97,7 +99,7 @@ Pattern mapping:
 
 > **Partition size note:** all of a tenant's catalogue in one partition key is fine: items are small, throughput per partition (3,000 RCU / 1,000 WCU) is far above admin traffic, and there's no LSI (so no 10 GB item-collection limit). Revisit only for tenants with tens of thousands of SKUs ("shops"?).
 
-### 3.2 Table `ms-{env}-menus`
+### 3.2 Table `menux-{env}-menus`
 
 | Entity | PK | SK | GSI1PK | GSI1SK | Notes |
 |--------|----|----|--------|--------|-------|
@@ -120,7 +122,7 @@ Pattern mapping:
 
 **Why a separate menu partition (`T#t#M#m`) instead of putting sections in `T#t`:** M2 can load the whole draft in one query without reading the rest of the tenant, and all writes to one menu go to one partition. Menu headers stay in the tenant partition so M1 (list menus) is a single query. **Child partitions (`T#t#M#m`, `T#t#L#l`) can't be found by querying `PK=T#t`**, so tenant-wide enumeration uses the TenantIndex (§7), not parent items.
 
-### 3.3 Table `ms-{env}-publishing` (Rev 0.3 draft)
+### 3.3 Table `menux-{env}-publishing` (Rev 0.3 draft)
 
 There is one authoritative publication record per menu (`CURRENT`). The location index items are written only in the same transaction. A per-menu `ACTIVEJOB` lock serializes PUBLISH, ROLLBACK and UNPUBLISH. Per-location `MANIFEST` state drives projection, and `TENANTGUARD` fences commits. Flow and failure handling: doc 04 §4.1.
 
@@ -159,7 +161,7 @@ Pattern mapping:
 - Codes are **public bearer identifiers, not secrets**. Entropy stops discovery of *other* codes by guessing; it doesn't protect a code that has been seen.
 - Rate limiting and miss detection: doc 09 §4.6.
 
-### 3.4 Table `ms-{env}-ai` (phase 2 — created with AI menu import)
+### 3.4 Table `menux-{env}-ai` (phase 2 — created with AI menu import)
 | Entity | PK | SK | Notes |
 |--------|----|----|-------|
 | Job | `T#{tenantId}` | `JOB#{ulid}` | type, status, inputRef (S3), model, promptVersion, createdBy, `ttl` |
@@ -167,7 +169,7 @@ Pattern mapping:
 
 A3 = `Query(PK=T#t, SK begins_with JOB#, ScanIndexForward=false, Limit=20)` (ULIDs sort by time).
 
-### 3.5 Table `ms-{env}-media` (Rev 0.3, X-1)
+### 3.5 Table `menux-{env}-media` (Rev 0.3, X-1)
 
 | Entity | PK | SK | WorkIndex (sparse) | Notes |
 |--------|----|----|--------------------|-------|
