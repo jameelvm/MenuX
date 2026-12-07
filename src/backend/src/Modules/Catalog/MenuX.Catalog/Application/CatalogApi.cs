@@ -19,4 +19,7 @@ internal sealed class CatalogApi(CatalogStore store) : ICatalogApi
         var statuses = await store.ItemStatusesAsync(itemIds, cancellationToken).ConfigureAwait(false);
         return [.. itemIds.Distinct().Where(id => statuses.GetValueOrDefault(id) != CatalogStatus.Active)];
     }
+
+    public Task<IReadOnlyList<Guid>> ItemsUsingModifierGroupAsync(Guid groupId, CancellationToken cancellationToken = default) =>
+        store.ItemsUsingGroupAsync(groupId, cancellationToken);
 }

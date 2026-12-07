@@ -116,7 +116,7 @@ public sealed class ModifierGroupService(CatalogStore store, CatalogProfileProvi
         {
             await store.ReplaceGroupAsync(group, expected, ct).ConfigureAwait(false);
         }
-        catch (ConditionalCheckFailedException)
+        catch (TransactionCanceledException)
         {
             return await store.GetGroupAsync(group.Id, ct).ConfigureAwait(false) is { } current
                 ? CatalogResult.Conflict<ModifierGroup>(current.Version)

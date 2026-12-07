@@ -27,7 +27,65 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
 
     private string Root => DynamoKeys.TenantPartition(TenantId);
 
+    // ---------------------------------------------------------------- catalog change events (F3)
+
+    /// <summary>
+    /// Sets <c>hasUnpublishedChanges = true</c> on an existing menu header; false if the menu doesn't exist
+    /// (never creates one: the writer's update requires the item to exist). Doesn't touch <c>META</c> or
+    /// <c>draftVersion</c>: a catalog change isn't a draft edit, so it never causes a version conflict for
+    /// an editor. Setting a flag to true is idempotent and order-independent.
+    /// </summary>
+    public async Task<bool> MarkUnpublishedAsync(Guid menuId, CancellationToken ct)
+    {
+        try
+        {
+            await writer.ExecuteAsync(
+                writer.Update(MenusTable.Name, HeaderKey(menuId), new DynamoUpdate().Set("hasUnpublishedChanges", new AttributeValue { BOOL = true })), ct)
+                .ConfigureAwait(false);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
     // ---------------------------------------------------------------- reads
+
+    /// <summary>
+    /// M6: the menus that place any of <paramref name="itemIds"/> (GSI1 on placements, eventually
+    /// consistent: a placement written a moment ago already flagged its menu through M3).
+    /// </summary>
+    public async Task<IReadOnlySet<Guid>> MenusUsingItemsAsync(IEnumerable<Guid> itemIds, CancellationToken ct)
+    {
+        var menus = new HashSet<Guid>();
+        foreach (var itemId in itemIds.Distinct())
+        {
+            Dictionary<string, AttributeValue>? start = null;
+            do
+            {
+                var page = await dynamo.QueryAsync(new QueryRequest
+                {
+                    TableName = TableName,
+                    IndexName = DynamoKeys.Gsi1Index,
+                    KeyConditionExpression = "#p = :p",
+                    ExpressionAttributeNames = new Dictionary<string, string> { ["#p"] = DynamoKeys.Gsi1Pk },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":p"] = new(ItemPartition(itemId)) },
+                    ExclusiveStartKey = start,
+                }, ct).ConfigureAwait(false);
+                foreach (var item in page.Items ?? [])
+                {
+                    // GSI1SK = M#{menuId}#{sectionId}
+                    menus.Add(Guid.Parse(item[DynamoKeys.Gsi1Sk].S.Split('#')[1]));
+                }
+
+                start = page.LastEvaluatedKey is { Count: > 0 } next ? next : null;
+            }
+            while (start is not null);
+        }
+
+        return menus;
+    }
 
     /// <summary>M1: all menu headers of the tenant (a small set).</summary>
     public async Task<IReadOnlyList<MenuHeader>> ListAsync(CancellationToken ct)

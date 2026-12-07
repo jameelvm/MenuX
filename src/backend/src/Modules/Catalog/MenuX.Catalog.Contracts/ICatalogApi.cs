@@ -12,4 +12,10 @@ public interface ICatalogApi
     /// are unavailable. Items already placed stay placed when they are archived later.
     /// </summary>
     Task<IReadOnlyList<Guid>> UnavailableItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Within the current tenant: the items (active or archived) that currently reference the modifier
+    /// group. Used to find the menus affected by <see cref="CatalogEvents.ModifierGroupChanged"/>.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ItemsUsingModifierGroupAsync(Guid groupId, CancellationToken cancellationToken = default);
 }
