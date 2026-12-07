@@ -134,6 +134,17 @@ Pattern mapping:
 
 **Why a separate menu partition (`T#t#M#m`) instead of putting sections in `T#t`:** M2 can load the whole draft in one query without reading the rest of the tenant, and all writes to one menu go to one partition. Menu headers stay in the tenant partition so M1 (list menus) is a single query. **Child partitions (`T#t#M#m`, `T#t#L#l`) can't be found by querying `PK=T#t`**, so tenant-wide enumeration uses the TenantIndex (§7), not parent items.
 
+> **Implementation notes (week 4 slice 1, 2026-12-06; branch `week4/menu-authoring`):**
+> - Implemented as specified: header + `LOCMENU#` in `T#t`; `META`, `SEC#`, `PLC#{sectionId}#{itemId}` in `T#t#M#m`; GSI1 on placements (`T#t#I#{itemId}` / `M#{menuId}#{sectionId}`) for M6 (used by the F3 consumer, next slice). All writes through `DynamoItemWriter`.
+> - **M3 for every change:** one `TransactWriteItems` = META `Update` with `version = expected` (increments it) + header `Update` (`draftVersion` mirror, `hasUnpublishedChanges = true`, `updatedAt/By`) + the changed entries. Header edits (name, description, locations, schedule, archive/restore) use the same path (PUB-4). A stale or concurrent change returns `409` with `code = version_conflict` and `currentVersion` (T9, D4-3); the client sends `draftVersion` with every change and gets the whole updated draft back.
+> - **M4:** `sortOrder` is a fractional rank (base-62 digits, ordinal order, never ending in `0`); a move rewrites only the moved entry. Moving a placement to another section deletes and re-creates it (its key contains the section) with its settings.
+> - Placements: one per item and section; only **active** items of the tenant can be placed (`ICatalogApi.UnavailableItemsAsync`, new in `Catalog.Contracts`); items archived later stay placed. Per-menu `priceOverride` uses the tenant's currency (U3/P12).
+> - Location assignment: `ITenancyApi.LocationsBelongToTenantAsync`; at most 90 (F4). [D] At most 98 assignment changes per request (transaction size).
+> - Schedules (D4-6): stored on the header as `weekly[{day,start,end}]` and `dateOverrides[{from,to,closed,windows[]}]`. [D] start = end is rejected; overlapping overrides are rejected; an empty schedule is stored as none (always available); without weekly windows a menu is available all day on days without an override. **Evaluating** a schedule against a location's local time happens in the public app (week 7), where the timezone tests belong.
+> - Sold-out (D4-1): `PUT …/items/{itemId}/sold-out` needs `item.sold_out`; it bumps META like any draft change. [D] A location-scoped member may change it only on menus whose assigned locations are all within their scope.
+> - Status: `draft` / `archived` [D]; archived menus are read-only until restored. Whether a menu is live comes from Publishing (week 5).
+> - [D] Removing a section removes its placements in the same transaction (at most 97 items; otherwise remove items first). Menus purge: module `menus` (TenantIndex, child partitions included).
+
 ### 3.3 Table `menux-{env}-publishing` (Rev 0.3 draft)
 
 There is one authoritative publication record per menu (`CURRENT`). The location index items are written only in the same transaction. A per-menu `ACTIVEJOB` lock serializes PUBLISH, ROLLBACK and UNPUBLISH. Per-location `MANIFEST` state drives projection, and `TENANTGUARD` fences commits. Flow and failure handling: doc 04 §4.1.

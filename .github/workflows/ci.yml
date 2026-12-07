@@ -1,9 +1,9 @@
-# Build and test (week 1). No deployment, no cloud credentials, no secrets.
+# Build and test. No deployment, no cloud credentials, no secrets.
 name: CI
 
 on:
   push:
-    branches: [main, week1/foundation]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

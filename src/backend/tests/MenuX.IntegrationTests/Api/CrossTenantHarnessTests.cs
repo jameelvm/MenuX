@@ -20,6 +20,8 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         "GET /api/me", "GET /api/me/tenants", "POST /api/tenants",
     };
 
+    private static readonly Dictionary<string, string> HijackedName = new() { ["en-US"] = "Hijacked" };
+
     private readonly ApiFactory _api = new(db);
 
     public void Dispose() => _api.Dispose();
@@ -38,6 +40,12 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var itemA = await ownerA.CreateCatalogItemAsync(tenantA, groupA);
         var assetA = (await (await ownerA.SendAsync(HttpMethod.Post, "/api/media/uploads", tenantA, new { contentType = "image/png", bytes = 10 }))
             .Content.ReadFromJsonAsync<MenuX.Media.Endpoints.UploadResponse>(TestContext.Current.CancellationToken))!.Asset.Id;
+        var menuA = (await (await ownerA.SendAsync(HttpMethod.Post, "/api/menus", tenantA, new { name = new Dictionary<string, string> { ["en-US"] = "Lunch" } }))
+            .Content.ReadFromJsonAsync<MenuX.Menus.Endpoints.MenuDraftResponse>(TestContext.Current.CancellationToken))!.Id;
+        var draftA = await (await ownerA.SendAsync(HttpMethod.Post, $"/api/menus/{menuA}/sections", tenantA,
+            new { name = new Dictionary<string, string> { ["en-US"] = "Mains" }, draftVersion = 1 })).Content.ReadFromJsonAsync<MenuX.Menus.Endpoints.MenuDraftResponse>(TestContext.Current.CancellationToken);
+        var sectionA = draftA!.Sections[0].Id;
+        Assert.Equal(HttpStatusCode.OK, (await ownerA.SendAsync(HttpMethod.Post, $"/api/menus/{menuA}/sections/{sectionA}/items", tenantA, new { itemId = itemA, draftVersion = 2 })).StatusCode);
 
         // Tenant A's resources, by route parameter name.
         var samples = new Dictionary<string, Guid>(StringComparer.Ordinal)
@@ -47,6 +55,8 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["itemId"] = itemA,
             ["groupId"] = groupA,
             ["assetId"] = assetA,
+            ["menuId"] = menuA,
+            ["sectionId"] = sectionA,
         };
 
         // Minimal valid bodies, so a 404 can't be masked by a 400.
@@ -65,6 +75,19 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["POST /api/catalog/modifier-groups/{groupId:guid}/archive"] = new { version = 1 },
             ["POST /api/catalog/modifier-groups/{groupId:guid}/restore"] = new { version = 1 },
             ["POST /api/media/uploads"] = new { contentType = "image/png", bytes = 10 },
+            ["POST /api/menus/"] = new { name = HijackedName },
+            ["PUT /api/menus/{menuId:guid}"] = new { name = HijackedName, draftVersion = 3 },
+            ["PUT /api/menus/{menuId:guid}/locations"] = new { locationIds = Array.Empty<Guid>(), draftVersion = 3 },
+            ["PUT /api/menus/{menuId:guid}/schedule"] = new { schedule = (object?)null, draftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/archive"] = new { draftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/restore"] = new { draftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/sections"] = new { name = HijackedName, draftVersion = 3 },
+            ["PUT /api/menus/{menuId:guid}/sections/{sectionId:guid}"] = new { name = HijackedName, draftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/sections/{sectionId:guid}/move"] = new { draftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/sections/{sectionId:guid}/items"] = new { itemId = itemA, draftVersion = 3 },
+            ["PUT /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}"] = new { hidden = true, draftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}/move"] = new { draftVersion = 3 },
+            ["PUT /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}/sold-out"] = new { soldOut = true, draftVersion = 3 },
         };
 
         var endpoints = _api.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -123,5 +146,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         Assert.Equal(("Burger", 1L, "active"), (item.Name["en-US"], item.Version, item.Status));
         var group = await ownerA.GetJsonAsync<MenuX.Catalog.Endpoints.ModifierGroupResponse>($"/api/catalog/modifier-groups/{groupA}", tenantA);
         Assert.Equal(("Sauce", 1L, "active"), (group.Name["en-US"], group.Version, group.Status));
+        var menu = await ownerA.GetJsonAsync<MenuX.Menus.Endpoints.MenuDraftResponse>($"/api/menus/{menuA}", tenantA);
+        Assert.Equal(("Lunch", 3L, "draft", 1), (menu.Name["en-US"], menu.DraftVersion, menu.Status, menu.Sections[0].Items.Count));
     }
 }

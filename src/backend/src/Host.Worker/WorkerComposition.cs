@@ -49,6 +49,7 @@ public static class WorkerComposition
             .AddTenancyWorker(configuration, runBackgroundServices)
             .AddIdentityWorker()
             .AddCatalogWorker()
+            .AddMenusWorker()
             .AddMediaWorker()
             .AddAuditWorker();
         return services;

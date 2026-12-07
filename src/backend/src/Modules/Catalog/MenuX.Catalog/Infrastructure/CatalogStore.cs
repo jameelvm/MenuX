@@ -101,32 +101,46 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
     /// <summary>The IDs among <paramref name="groupIds"/> that don't exist in this tenant's catalog (C5).</summary>
     public async Task<IReadOnlyList<Guid>> MissingGroupsAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken ct)
     {
-        if (groupIds.Count == 0)
-        {
-            return [];
-        }
+        var found = await BatchGetStatusesAsync(groupIds.Select(GroupKey), ct).ConfigureAwait(false);
+        return [.. groupIds.Where(g => !found.ContainsKey(GroupKey(g).Sk))];
+    }
 
-        var found = new HashSet<string>(StringComparer.Ordinal);
-        var keys = groupIds.Select(g => ToKeyMap(GroupKey(g))).ToList();
-        foreach (var chunk in keys.Chunk(100))
+    /// <summary>The status of each item that exists in this tenant's catalog (missing IDs are absent).</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> ItemStatusesAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
+    {
+        var found = await BatchGetStatusesAsync(itemIds.Select(ItemKey), ct).ConfigureAwait(false);
+        return itemIds.Distinct().Where(i => found.ContainsKey(ItemKey(i).Sk)).ToDictionary(i => i, i => found[ItemKey(i).Sk]);
+    }
+
+    /// <summary>Strongly consistent batch read of sort key and status, keyed by sort key.</summary>
+    private async Task<Dictionary<string, string>> BatchGetStatusesAsync(IEnumerable<DynamoItemKey> keys, CancellationToken ct)
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var chunk in keys.Distinct().Select(ToKeyMap).Chunk(100))
         {
             var pending = new Dictionary<string, KeysAndAttributes>
             {
-                [TableName] = new() { Keys = [.. chunk], ConsistentRead = true, ProjectionExpression = "#sk", ExpressionAttributeNames = new() { ["#sk"] = DynamoKeys.Sk } },
+                [TableName] = new()
+                {
+                    Keys = [.. chunk],
+                    ConsistentRead = true,
+                    ProjectionExpression = "#sk, #st",
+                    ExpressionAttributeNames = new() { ["#sk"] = DynamoKeys.Sk, ["#st"] = "status" },
+                },
             };
             for (var attempt = 0; pending.Count > 0 && attempt < 8; attempt++)
             {
                 var response = await dynamo.BatchGetItemAsync(new BatchGetItemRequest { RequestItems = pending }, ct).ConfigureAwait(false);
                 foreach (var item in response.Responses?.GetValueOrDefault(TableName) ?? [])
                 {
-                    found.Add(item[DynamoKeys.Sk].S);
+                    found[item[DynamoKeys.Sk].S] = item.GetValueOrDefault("status")?.S ?? string.Empty;
                 }
 
                 pending = response.UnprocessedKeys is { Count: > 0 } unprocessed ? unprocessed : [];
             }
         }
 
-        return [.. groupIds.Where(g => !found.Contains(GroupKey(g).Sk))];
+        return found;
     }
 
     public Task CreateGroupAsync(ModifierGroup group, CancellationToken ct) =>
