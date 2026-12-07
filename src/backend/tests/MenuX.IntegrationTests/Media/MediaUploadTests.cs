@@ -36,6 +36,13 @@ public sealed class MediaUploadTests(PostgresFixture db, LocalStackFixture local
         _s3Http.Dispose();
     }
 
+    [Theory]
+    [InlineData("http://localhost:4566/menux-local-media/t/a/source?X-Amz-Signature=ab%2Fc", "", "http://localhost:4566/menux-local-media/t/a/source?X-Amz-Signature=ab%2Fc")]
+    [InlineData("http://localhost:4566/menux-local-media/t/a/source?X-Amz-Signature=ab%2Fc", "/s3", "/s3/menux-local-media/t/a/source?X-Amz-Signature=ab%2Fc")]
+    [InlineData("http://localhost:4566/b/k?q=1", "https://localhost:4200/s3/", "https://localhost:4200/s3/b/k?q=1")]
+    public void Local_upload_base_url_keeps_the_signed_path_and_query(string presigned, string baseUrl, string expected) =>
+        Assert.Equal(expected, MediaService.BrowserUploadUrl(presigned, baseUrl));
+
     [Fact]
     public async Task An_upload_becomes_webp_renditions_and_its_bytes_are_counted_exactly_once()
     {

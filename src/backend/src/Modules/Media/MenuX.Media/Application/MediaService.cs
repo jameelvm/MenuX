@@ -84,8 +84,31 @@ public sealed class MediaService(
 
         // The item outlives the URL by a day, so a slow upload can still be confirmed; then TTL removes it.
         await store.CreateAsync(asset, expiresAt.AddDays(1), ct).ConfigureAwait(false);
-        var url = S3Presigner.PresignPut(s3, s3Options.Value, MediaTable.Bucket, asset.SourceKey, contentType, expiresAt.UtcDateTime);
+        var url = BrowserUploadUrl(
+            S3Presigner.PresignPut(s3, s3Options.Value, MediaTable.Bucket, asset.SourceKey, contentType, expiresAt.UtcDateTime),
+            Options.UploadBaseUrl);
         return MediaResult.Created(new UploadTicket(asset, url, new Dictionary<string, string> { ["Content-Type"] = contentType }, expiresAt));
+    }
+
+    /// <summary>
+    /// Swaps the scheme and host of a presigned URL for <paramref name="baseUrl"/> (local dev proxy), keeping the
+    /// signed path and query exactly as presigned. An empty base URL returns the URL unchanged.
+    /// </summary>
+    public static string BrowserUploadUrl(string presignedUrl, string baseUrl)
+    {
+        if (string.IsNullOrEmpty(baseUrl))
+        {
+            return presignedUrl;
+        }
+
+        var schemeEnd = presignedUrl.IndexOf("://", StringComparison.Ordinal);
+        var pathStart = schemeEnd < 0 ? -1 : presignedUrl.IndexOf('/', schemeEnd + 3);
+        if (pathStart < 0)
+        {
+            throw new InvalidOperationException("Unexpected presigned URL format.");
+        }
+
+        return baseUrl.TrimEnd('/') + presignedUrl[pathStart..];
     }
 
     /// <summary>

@@ -39,6 +39,14 @@ public sealed class MediaOptions
     public string PublicBaseUrl { get; set; } = string.Empty;
 
     /// <summary>
+    /// Local development only: when set, replaces the scheme and host of presigned upload URLs, e.g.
+    /// <c>/s3</c> on the admin dev server, which proxies to LocalStack and restores the signed <c>Host</c>
+    /// header (the HTTPS admin page can't send to LocalStack's plain-HTTP port). Empty in AWS: the browser
+    /// uploads to S3 directly under the bucket CORS rule (doc 09 §5).
+    /// </summary>
+    public string UploadBaseUrl { get; set; } = string.Empty;
+
+    /// <summary>
     /// FR-MEDIA-04 seam: storage limit in bytes per plan key (<c>tenants.plan_key</c>). Empty by default:
     /// no quota is defined until the SaaS plans are decided (U7), so every plan is unlimited.
     /// </summary>

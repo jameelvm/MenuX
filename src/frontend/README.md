@@ -11,6 +11,9 @@ Angular 22 workspace with two applications:
 The admin app talks to the API through the BFF cookie session, so the browser must see one site. The
 dev server runs on **https://localhost:4200** and forwards `/api`, `/bff`, `/signin-oidc` and
 `/signout-callback-oidc` to the API on `https://localhost:54053` (`projects/admin/proxy.conf.json`).
+It also forwards `/s3` to LocalStack (`http://localhost:4566`): in Development the API returns presigned
+upload URLs and image URLs under `/s3` (`Media:UploadBaseUrl`, `Media:PublicBaseUrl`), so photo uploads
+are same-origin and need no bucket CORS locally.
 
 1. Start the local services (`docker compose up -d` in the repository root) and the API
    (`dotnet run --project src/backend/src/Host.Api`).
@@ -21,6 +24,8 @@ dev server runs on **https://localhost:4200** and forwards `/api`, `/bff`, `/sig
      `.cert/localhost.key`; the folder is git-ignored), then `npm run start:trusted`.
    - **Without it:** `npm start` uses a self-signed certificate that the browser warns about.
 3. Sign in with a synthetic test user from `infrastructure/local/keycloak/menux-realm.json`.
+4. For item photos, also run the worker (`dotnet run --project src/backend/src/Host.Worker`): it turns
+   uploads into WebP renditions; without it a photo stays "Preparing the photo…".
 
 The Keycloak realm allows `https://localhost:4200/signin-oidc` since week 4. Keycloak imports the realm
 only when it doesn't exist yet: after pulling this change, recreate the container once

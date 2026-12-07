@@ -46,6 +46,11 @@ public sealed class LocalStackFixture : IAsyncLifetime
         ["S3:ServiceUrl"] = Current.ServiceUrl,
         ["S3:BucketPrefix"] = BucketPrefix,
         ["S3:ProvisionBuckets"] = "false",
+
+        // Tests reach the LocalStack container directly, not through the admin dev-server proxy that
+        // appsettings.Development.json points at.
+        ["Media:UploadBaseUrl"] = string.Empty,
+        ["Media:PublicBaseUrl"] = $"{Current.ServiceUrl}/{BucketPrefix}-{MenuX.Media.Infrastructure.MediaTable.Bucket}",
     };
 
     public async ValueTask InitializeAsync()
