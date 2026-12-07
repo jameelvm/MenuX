@@ -52,6 +52,7 @@
   --space-8: 32px;
 
   --page-width: 1240px;
+  --page-width-wide: 1600px;
   --shadow-popover: 0 8px 24px rgb(27 29 34 / 12%), 0 1px 3px rgb(27 29 34 / 8%);
   color-scheme: light;
 }
@@ -175,8 +176,6 @@ a:hover {
 }
 
 .topbar-inner {
-  max-inline-size: var(--page-width);
-  margin-inline: auto;
   padding-block: var(--space-3);
   padding-inline: var(--space-6);
   display: flex;
@@ -344,10 +343,68 @@ a:hover {
   background: var(--color-background);
 }
 
+/* Shell and sign-in frame: the footer sits at the bottom of the window on short pages. */
+.app-frame {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+}
+
 .page {
+  flex: 1 0 auto;
+  inline-size: 100%;
   max-inline-size: var(--page-width);
   margin-inline: auto;
   padding: var(--space-6);
+  padding-block-end: var(--space-8);
+}
+
+/* Lists and editors (route data `wide: true`). */
+.page-wide {
+  max-inline-size: var(--page-width-wide);
+}
+
+.footer {
+  border-block-start: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.footer-inner {
+  padding-block: var(--space-3);
+  padding-inline: var(--space-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+.footer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  color: var(--color-text-soft);
+}
+
+.footer-env {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.footer-links a {
+  color: var(--color-muted);
+}
+
+.footer-copy {
+  margin-inline-start: auto;
 }
 
 .page:focus {
@@ -388,7 +445,8 @@ a:hover {
 
 @media (max-width: 48rem) {
   .topbar-inner,
-  .page {
+  .page,
+  .footer-inner {
     padding-inline: var(--space-4);
   }
 
@@ -408,7 +466,7 @@ a:hover {
 /* ---------------------------------------------------------------- sign-in */
 
 .auth {
-  min-block-size: 100dvh;
+  flex: 1 0 auto;
   display: grid;
   place-items: center;
   padding: var(--space-6);

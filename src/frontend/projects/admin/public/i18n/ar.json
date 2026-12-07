@@ -66,5 +66,8 @@
   "home.tile.catalog": "الأطباق والأسعار ومسببات الحساسية والصور التي يمكنك استخدامها في أي قائمة.",
   "home.tile.modifierGroups": "خيارات مثل الأحجام والصلصات والإضافات، تُربط بالأطباق.",
   "home.tile.locations": "فروعك ومناطقها الزمنية ومواعيد توفر كل قائمة.",
-  "placeholder.back": "العودة إلى الرئيسية"
+  "placeholder.back": "العودة إلى الرئيسية",
+  "a11y.footerNav": "روابط التذييل",
+  "footer.environment.local": "بيئة التطوير المحلية",
+  "footer.copyright": "© {year} MenuX"
 }

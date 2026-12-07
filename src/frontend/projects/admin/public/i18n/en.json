@@ -66,5 +66,8 @@
   "home.tile.catalog": "Items, prices, allergens and photos you can reuse on any menu.",
   "home.tile.modifierGroups": "Choices such as sizes, dressings and extras, attached to items.",
   "home.tile.locations": "Your venues, their time zones and when each menu is available.",
-  "placeholder.back": "Back to home"
+  "placeholder.back": "Back to home",
+  "a11y.footerNav": "Footer links",
+  "footer.environment.local": "Local development",
+  "footer.copyright": "© {year} MenuX"
 }

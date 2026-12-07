@@ -1,8 +1,18 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  ActivatedRouteSnapshot,
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
+import { filter, map } from 'rxjs';
 import { BusinessStore } from '../core/business';
 import { TranslatePipe } from '../core/i18n';
 import { Session } from '../core/session';
+import { AppFooter } from './app-footer';
 import { LanguageToggle } from './language-toggle';
 
 /**
@@ -11,9 +21,10 @@ import { LanguageToggle } from './language-toggle';
  */
 @Component({
   selector: 'adm-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, LanguageToggle],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, LanguageToggle, AppFooter],
   templateUrl: './shell.html',
   host: {
+    class: 'app-frame',
     '(document:click)': 'accountOpen.set(false)',
     '(document:keydown.escape)': 'accountOpen.set(false)',
   },
@@ -24,6 +35,18 @@ export class Shell {
   private readonly router = inject(Router);
 
   protected readonly accountOpen = signal(false);
+
+  /**
+   * Wide pages (lists and editors) opt in with route data `wide: true` and use up to 1600 px;
+   * other pages stay at the 1240 px reading width.
+   */
+  protected readonly wide = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => isWide(this.router.routerState.snapshot.root)),
+    ),
+    { initialValue: isWide(this.router.routerState.snapshot.root) },
+  );
 
   protected readonly nav = [
     { path: '/home', key: 'nav.home' },
@@ -57,4 +80,12 @@ export class Shell {
     this.accountOpen.set(false);
     void this.router.navigate(['/businesses']);
   }
+}
+
+function isWide(route: ActivatedRouteSnapshot): boolean {
+  let current: ActivatedRouteSnapshot | null = route;
+  while (current?.firstChild) {
+    current = current.firstChild;
+  }
+  return current?.data['wide'] === true;
 }

@@ -21,12 +21,16 @@ export const routes: Routes = [
           { path: '', pathMatch: 'full', redirectTo: 'home' },
           { path: 'home', component: Home },
           // Built in the next week-4 slices (catalog and modifier-group screens; menu editor).
-          { path: 'menus', component: Placeholder, data: { titleKey: 'nav.menus' } },
-          { path: 'catalog', component: Placeholder, data: { titleKey: 'nav.catalog' } },
+          { path: 'menus', component: Placeholder, data: { titleKey: 'nav.menus', wide: true } },
+          {
+            path: 'catalog',
+            component: Placeholder,
+            data: { titleKey: 'nav.catalog', wide: true },
+          },
           {
             path: 'modifier-groups',
             component: Placeholder,
-            data: { titleKey: 'nav.modifierGroups' },
+            data: { titleKey: 'nav.modifierGroups', wide: true },
           },
           { path: 'locations', component: Placeholder, data: { titleKey: 'nav.locations' } },
         ],

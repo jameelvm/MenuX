@@ -2,12 +2,14 @@ import { Component, OnInit, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '../core/i18n';
 import { Session } from '../core/session';
+import { AppFooter } from '../shell/app-footer';
 import { LanguageToggle } from '../shell/language-toggle';
 
 /** Sign-in landing page; also explains a sign-in without an active MenuX account and an unreachable API. */
 @Component({
   selector: 'adm-sign-in',
-  imports: [TranslatePipe, LanguageToggle],
+  imports: [TranslatePipe, LanguageToggle, AppFooter],
+  host: { class: 'app-frame' },
   template: `
     <main class="auth">
       <div class="auth-card">
@@ -47,6 +49,7 @@ import { LanguageToggle } from '../shell/language-toggle';
         }
       </div>
     </main>
+    <adm-footer />
   `,
 })
 export class SignIn implements OnInit {
