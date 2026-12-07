@@ -344,6 +344,7 @@ None of these defaults is applied until you confirm it.
 - **Needs your confirmation:** yes.
 
 ### U6 — Schedules and instant sold-out
+- **Approved 2026-12-06 (doc 13 §1g, D4-1, D4-6):** weekly schedules + date-range overrides in MVP-1; sold-out flag via publish; real-time sold-out in phase 2. Schedule rules: location time zone, overnight windows, overrides replace the weekly schedule (closed or custom hours), no schedule = always available.
 - **Default:** **Schedules in MVP-1** (simple weekly time windows per menu in the location's timezone; the public app shows active menus and an "all menus" fallback). **Instant sold-out in phase 2.** MVP-1 stopgap: a `soldOut` flag on the placement that takes effect on publish (under 60 s).
 - **Data model:** schedule on the menu header (exists). Sold-out flag on the placement. `AVAIL#` items and the overlay file reserved for phase 2.
 - **Effort:** schedules small (data plus client logic; timezone tests). The real-time overlay is medium (extra projection, staff UX, short-TTL file).
