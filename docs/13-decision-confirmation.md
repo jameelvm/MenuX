@@ -6,7 +6,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 >
 > The §4 changes have been drafted into docs 01–11 as proposals (Rev 0.3 draft); they take effect only after confirmation.
 >
-> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. **Week-3 closing decisions 2026-12-06 (§1f):** F3 (catalog change events), T10 (presigned POST in the AWS phase), upload policy, market-pack values stay assumptions. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
+> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. **Week-3 closing decisions 2026-12-06 (§1f):** F3 (catalog change events), T10 (presigned POST in the AWS phase), upload policy, market-pack values stay assumptions. **Week-4 gate decided 2026-12-06 (§1g):** P15/U6, P2 (admin app), T9, F4, wider week-4 UI scope, schedule rules; ADR-05 stays Proposed. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
 
 ---
 
@@ -15,7 +15,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 | # | Decision | Reference | Note |
 |---|----------|-----------|------|
 | P1 | ADR-04 static public projections, **with doc 12 changes** | doc 12 §2 | Separate hostnames (X-5), cache-control table |
-| P2 | ADR-05 static Angular shell + CSR, **with changes** | doc 12 §2 | Runtime UI dictionaries (`en` + `ar`), in-app browser matrix; **Arabic/RTL from day one** (draft 2026-11-21) |
+| P2 | **Approved for the admin app 2026-12-06 (§1g, D4-2); public guest app open until week 7.** ADR-05 static Angular shell + CSR, **with changes** | doc 12 §2 | Runtime UI dictionaries (`en` + `ar`), in-app browser matrix; **Arabic/RTL from day one** (draft 2026-11-21) |
 | P3 | **Approved 2026-11-21.** ADR-06 Fargate + Cognito (Keycloak locally), **with changes** | doc 12 §2 | Provider-neutral identity columns (X-2), token contract tests |
 | P4 | ADR-08 AI suggestions need human approval, **with changes** | doc 12 §2 | No allergen inference; AI inputs under the tenant prefix |
 | P5 | **Approved 2026-12-02 (§1e, D3-1).** ADR-09 TenantIndex deletion, **with TI-1…TI-13** and F5 | doc 12 §3 | TI-5 restated for ADR-18 (no Streams) |
@@ -28,7 +28,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 | P12 | **Approved 2026-12-02 (§1e, D3-3).** U3: reuse items across menus; per-menu price override; no location pricing | doc 12 §6 | Location pricing phase 2 |
 | P13 | **Approved 2026-11-21.** U4: hotel outlets = locations; no hierarchy above the tenant | doc 12 §6 | |
 | P14 | **Approved 2026-12-02 (§1e, D3-4).** U5: multilingual model; up to 4 extra languages, entered manually; no AI translation | doc 12 §6 | **Arabic + English end to end in MVP-1**, including right-to-left; full multi-language admin UI required before the UAE launch |
-| P15 | U6: schedules in MVP-1; real-time sold-out in phase 2 (sold-out flag via publish) | doc 12 §6 | **Plus date-range overrides** (Ramadan, holidays) (draft 2026-11-21) |
+| P15 | **Approved 2026-12-06 (§1g, D4-1).** U6: schedules in MVP-1; real-time sold-out in phase 2 (sold-out flag via publish) | doc 12 §6 | **Plus date-range overrides** (Ramadan, holidays) (draft 2026-11-21) |
 | P16 | **Approved 2026-11-21.** U7: SaaS billing deferred; static plan limits + `tenants.plan_key` | doc 12 §6 | |
 | P17 | U11: no publish approval workflow | doc 12 §6 | |
 | P18 | Ordering, online payments, SaaS billing outside MVP-1 | ADR-12, doc 12 §8 | Already accepted for ordering/payments; billing confirmed as deferred |
@@ -118,6 +118,36 @@ Restated by Claude and confirmed by the product owner **exactly as written** bel
 
 *Follow-up approval (product owner, 2026-12-02, after the review of the recorded decisions):* the per-menu `priceOverride` on placements and the modifier `priceDelta` use the same `{ amount, currency }` price object (doc 07 §2).
 
+### 1g. Week-4 gate decisions (product owner, 2026-12-06)
+
+Restated by Claude and confirmed by the product owner **exactly as written** below. Not changed: C1 for the remaining P-items, ADR-05 (Proposed), ADR-10, ADR-11, ADR-17, F2, legal items L1–L7.
+
+**D4-1 — P15 / U6 → Approved as written**
+- Weekly schedules and date-range overrides (e.g., Ramadan, holidays) are in MVP-1.
+- The sold-out flag lives on the placement and becomes visible to guests at the next publish. Real-time sold-out (FR-MENU-07) stays in phase 2.
+
+**D4-2 — P2 → Approved for the admin app**
+- Static Angular application rendered in the browser, runtime `en`/`ar` UI dictionaries, right-to-left support from day one.
+- **ADR-05 (public app hosting) stays Proposed**; the public guest app decision stays open until week 7.
+
+**D4-3 — T9 → Approved (option A)**
+- The API returns `version` with each editable item and takes it back on save; a failed version check returns `409 Conflict` with an error code.
+- The admin app shows "changed by someone else" and reloads the latest version with one click, preserving the editor's unsaved values to re-apply. No automatic merge.
+
+**D4-4 — F4 → Approved:** maximum 90 locations per menu (technical limit: the publish commit transaction must stay within DynamoDB's 100 actions).
+
+**D4-5 — Wider week-4 UI scope → Approved**
+- Application shell (sign-in, business selection, navigation), catalog item screens, modifier-group screens, image upload with the missing-image state, and the menu editor.
+- The timeline extension is accepted under C5; no scope and no protected tests are cut.
+
+**D4-6 — Schedule rules → Approved**
+- (a) Times are in the location's time zone (`locations.timezone`).
+- (b) Overnight windows are allowed (e.g., 22:00–02:00).
+- (c) A date-range override replaces the weekly schedule for those dates and can mark the menu closed or give custom hours.
+- (d) A menu with no schedule is always available.
+
+**D4-7 — Branches:** documentation on `docs/week4-gate-decisions`, implementation on `week4/menu-authoring`, both created from the updated `main` after all week-3 PRs were merged (`main` at `f630cb6`, CI green).
+
 ### 1f. Week-3 closing decisions (product owner, 2026-12-06)
 
 Stated by the product owner in writing on 2026-12-06, after a written proposal for each. Not changed: C1 for the remaining P-items, ADR-17 (Proposed), ADR-10 (Proposed), legal items L1–L7.
@@ -143,7 +173,7 @@ Stated by the product owner in writing on 2026-12-06, after a written proposal f
 |-------------|---------------------------------------------------|
 | 2 | **Decided 2026-11-21 (§1d):** C5 roadmap weeks 2–12; ADR-06 (P3, P11); ADR-18 rewritten to SQS via outbox relay (supersedes P8, F1); P13/U4; P16/U7 |
 | 3 | **Decided 2026-12-02 (§1e):** ADR-09 (P5, TI-1…13, F5); C4 + ADR-19 (US pilot → UAE launch, market packs — F6, F7); P12/U3; P14/U5; U10. **ADR-17 stays Proposed** (region decision: see the "Pilot" row) |
-| 4 | P15/U6 (schedules + date overrides, sold-out via publish); ADR-05 for admin right-to-left (P2). **F3 decided 2026-12-06 (§1f).** |
+| 4 | **Decided 2026-12-06 (§1g):** P15/U6 (schedules + date overrides, sold-out via publish); P2 for the admin app (ADR-05 itself stays Proposed); T9; F4; wider week-4 UI scope; schedule rules. **F3 decided 2026-12-06 (§1f).** |
 | 5 | ADR-10 (publishing — P6, PUB-1…14, F4); P17/U11 (no approval workflow); ADR-04 (static guest path, manifest TTL — P1, P9) |
 | 6 | ADR-11 (QR, rate limits, alarm-only blocking — P7, P10) |
 | 7 | ADR-05 public app (P2) |
