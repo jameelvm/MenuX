@@ -1,46 +1,85 @@
 <a class="skip-link" href="#main">{{ 'a11y.skipToContent' | t }}</a>
 <header class="topbar">
-  <a class="brand" routerLink="/home">
-    <span class="brand-name" lang="en" dir="ltr">{{ 'app.name' | t }}</span>
-    <span class="brand-sub">{{ 'app.admin' | t }}</span>
-  </a>
+  <div class="topbar-inner">
+    <a class="brand" routerLink="/home">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span lang="en" dir="ltr">{{ 'app.name' | t }}</span>
+    </a>
 
-  @if (businesses.current(); as business) {
-    <div class="business">
-      <span class="visually-hidden">{{ 'business.current' | t }}:</span>
-      <bdi class="business-name">{{ business.displayName }}</bdi>
-      <button type="button" class="btn btn-quiet" (click)="switchBusiness()">
-        {{ 'business.switch' | t }}<span class="icon-directional" aria-hidden="true">›</span>
+    @if (businesses.current(); as business) {
+      <button
+        type="button"
+        class="business-switch"
+        (click)="switchBusiness()"
+        [attr.aria-label]="'business.switchLabel' | t: { business: business.displayName }"
+      >
+        <span class="business-switch-label">{{ 'business.current' | t }}</span>
+        <bdi class="business-switch-name">{{ business.displayName }}</bdi>
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 9l4-4 4 4" />
+          <path d="M16 15l-4 4-4-4" />
+        </svg>
       </button>
-    </div>
-  }
-
-  <div class="topbar-end">
-    <adm-language-toggle />
-    @if (session.me(); as me) {
-      <bdi class="user">{{ me.displayName || me.email }}</bdi>
     }
-    <button type="button" class="btn btn-quiet" (click)="session.signOut()">
-      {{ 'user.signOut' | t }}
-    </button>
+
+    @if (businesses.hasCurrent()) {
+      <nav class="mainnav" [attr.aria-label]="'a11y.mainNav' | t">
+        @for (item of nav; track item.path) {
+          <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+            item.key | t
+          }}</a>
+        }
+      </nav>
+    }
+
+    <div class="topbar-end">
+      <adm-language-toggle />
+      <div class="account">
+        <button
+          type="button"
+          class="avatar"
+          (click)="toggleAccount($event)"
+          [attr.aria-expanded]="accountOpen()"
+          aria-haspopup="true"
+          aria-controls="account-menu"
+          [attr.aria-label]="'user.account' | t"
+        >
+          <span aria-hidden="true">{{ initials() }}</span>
+        </button>
+        @if (accountOpen()) {
+          <div id="account-menu" class="popover" (click)="$event.stopPropagation()">
+            @if (session.me(); as me) {
+              <div class="popover-header">
+                <bdi
+                  ><strong>{{ me.displayName || me.email }}</strong></bdi
+                >
+                <span class="muted small" dir="ltr">{{ me.email }}</span>
+              </div>
+            }
+            @if (businesses.hasCurrent()) {
+              <button type="button" class="menu-item" (click)="switchBusiness()">
+                {{ 'business.switch' | t }}
+              </button>
+            }
+            <button type="button" class="menu-item" (click)="session.signOut()">
+              {{ 'user.signOut' | t }}
+            </button>
+          </div>
+        }
+      </div>
+    </div>
   </div>
 </header>
 
-<div class="layout" [class.layout-with-nav]="businesses.hasCurrent()">
-  @if (businesses.hasCurrent()) {
-    <nav class="sidenav" [attr.aria-label]="'a11y.mainNav' | t">
-      <ul>
-        @for (item of nav; track item.path) {
-          <li>
-            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-              item.key | t
-            }}</a>
-          </li>
-        }
-      </ul>
-    </nav>
-  }
-  <main id="main" class="content" tabindex="-1">
-    <router-outlet />
-  </main>
-</div>
+<main id="main" class="page" tabindex="-1">
+  <router-outlet />
+</main>

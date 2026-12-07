@@ -16,7 +16,7 @@
   "business.lead": "اختر النشاط التجاري الذي تريد العمل عليه.",
   "business.none": "لست عضوًا في أي نشاط تجاري بعد. أنشئ نشاطًا للبدء.",
   "business.switch": "تبديل النشاط التجاري",
-  "business.current": "النشاط التجاري الحالي",
+  "business.current": "النشاط",
   "business.status.active": "نشط",
   "business.status.suspended": "موقوف",
   "business.status.deleting": "قيد الحذف",
@@ -55,5 +55,16 @@
   "home.market": "السوق",
   "placeholder.lead": "يجري بناء هذه الشاشة في الخطوة التالية من الأسبوع الرابع.",
   "error.generic": "حدث خطأ ما. يُرجى المحاولة مرة أخرى.",
-  "common.loading": "جارٍ التحميل…"
+  "common.loading": "جارٍ التحميل…",
+  "business.switchLabel": "النشاط التجاري الحالي: {business}. تبديل النشاط التجاري",
+  "business.create.lead": "لكل نشاط تجاري قوائمه وكتالوجه وعنوان الويب الخاص به.",
+  "user.account": "قائمة الحساب",
+  "home.details": "تفاصيل النشاط التجاري",
+  "home.start": "ابدأ من هنا",
+  "home.open": "فتح",
+  "home.tile.menus": "أنشئ قوائم بأقسام وأطباق، ثم انشرها للضيوف.",
+  "home.tile.catalog": "الأطباق والأسعار ومسببات الحساسية والصور التي يمكنك استخدامها في أي قائمة.",
+  "home.tile.modifierGroups": "خيارات مثل الأحجام والصلصات والإضافات، تُربط بالأطباق.",
+  "home.tile.locations": "فروعك ومناطقها الزمنية ومواعيد توفر كل قائمة.",
+  "placeholder.back": "العودة إلى الرئيسية"
 }

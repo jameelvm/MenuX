@@ -16,7 +16,7 @@
   "business.lead": "Select the business you want to work on.",
   "business.none": "You don't belong to a business yet. Create one to get started.",
   "business.switch": "Switch business",
-  "business.current": "Current business",
+  "business.current": "Business",
   "business.status.active": "Active",
   "business.status.suspended": "Suspended",
   "business.status.deleting": "Being deleted",
@@ -55,5 +55,16 @@
   "home.market": "Market",
   "placeholder.lead": "This screen is being built in the next step of week 4.",
   "error.generic": "Something went wrong. Please try again.",
-  "common.loading": "Loading…"
+  "common.loading": "Loading…",
+  "business.switchLabel": "Current business: {business}. Switch business",
+  "business.create.lead": "Each business has its own menus, catalog and web address.",
+  "user.account": "Account menu",
+  "home.details": "Business details",
+  "home.start": "Get started",
+  "home.open": "Open",
+  "home.tile.menus": "Build menus with sections and items, then publish them for guests.",
+  "home.tile.catalog": "Items, prices, allergens and photos you can reuse on any menu.",
+  "home.tile.modifierGroups": "Choices such as sizes, dressings and extras, attached to items.",
+  "home.tile.locations": "Your venues, their time zones and when each menu is available.",
+  "placeholder.back": "Back to home"
 }

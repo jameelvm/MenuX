@@ -29,6 +29,17 @@ Needs [D] (doc 14 MVP-1 scope: QR codes, 128-bit, PNG/SVG, PDF is flex; doc 04 Â
 
 **[R] Recommendation:** **QRCoder** (MIT) for generation, with a test that decodes the output (for example with ZXing.Net in the test project only) and checks the exact URL.
 
+## 2a. Admin web fonts (added 2026-12-06)
+
+Product owner, 2026-12-06: the admin app uses the Menu Studio design's fonts, self-hosted (no third-party font service, so no visitor data goes to a font provider).
+
+| Package | Version | Licence | Notes |
+|---------|---------|---------|-------|
+| **@fontsource-variable/inter** | 5.3.1 | OFL-1.1 (npm licence field) | Inter variable font, served from the app bundle |
+| **@fontsource/noto-sans-arabic** | 5.3.1 | OFL-1.1 (npm licence field) | Weights 400 and 600 only |
+
+OFL-1.1 allows bundling and redistribution with the application; the font files can't be sold on their own. Include both in the third-party notices file.
+
 ## 3. Licence follow-ups (L6)
 
 - Keep a third-party notices file when the first runtime package is added.

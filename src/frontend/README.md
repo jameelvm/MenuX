@@ -34,6 +34,15 @@ only when it doesn't exist yet: after pulling this change, recreate the containe
   `npm run check:rtl` (also in CI) rejects physical `left`/`right` CSS.
 - The Arabic texts are a first draft and need review by a native speaker before real tenants (L4).
 
+## Look and feel
+
+- The admin app follows the Menu Studio design (artifact "Menu Item Editor", 2026-11-21): warm off-white
+  background, white 12 px cards, green accent `#1F6F5C`, 44 px controls, pill navigation and chips. Design
+  tokens are CSS custom properties at the top of `projects/admin/src/styles.scss`.
+- Fonts: Inter and Noto Sans Arabic, self-hosted from npm (`@fontsource-variable/inter`,
+  `@fontsource/noto-sans-arabic` 400/600, OFL-1.1) and listed in the admin `styles` in `angular.json`. No
+  font service is called. One stack serves both languages; `unicode-range` loads only the files a page needs.
+
 ## Checks
 
 ```bash

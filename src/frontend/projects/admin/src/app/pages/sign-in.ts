@@ -9,28 +9,38 @@ import { LanguageToggle } from '../shell/language-toggle';
   selector: 'adm-sign-in',
   imports: [TranslatePipe, LanguageToggle],
   template: `
-    <main class="centered">
-      <div class="card stack">
-        <div class="row row-between">
-          <h1>{{ 'signin.title' | t }}</h1>
+    <main class="auth">
+      <div class="auth-card">
+        <div class="auth-top">
+          <span class="brand">
+            <span class="brand-mark" aria-hidden="true">M</span>
+            <span lang="en" dir="ltr">{{ 'app.name' | t }}</span>
+          </span>
           <adm-language-toggle />
         </div>
-        <p>{{ 'signin.lead' | t }}</p>
+        <div class="stack-tight">
+          <h1>{{ 'signin.title' | t }}</h1>
+          <p class="page-lead">{{ 'signin.lead' | t }}</p>
+        </div>
         @switch (session.state()) {
           @case ('no-account') {
             <p class="notice notice-warning" role="alert">{{ 'signin.noAccount' | t }}</p>
-            <button type="button" class="btn btn-primary" (click)="session.signOut()">
+            <button type="button" class="btn btn-primary btn-block" (click)="session.signOut()">
               {{ 'user.signOut' | t }}
             </button>
           }
           @case ('unavailable') {
             <p class="notice notice-error" role="alert">{{ 'signin.unavailable' | t }}</p>
-            <button type="button" class="btn btn-primary" (click)="retry()">
+            <button type="button" class="btn btn-primary btn-block" (click)="retry()">
               {{ 'signin.retry' | t }}
             </button>
           }
           @default {
-            <button type="button" class="btn btn-primary" (click)="session.signIn(safeReturnUrl())">
+            <button
+              type="button"
+              class="btn btn-primary btn-block"
+              (click)="session.signIn(safeReturnUrl())"
+            >
               {{ 'signin.button' | t }}
             </button>
           }

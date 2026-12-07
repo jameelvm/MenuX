@@ -13,115 +13,155 @@ const COUNTRIES = ['US', 'AE'] as const;
   selector: 'adm-business-picker',
   imports: [TranslatePipe, FormsModule],
   template: `
-    <section class="stack narrow">
-      <h1>{{ 'business.title' | t }}</h1>
-      @if (businesses.lostAccess()) {
-        <p class="notice notice-warning" role="status">{{ 'business.unavailable' | t }}</p>
-      }
-
-      @if (businesses.businesses(); as list) {
-        @if (list.length > 0) {
-          <p>{{ 'business.lead' | t }}</p>
-          <ul class="choice-list">
-            @for (business of list; track business.id) {
-              <li>
-                <button
-                  type="button"
-                  class="choice"
-                  (click)="choose(business)"
-                  [attr.aria-current]="business.id === businesses.selectedId() ? 'true' : null"
-                >
-                  <span class="choice-title"
-                    ><bdi>{{ business.displayName }}</bdi></span
-                  >
-                  <span class="badge" [class.badge-muted]="business.status !== 'active'">{{
-                    'business.status.' + business.status | t
-                  }}</span>
-                  <span class="icon-directional" aria-hidden="true">›</span>
-                </button>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p>{{ 'business.none' | t }}</p>
-        }
-      } @else {
-        <p role="status">{{ 'common.loading' | t }}</p>
-      }
-
-      @if (error()) {
-        <p class="notice notice-error" role="alert">{{ error()! | t }}</p>
-      }
-
-      @if (creating()) {
-        <form class="card stack" (ngSubmit)="create()" novalidate>
-          <h2>{{ 'business.create.title' | t }}</h2>
-          <div class="field">
-            <label for="displayName">{{ 'business.create.displayName' | t }}</label>
-            <input
-              id="displayName"
-              name="displayName"
-              [(ngModel)]="form.displayName"
-              (ngModelChange)="suggestSlug()"
-              required
-              maxlength="100"
-              [attr.aria-invalid]="fieldErrors()['displayName'] ? 'true' : null"
-            />
-            @if (fieldErrors()['displayName']) {
-              <p class="field-error" dir="auto">{{ fieldError('displayName') }}</p>
-            }
-          </div>
-          <div class="field">
-            <label for="slug">{{ 'business.create.slug' | t }}</label>
-            <input
-              id="slug"
-              name="slug"
-              dir="ltr"
-              [(ngModel)]="form.slug"
-              (ngModelChange)="slugEdited = true"
-              required
-              maxlength="50"
-              aria-describedby="slug-hint"
-              [attr.aria-invalid]="fieldErrors()['slug'] ? 'true' : null"
-            />
-            <p id="slug-hint" class="field-hint">{{ 'business.create.slugHint' | t }}</p>
-            @if (fieldErrors()['slug']) {
-              <p class="field-error" dir="auto">{{ fieldError('slug') }}</p>
-            }
-          </div>
-          <div class="field">
-            <label for="businessType">{{ 'business.create.businessType' | t }}</label>
-            <select id="businessType" name="businessType" [(ngModel)]="form.businessType">
-              @for (type of businessTypes; track type) {
-                <option [value]="type">{{ 'businessType.' + type | t }}</option>
-              }
-            </select>
-          </div>
-          <div class="field">
-            <label for="countryCode">{{ 'business.create.country' | t }}</label>
-            <select id="countryCode" name="countryCode" [(ngModel)]="form.countryCode">
-              @for (country of countries; track country) {
-                <option [value]="country">{{ 'country.' + country | t }}</option>
-              }
-            </select>
-          </div>
-          <div class="row">
-            <button type="submit" class="btn btn-primary" [disabled]="busy()">
-              {{ 'business.create.submit' | t }}
-            </button>
-            <button type="button" class="btn btn-quiet" (click)="creating.set(false)">
-              {{ 'business.create.cancel' | t }}
-            </button>
-          </div>
-        </form>
-      } @else {
-        <div>
-          <button type="button" class="btn" (click)="creating.set(true)">
-            {{ 'business.create.title' | t }}
-          </button>
+    <div class="narrow">
+      <div class="page-header">
+        <div class="page-header-text">
+          <h1>{{ 'business.title' | t }}</h1>
+          @if (businesses.businesses()?.length) {
+            <p class="page-lead">{{ 'business.lead' | t }}</p>
+          } @else if (businesses.businesses()) {
+            <p class="page-lead">{{ 'business.none' | t }}</p>
+          }
         </div>
-      }
-    </section>
+        @if (businesses.businesses()?.length && !creating()) {
+          <button type="button" class="btn btn-dashed" (click)="creating.set(true)">
+            + {{ 'business.create.title' | t }}
+          </button>
+        }
+      </div>
+
+      <div class="stack">
+        @if (businesses.lostAccess()) {
+          <p class="notice notice-warning" role="status">{{ 'business.unavailable' | t }}</p>
+        }
+        @if (error() && !creating()) {
+          <p class="notice notice-error" role="alert">{{ error()! | t }}</p>
+        }
+
+        @if (businesses.businesses(); as list) {
+          @if (list.length > 0) {
+            <ul class="choice-list">
+              @for (business of list; track business.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="choice"
+                    (click)="choose(business)"
+                    [attr.aria-current]="business.id === businesses.selectedId() ? 'true' : null"
+                  >
+                    <span class="choice-avatar" aria-hidden="true">{{
+                      initial(business.displayName)
+                    }}</span>
+                    <span class="choice-text">
+                      <span class="choice-title"
+                        ><bdi>{{ business.displayName }}</bdi></span
+                      >
+                      <span class="choice-sub" dir="ltr">{{ business.slug }}</span>
+                    </span>
+                    <span
+                      class="chip chip-dot"
+                      [class.chip-success]="business.status === 'active'"
+                      [class.chip-warning]="business.status !== 'active'"
+                      >{{ 'business.status.' + business.status | t }}</span
+                    >
+                    <svg
+                      class="icon icon-directional"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        } @else {
+          <p role="status" class="muted">{{ 'common.loading' | t }}</p>
+        }
+
+        @if (creating()) {
+          <form class="card" (ngSubmit)="create()" novalidate aria-labelledby="create-title">
+            <div class="card-header">
+              <div class="stack-tight">
+                <h2 id="create-title">{{ 'business.create.title' | t }}</h2>
+                <p class="muted">{{ 'business.create.lead' | t }}</p>
+              </div>
+            </div>
+            @if (error()) {
+              <p class="notice notice-error form-notice" role="alert">{{ error()! | t }}</p>
+            }
+            <div class="form-grid">
+              <div class="field">
+                <label for="displayName">{{ 'business.create.displayName' | t }}</label>
+                <input
+                  id="displayName"
+                  name="displayName"
+                  dir="auto"
+                  [(ngModel)]="form.displayName"
+                  (ngModelChange)="suggestSlug()"
+                  required
+                  maxlength="100"
+                  [attr.aria-invalid]="fieldErrors()['displayName'] ? 'true' : null"
+                />
+                @if (fieldErrors()['displayName']) {
+                  <p class="field-error" dir="auto">{{ fieldError('displayName') }}</p>
+                }
+              </div>
+              <div class="field">
+                <label for="slug">{{ 'business.create.slug' | t }}</label>
+                <input
+                  id="slug"
+                  name="slug"
+                  dir="ltr"
+                  [(ngModel)]="form.slug"
+                  (ngModelChange)="slugEdited = true"
+                  required
+                  maxlength="50"
+                  aria-describedby="slug-hint"
+                  [attr.aria-invalid]="fieldErrors()['slug'] ? 'true' : null"
+                />
+                <p id="slug-hint" class="field-hint">{{ 'business.create.slugHint' | t }}</p>
+                @if (fieldErrors()['slug']) {
+                  <p class="field-error" dir="auto">{{ fieldError('slug') }}</p>
+                }
+              </div>
+              <div class="field">
+                <label for="businessType">{{ 'business.create.businessType' | t }}</label>
+                <select id="businessType" name="businessType" [(ngModel)]="form.businessType">
+                  @for (type of businessTypes; track type) {
+                    <option [value]="type">{{ 'businessType.' + type | t }}</option>
+                  }
+                </select>
+              </div>
+              <div class="field">
+                <label for="countryCode">{{ 'business.create.country' | t }}</label>
+                <select id="countryCode" name="countryCode" [(ngModel)]="form.countryCode">
+                  @for (country of countries; track country) {
+                    <option [value]="country">{{ 'country.' + country | t }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+            <div class="card-footer">
+              @if (businesses.businesses()?.length) {
+                <button type="button" class="btn" (click)="cancelCreate()">
+                  {{ 'business.create.cancel' | t }}
+                </button>
+              }
+              <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                {{ 'business.create.submit' | t }}
+              </button>
+            </div>
+          </form>
+        }
+      </div>
+    </div>
   `,
 })
 export class BusinessPicker implements OnInit {
@@ -147,6 +187,17 @@ export class BusinessPicker implements OnInit {
    * The message for a field the API rejected: our translated text for the fields we know (API validation
    * texts are English only), else the server's text isolated in its own direction.
    */
+  protected cancelCreate(): void {
+    this.creating.set(false);
+    this.error.set(null);
+    this.fieldErrors.set({});
+  }
+
+  /** First letter of the business name, in any script, for the avatar tile. */
+  protected initial(name: string): string {
+    return (Array.from(name.trim())[0] ?? '?').toUpperCase();
+  }
+
   protected fieldError(field: string): string {
     const key = `business.create.error.${field}`;
     const text = this.i18n.t(key);

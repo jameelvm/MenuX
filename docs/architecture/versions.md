@@ -28,6 +28,7 @@ Tags: [S] stated · [D] derived · [A] assumption · [R] recommendation.
 | Mailpit | **axllent/mailpit:v1.34.0** | `compose.yaml` | Docker Hub | Verified locally: SMTP message received |
 | Angular | **22.3.0** (`@angular/*` ^22.3.0, exact versions in `package-lock.json`) | `src/frontend/package.json` | npm `@angular/cli`; angular.dev releases: active support to 2027-06-30, LTS to 2028-06-30. Angular 23 targeted for about June 2027 (12-month cycle) | Workspace `menux` with `admin` (prefix `adm`) and `public` (prefix `pub`); TypeScript ~6.0, Vitest. Verified: `npm ci` (0 vulnerabilities), both builds and unit tests pass |
 | Node.js | **24.22.3** (24 "Krypton" LTS, 2026-11-10) | `src/frontend/.nvmrc` (CI reads it) | nodejs.org release index; Angular CLI 22.3 requires Node `^22.22.3`, `^24.15.0` or `>=26` | Installed locally 2026-11-21 with `winget install OpenJS.NodeJS.24 --version 24.22.3` (winget's `OpenJS.NodeJS.LTS` now installs Node 26) |
+| Admin fonts | **@fontsource-variable/inter 5.3.1** (Inter variable, latin subsets) + **@fontsource/noto-sans-arabic 5.3.1** (weights 400 and 600) | `src/frontend/package.json` (exact), admin `styles` in `angular.json` | npm, checked 2026-12-06 (latest) | Self-hosted, no font service (product owner, 2026-12-06, replacing "system fonts for now"). `unicode-range`: Latin pages load Inter latin (~48 kB); Arabic adds Noto Sans Arabic arabic 400/600 (~49 + 53 kB). Size re-checked in the week-7 performance work |
 
 ### 1.1 LocalStack 4.14.0: temporary test dependency, with known limitations
 
