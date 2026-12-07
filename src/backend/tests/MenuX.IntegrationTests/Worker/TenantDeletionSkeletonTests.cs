@@ -86,6 +86,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         Assert.Equal(1L, await Sql.ScalarAsync<long>(Admin, "SELECT count(*) FROM identity.memberships WHERE user_id = @u", ("u", sharedUser)));
 
         // DynamoDB catalog (TenantIndex purge): nothing of the deleted tenant, the other tenant intact.
+        // The count includes OUTBOX items: the purge wrote no catalog change event (F3; doc 10 §12.2 item 7).
         Assert.Equal(0, await CatalogItemCountAsync(doomed));
         Assert.Equal(3, await CatalogItemCountAsync(survivor));
 

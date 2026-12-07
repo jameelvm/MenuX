@@ -53,7 +53,7 @@ public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvide
             UpdatedAt = now,
             UpdatedBy = tenant.UserId,
         }, content);
-        await store.CreateItemAsync(item, profile.Tenant.DefaultLanguage, ct).ConfigureAwait(false);
+        await store.CreateItemAsync(item, profile.Tenant.DefaultLanguage, CatalogStore.ItemChanged(item), ct).ConfigureAwait(false);
         await audit.RecordAsync(new AuditEntry("catalog.item.created", "catalog_item", item.Id.ToString()), ct).ConfigureAwait(false);
         return CatalogResult.Created<CatalogItem>(item);
     }
@@ -130,9 +130,11 @@ public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvide
         var item = changed with { Version = expected + 1, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = tenant.UserId };
         try
         {
-            await store.ReplaceItemAsync(item, profile.Tenant.DefaultLanguage, expected, ct).ConfigureAwait(false);
+            // Archive/restore → ItemArchived; content changes (status unchanged) → ItemChanged.
+            var change = item.Status != existing.Status ? CatalogStore.ItemArchived(item) : CatalogStore.ItemChanged(item);
+            await store.ReplaceItemAsync(item, profile.Tenant.DefaultLanguage, expected, change, ct).ConfigureAwait(false);
         }
-        catch (ConditionalCheckFailedException)
+        catch (TransactionCanceledException)
         {
             // Someone saved between our read and our write (or the item is gone).
             return await store.GetItemAsync(item.Id, ct).ConfigureAwait(false) is { } current

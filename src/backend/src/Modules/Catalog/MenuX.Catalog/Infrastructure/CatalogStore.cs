@@ -2,12 +2,17 @@ using System.Globalization;
 using System.Text.Json;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using MenuX.Catalog.Contracts;
 using MenuX.Catalog.Domain;
 using MenuX.Infrastructure.Dynamo;
+using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Tenancy;
 using Microsoft.Extensions.Options;
 
 namespace MenuX.Catalog.Infrastructure;
+
+/// <summary>A catalog change event to write with the change (F3).</summary>
+public sealed record CatalogChange(string Type, object Payload);
 
 /// <summary>The cursor doesn't belong to this list (tampered, or from another tenant or status).</summary>
 public sealed class InvalidCursorException() : Exception("Invalid cursor.");
@@ -55,12 +60,17 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
         return ([.. (page.Items ?? []).Select(ToItem)], next);
     }
 
-    public Task CreateItemAsync(CatalogItem item, string defaultLanguage, CancellationToken ct) =>
-        writer.ExecuteAsync(writer.Create(CatalogTable.Name, ItemKey(item.Id), ItemAttributes(item, defaultLanguage)), ct);
+    /// <summary>Creates the item and its change event in one transaction (F3).</summary>
+    public Task CreateItemAsync(CatalogItem item, string defaultLanguage, CatalogChange change, CancellationToken ct) =>
+        writer.TransactAsync([writer.Create(CatalogTable.Name, ItemKey(item.Id), ItemAttributes(item, defaultLanguage)), Event(change)], cancellationToken: ct);
 
-    /// <summary>C4: full replace if the stored version still matches (else <see cref="ConditionalCheckFailedException"/>).</summary>
-    public Task ReplaceItemAsync(CatalogItem item, string defaultLanguage, long expectedVersion, CancellationToken ct) =>
-        writer.ExecuteAsync(writer.Replace(CatalogTable.Name, ItemKey(item.Id), ItemAttributes(item, defaultLanguage), expectedVersion), ct);
+    /// <summary>
+    /// C4: full replace if the stored version still matches, with the change event in the same transaction
+    /// (F3): no event without the write. A stale version throws <see cref="TransactionCanceledException"/>.
+    /// </summary>
+    public Task ReplaceItemAsync(CatalogItem item, string defaultLanguage, long expectedVersion, CatalogChange change, CancellationToken ct) =>
+        writer.TransactAsync(
+            [writer.Replace(CatalogTable.Name, ItemKey(item.Id), ItemAttributes(item, defaultLanguage), expectedVersion), Event(change)], cancellationToken: ct);
 
     // ---------------------------------------------------------------- modifier groups
 
@@ -144,10 +154,54 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
     }
 
     public Task CreateGroupAsync(ModifierGroup group, CancellationToken ct) =>
-        writer.ExecuteAsync(writer.Create(CatalogTable.Name, GroupKey(group.Id), GroupAttributes(group)), ct);
+        writer.TransactAsync([writer.Create(CatalogTable.Name, GroupKey(group.Id), GroupAttributes(group)), Event(GroupChanged(group))], cancellationToken: ct);
 
+    /// <summary>Versioned replace with its change event (F3); a stale version throws <see cref="TransactionCanceledException"/>.</summary>
     public Task ReplaceGroupAsync(ModifierGroup group, long expectedVersion, CancellationToken ct) =>
-        writer.ExecuteAsync(writer.Replace(CatalogTable.Name, GroupKey(group.Id), GroupAttributes(group), expectedVersion), ct);
+        writer.TransactAsync(
+            [writer.Replace(CatalogTable.Name, GroupKey(group.Id), GroupAttributes(group), expectedVersion), Event(GroupChanged(group))], cancellationToken: ct);
+
+    /// <summary>Items (any status) of the tenant whose <c>modifierGroupIds</c> contain the group.</summary>
+    public async Task<IReadOnlyList<Guid>> ItemsUsingGroupAsync(Guid groupId, CancellationToken ct)
+    {
+        var found = new List<Guid>();
+        Dictionary<string, AttributeValue>? start = null;
+        do
+        {
+            var page = await dynamo.QueryAsync(new QueryRequest
+            {
+                TableName = TableName,
+                KeyConditionExpression = "PK = :p AND begins_with(SK, :s)",
+                FilterExpression = "contains(modifierGroupIds, :g)",
+                ProjectionExpression = "SK",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":p"] = new(Root),
+                    [":s"] = new(ItemPrefix + "#"),
+                    [":g"] = new(groupId.ToString("D")),
+                },
+                ExclusiveStartKey = start,
+                ConsistentRead = true,
+            }, ct).ConfigureAwait(false);
+            found.AddRange((page.Items ?? []).Select(i => Guid.Parse(i["SK"].S[(ItemPrefix.Length + 1)..])));
+            start = page.LastEvaluatedKey is { Count: > 0 } next ? next : null;
+        }
+        while (start is not null);
+
+        return found;
+    }
+
+    // ---------------------------------------------------------------- change events (F3)
+
+    public static CatalogChange ItemChanged(CatalogItem item) => new(CatalogEvents.ItemChanged, new ItemChangedEvent(item.Id, item.Version));
+
+    public static CatalogChange ItemArchived(CatalogItem item) =>
+        new(CatalogEvents.ItemArchived, new ItemArchivedEvent(item.Id, item.Version, item.Status == CatalogStatus.Archived));
+
+    private static CatalogChange GroupChanged(ModifierGroup group) => new(CatalogEvents.ModifierGroupChanged, new ModifierGroupChangedEvent(group.Id, group.Version));
+
+    private DynamoWrite Event(CatalogChange change) =>
+        DynamoOutbox.Message(writer, CatalogTable.Name, new OutboundMessage(QueueNames.Events, change.Type, TenantId, change.Payload));
 
     // ---------------------------------------------------------------- keys
 
