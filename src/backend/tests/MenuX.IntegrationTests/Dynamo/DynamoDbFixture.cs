@@ -5,6 +5,7 @@ using MenuX.Catalog;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.Media;
+using MenuX.Menus;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.DynamoDb;
@@ -82,7 +83,7 @@ public sealed class DynamoDbFixture : IAsyncLifetime
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantContextSetter>(sp => sp.GetRequiredService<TenantContext>());
         services.AddMenuXDynamo(configuration);
-        services.AddCatalogModule().AddMediaModule();
+        services.AddCatalogModule().AddMenusModule().AddMediaModule();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 

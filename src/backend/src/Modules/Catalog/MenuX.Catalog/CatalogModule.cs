@@ -1,4 +1,5 @@
 using MenuX.Catalog.Application;
+using MenuX.Catalog.Contracts;
 using MenuX.Catalog.Infrastructure;
 using MenuX.Infrastructure.Dynamo;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ public static class CatalogModule
         services.AddScoped<CatalogProfileProvider>();
         services.AddScoped<CatalogItemService>();
         services.AddScoped<ModifierGroupService>();
+        services.AddScoped<ICatalogApi, CatalogApi>();
         return services;
     }
 

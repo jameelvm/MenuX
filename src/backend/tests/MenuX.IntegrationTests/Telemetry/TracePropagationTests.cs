@@ -102,9 +102,10 @@ public sealed partial class TracePropagationTests(PostgresFixture db, LocalStack
         var supervisor = capture.Spans.First(s => s.Name == "tenant deletion supervisor"
             && capture.Trace(s.TraceId).Any(x => x.Name == "tenancy publish" && x.Tag(MenuXTelemetry.Keys.TenantId) == doomed.ToString()));
         var trace = capture.Trace(supervisor.TraceId);
-        Assert.Equal(5, trace.Count(s => s.Name == "tenancy process" && s.Tag(MenuXTelemetry.Keys.TenantId) == doomed.ToString())); // tenancy, identity, catalog, media, audit
+        Assert.Equal(6, trace.Count(s => s.Name == "tenancy process" && s.Tag(MenuXTelemetry.Keys.TenantId) == doomed.ToString())); // tenancy, identity, catalog, menus, media, audit
         Assert.Contains(trace, s => s.Name == "purge identity" && s.Tag(MenuXTelemetry.Keys.Module) == "identity");
         Assert.Contains(trace, s => s.Name == "purge catalog" && s.Tag(MenuXTelemetry.Keys.Module) == "catalog");
+        Assert.Contains(trace, s => s.Name == "purge menus" && s.Tag(MenuXTelemetry.Keys.Module) == "menus");
     }
 
     public sealed class ObservedHandlerContext
