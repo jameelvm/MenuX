@@ -1,0 +1,526 @@
+@switch (loadState()) {
+  @case ('loading') {
+    <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+  }
+  @case ('not-found') {
+    <section class="empty-state">
+      <h2>{{ 'item.notFound' | t }}</h2>
+      <a class="btn btn-small" routerLink="/catalog">{{ 'catalog.back' | t }}</a>
+    </section>
+  }
+  @case ('failed') {
+    <p class="notice notice-error" role="alert">{{ 'error.generic' | t }}</p>
+  }
+  @case ('ready') {
+    @if (form && settings(); as settings) {
+      <form (ngSubmit)="save()" novalidate>
+        <div class="page-header">
+          <div class="page-header-text">
+            <nav class="breadcrumb" [attr.aria-label]="'a11y.breadcrumb' | t">
+              <a routerLink="/catalog">{{ 'nav.catalog' | t }}</a>
+              <span aria-hidden="true">/</span>
+              @if (isNew()) {
+                <span>{{ 'item.breadcrumbNew' | t }}</span>
+              } @else {
+                <bdi>{{ previewText(form.name) || ('item.untitled' | t) }}</bdi>
+              }
+            </nav>
+            <h1>{{ (isNew() ? 'item.titleNew' : 'item.titleEdit') | t }}</h1>
+            <p class="page-lead">{{ (isNew() ? 'item.leadNew' : 'item.leadEdit') | t }}</p>
+          </div>
+          <div class="row">
+            @if (item()?.status === 'archived') {
+              <span class="chip chip-warning chip-dot">{{ 'catalog.status.archived' | t }}</span>
+            }
+            <a class="btn" routerLink="/catalog">{{ 'common.cancel' | t }}</a>
+            <button type="submit" class="btn btn-primary" [disabled]="busy()">
+              {{ (busy() ? 'common.saving' : 'common.save') | t }}
+            </button>
+          </div>
+        </div>
+
+        @if (conflict()) {
+          <div class="notice notice-warning editor-notice" role="alert">
+            <div class="stack-tight">
+              <strong>{{ 'conflict.title' | t }}</strong>
+              <span>{{ 'conflict.text' | t }}</span>
+              <div>
+                <button
+                  type="button"
+                  class="btn btn-small"
+                  (click)="reloadLatest()"
+                  [disabled]="busy()"
+                >
+                  {{ 'conflict.reload' | t }}
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+        @if (notice(); as n) {
+          <p
+            class="notice editor-notice"
+            [class.notice-error]="n.kind === 'error'"
+            [class.notice-success]="n.kind === 'success'"
+            [attr.role]="n.kind === 'error' ? 'alert' : 'status'"
+          >
+            {{ n.key | t }}
+          </p>
+        }
+
+        <div class="editor-layout">
+          <div class="editor-main">
+            <!-- Name and description -->
+            <section class="card" aria-labelledby="sec-text">
+              <div class="card-header">
+                <h2 id="sec-text">{{ 'item.sectionText' | t }}</h2>
+                <span class="muted small">{{
+                  (languages().length > 1 ? 'item.textMeta' : 'item.textMetaOne')
+                    | t
+                      : {
+                          count: '' + languages().length,
+                          language: languageLabel(settings.defaultLanguage),
+                        }
+                }}</span>
+              </div>
+              <div class="lang-columns">
+                @for (tag of languages(); track tag; let first = $first) {
+                  <div class="stack" [attr.lang]="tag" [attr.dir]="dir(tag)">
+                    <div class="lang-label">
+                      {{ languageLabel(tag) }}
+                      @if (first) {
+                        <span class="chip">{{ 'item.defaultLanguage' | t }}</span>
+                      }
+                    </div>
+                    <div class="field">
+                      <label [for]="'name-' + tag">{{ 'item.name' | t }}</label>
+                      <input
+                        [id]="'name-' + tag"
+                        [name]="'name-' + tag"
+                        [(ngModel)]="form.name[tag]"
+                        [maxlength]="maxName"
+                        [attr.aria-invalid]="first && hasError('name') ? 'true' : null"
+                      />
+                      @if (first && fieldError('name'); as message) {
+                        <p class="field-error" dir="auto">{{ message }}</p>
+                      }
+                    </div>
+                    <div class="field">
+                      <label [for]="'desc-' + tag">
+                        {{ 'item.description' | t }}
+                        <span class="muted small">{{ 'common.optional' | t }}</span>
+                      </label>
+                      <textarea
+                        [id]="'desc-' + tag"
+                        [name]="'desc-' + tag"
+                        rows="3"
+                        [(ngModel)]="form.description[tag]"
+                        [maxlength]="maxDescription"
+                      ></textarea>
+                      <span class="field-hint" dir="ltr">{{
+                        (form.description[tag] || '').length + ' / ' + maxDescription
+                      }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+
+            <!-- Price and sizes -->
+            <section class="card" aria-labelledby="sec-price">
+              <div class="card-header">
+                <h2 id="sec-price">{{ 'item.sectionPrice' | t }}</h2>
+                <span class="muted small">{{
+                  'item.priceMeta' | t: { currency: settings.currency }
+                }}</span>
+              </div>
+              @if (form.variants.length === 0) {
+                <div class="form-grid form-grid-narrow">
+                  <div class="field">
+                    <label for="price">{{ 'item.price' | t }} ({{ settings.currency }})</label>
+                    <input
+                      id="price"
+                      name="price"
+                      dir="ltr"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      [(ngModel)]="form.price"
+                      [attr.aria-invalid]="hasError('price') ? 'true' : null"
+                    />
+                    @if (fieldError('price'); as message) {
+                      <p class="field-error" dir="auto">{{ message }}</p>
+                    }
+                  </div>
+                  <div class="field">
+                    <label for="calories">
+                      {{ 'item.calories' | t }}
+                      <span class="muted small">{{ 'common.optional' | t }}</span>
+                    </label>
+                    <input
+                      id="calories"
+                      name="calories"
+                      dir="ltr"
+                      inputmode="numeric"
+                      [(ngModel)]="form.calories"
+                      [attr.aria-invalid]="hasError('calories') ? 'true' : null"
+                    />
+                    @if (fieldError('calories'); as message) {
+                      <p class="field-error" dir="auto">{{ message }}</p>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <p class="muted small sizes-hint">{{ 'item.sizesHint' | t }}</p>
+                <div class="stack">
+                  @for (variant of form.variants; track $index; let i = $index) {
+                    <fieldset class="size-row">
+                      <legend class="visually-hidden">
+                        {{ 'item.sizeLegend' | t: { number: '' + (i + 1) } }}
+                      </legend>
+                      @for (tag of languages(); track tag; let first = $first) {
+                        <div class="field">
+                          <label [for]="'size-' + i + '-' + tag">{{
+                            'item.sizeName' | t: { language: languageLabel(tag) }
+                          }}</label>
+                          <input
+                            [id]="'size-' + i + '-' + tag"
+                            [name]="'size-' + i + '-' + tag"
+                            [attr.lang]="tag"
+                            [attr.dir]="dir(tag)"
+                            [(ngModel)]="variant.name[tag]"
+                            [maxlength]="maxName"
+                            [attr.aria-invalid]="
+                              first && hasError('variants[' + i + '].name') ? 'true' : null
+                            "
+                          />
+                          @if (first && fieldError('variants[' + i + '].name'); as message) {
+                            <p class="field-error" dir="auto">{{ message }}</p>
+                          }
+                        </div>
+                      }
+                      <div class="field">
+                        <label [for]="'size-price-' + i"
+                          >{{ 'item.price' | t }} ({{ settings.currency }})</label
+                        >
+                        <input
+                          [id]="'size-price-' + i"
+                          [name]="'size-price-' + i"
+                          dir="ltr"
+                          inputmode="decimal"
+                          autocomplete="off"
+                          [(ngModel)]="variant.price"
+                          [attr.aria-invalid]="
+                            hasError('variants[' + i + '].price') ? 'true' : null
+                          "
+                        />
+                        @if (fieldError('variants[' + i + '].price'); as message) {
+                          <p class="field-error" dir="auto">{{ message }}</p>
+                        }
+                      </div>
+                      <div class="field">
+                        <label [for]="'size-cal-' + i">{{ 'item.calories' | t }}</label>
+                        <input
+                          [id]="'size-cal-' + i"
+                          [name]="'size-cal-' + i"
+                          dir="ltr"
+                          inputmode="numeric"
+                          [(ngModel)]="variant.calories"
+                          [attr.aria-invalid]="
+                            hasError('variants[' + i + '].calories') ? 'true' : null
+                          "
+                        />
+                        @if (fieldError('variants[' + i + '].calories'); as message) {
+                          <p class="field-error" dir="auto">{{ message }}</p>
+                        }
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn-small btn-quiet size-remove"
+                        (click)="removeVariant(i)"
+                        [attr.aria-label]="'item.removeSize' | t: { number: '' + (i + 1) }"
+                      >
+                        {{ 'common.remove' | t }}
+                      </button>
+                    </fieldset>
+                  }
+                </div>
+              }
+              <button
+                type="button"
+                class="btn btn-small btn-dashed add-button"
+                (click)="addVariant()"
+              >
+                + {{ 'item.addSize' | t }}
+              </button>
+            </section>
+
+            <!-- Modifier groups -->
+            <section class="card" aria-labelledby="sec-groups">
+              <div class="card-header">
+                <h2 id="sec-groups">{{ 'item.sectionGroups' | t }}</h2>
+                <a class="btn btn-small btn-link" routerLink="/modifier-groups/new">{{
+                  'item.groupsCreate' | t
+                }}</a>
+              </div>
+              <div class="stack">
+                @for (entry of attachedGroups(); track entry.id) {
+                  <div class="group-card">
+                    <div class="row">
+                      @if (entry.group; as group) {
+                        <strong class="grow"
+                          ><bdi>{{ groupName(group) }}</bdi></strong
+                        >
+                        <span class="chip">{{ groupRule(group) }}</span>
+                      } @else {
+                        <strong class="grow">{{ 'item.groupUnavailable' | t }}</strong>
+                      }
+                      <button
+                        type="button"
+                        class="btn btn-small btn-quiet"
+                        (click)="detach(entry.id)"
+                      >
+                        {{ 'common.remove' | t }}
+                      </button>
+                    </div>
+                    @if (entry.group; as group) {
+                      <p class="muted small group-options">
+                        <bdi>{{ groupOptions(group) }}</bdi>
+                      </p>
+                    }
+                  </div>
+                } @empty {
+                  <p class="muted">{{ 'item.groupsNone' | t }}</p>
+                }
+                @if (attachableGroups().length > 0) {
+                  <div class="row">
+                    <div class="field grow">
+                      <label for="attach-group" class="visually-hidden">{{
+                        'item.groupsChoose' | t
+                      }}</label>
+                      <select
+                        id="attach-group"
+                        name="attach-group"
+                        [ngModel]="groupToAttach()"
+                        (ngModelChange)="groupToAttach.set($event)"
+                      >
+                        <option value="">{{ 'item.groupsChoose' | t }}</option>
+                        @for (group of attachableGroups(); track group.id) {
+                          <option [value]="group.id">
+                            {{ groupName(group) }} · {{ groupRule(group) }}
+                          </option>
+                        }
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn"
+                      (click)="attach()"
+                      [disabled]="!groupToAttach()"
+                    >
+                      {{ 'item.groupsAttach' | t }}
+                    </button>
+                  </div>
+                } @else if (groups().length === 0) {
+                  <p class="muted small">{{ 'item.groupsEmpty' | t }}</p>
+                }
+              </div>
+            </section>
+
+            <!-- Allergens and dietary -->
+            <section class="card" aria-labelledby="sec-allergens">
+              <div class="card-header">
+                <h2 id="sec-allergens">{{ 'item.sectionAllergens' | t }}</h2>
+                <span class="muted small">{{ 'scheme.' + settings.allergenScheme.key | t }}</span>
+              </div>
+              <fieldset class="chip-fieldset">
+                <legend>{{ 'item.contains' | t }}</legend>
+                <div class="chip-options">
+                  @for (code of settings.allergenScheme.codes; track code) {
+                    <label
+                      class="chip-option"
+                      [class.chip-option-on]="form.allergens.includes(code)"
+                    >
+                      <input
+                        type="checkbox"
+                        [checked]="form.allergens.includes(code)"
+                        (change)="toggle(form.allergens, code)"
+                      />
+                      {{ allergenLabel(code) }}
+                    </label>
+                  }
+                </div>
+              </fieldset>
+              <fieldset class="chip-fieldset">
+                <legend>{{ 'item.dietary' | t }}</legend>
+                <div class="chip-options">
+                  @for (code of settings.dietaryCodes; track code) {
+                    <label class="chip-option" [class.chip-option-on]="form.dietary.includes(code)">
+                      <input
+                        type="checkbox"
+                        [checked]="form.dietary.includes(code)"
+                        (change)="toggle(form.dietary, code)"
+                      />
+                      {{ 'dietary.' + code | t }}
+                    </label>
+                  }
+                </div>
+              </fieldset>
+              <details class="details">
+                <summary>{{ 'item.otherAttributes' | t }}</summary>
+                <div class="form-grid details-body">
+                  <div class="field">
+                    <label for="pork">{{ 'item.pork' | t }}</label>
+                    <select id="pork" name="pork" [(ngModel)]="form.containsPork">
+                      <option value="unset">{{ 'common.notSpecified' | t }}</option>
+                      <option value="no">{{ 'common.no' | t }}</option>
+                      <option value="yes">{{ 'common.yes' | t }}</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="alcohol">{{ 'item.alcohol' | t }}</label>
+                    <select id="alcohol" name="alcohol" [(ngModel)]="form.containsAlcohol">
+                      <option value="unset">{{ 'common.notSpecified' | t }}</option>
+                      <option value="no">{{ 'common.no' | t }}</option>
+                      <option value="yes">{{ 'common.yes' | t }}</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="halal">{{ 'item.halal' | t }}</label>
+                    <select id="halal" name="halal" [(ngModel)]="form.halalStatus">
+                      <option value="unset">{{ 'common.notSpecified' | t }}</option>
+                      @for (status of settings.halalStatuses; track status) {
+                        <option [value]="status">{{ 'halal.' + status | t }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+              </details>
+              @if (settings.toVerify.length > 0) {
+                <div class="notice notice-warning editor-hint">
+                  <div class="stack-tight">
+                    <strong>{{ 'item.toVerify' | t }}</strong>
+                    <ul class="plain-list" dir="auto" lang="en">
+                      @for (rule of settings.toVerify; track rule) {
+                        <li>{{ rule }}</li>
+                      }
+                    </ul>
+                  </div>
+                </div>
+              }
+            </section>
+
+            <!-- Photo -->
+            <section class="card" aria-labelledby="sec-photo">
+              <div class="card-header">
+                <h2 id="sec-photo">{{ 'item.sectionPhoto' | t }}</h2>
+                <span class="muted small">{{ 'common.optional' | t }}</span>
+              </div>
+              <adm-photo-field
+                [assetId]="form.imageAssetId"
+                (assetIdChange)="photoChanged($event)"
+              />
+              @if (fieldError('imageAssetId'); as message) {
+                <p class="field-error" dir="auto">{{ message }}</p>
+              }
+            </section>
+
+            <!-- Archive / restore -->
+            @if (item(); as current) {
+              <section class="card" aria-labelledby="sec-status">
+                <div class="card-header">
+                  <h2 id="sec-status">
+                    {{
+                      (current.status === 'archived' ? 'item.restoreTitle' : 'item.archiveTitle')
+                        | t
+                    }}
+                  </h2>
+                </div>
+                <p class="muted">
+                  {{
+                    (current.status === 'archived' ? 'item.restoreText' : 'item.archiveText') | t
+                  }}
+                </p>
+                <div class="card-footer card-footer-start">
+                  <button
+                    type="button"
+                    class="btn"
+                    (click)="setStatus(current.status === 'archived' ? 'active' : 'archived')"
+                    [disabled]="busy()"
+                  >
+                    {{ (current.status === 'archived' ? 'item.restore' : 'item.archive') | t }}
+                  </button>
+                </div>
+              </section>
+            }
+
+            <div class="action-bar">
+              <p class="muted">{{ 'item.saveHint' | t }}</p>
+              <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                {{ (busy() ? 'common.saving' : 'common.save') | t }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Guest preview -->
+          <aside class="editor-aside" aria-labelledby="preview-title">
+            <div class="preview-head">
+              <h2 id="preview-title" class="small-heading">{{ 'item.preview' | t }}</h2>
+              @if (languages().length > 1) {
+                <div class="segmented" role="group" [attr.aria-label]="'item.previewLanguage' | t">
+                  @for (tag of languages(); track tag) {
+                    <button
+                      type="button"
+                      [attr.aria-pressed]="previewLanguage() === tag"
+                      [attr.lang]="tag"
+                      (click)="previewLanguage.set(tag)"
+                    >
+                      {{ languageLabel(tag) }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+            <div class="phone">
+              <div
+                class="phone-screen"
+                [attr.lang]="previewLanguage()"
+                [attr.dir]="dir(previewLanguage() ?? '')"
+              >
+                <article class="guest-card">
+                  @if (previewPhoto(); as url) {
+                    <img class="guest-photo" [src]="url" alt="" />
+                  } @else {
+                    <div class="guest-photo guest-photo-empty" aria-hidden="true"></div>
+                  }
+                  <div class="guest-body">
+                    <div class="guest-title-row">
+                      <h3>{{ previewText(form.name) || ('item.untitled' | t) }}</h3>
+                      <span class="guest-price" dir="ltr">{{ previewPrice() }}</span>
+                    </div>
+                    @if (previewText(form.description); as description) {
+                      <p class="guest-description">{{ description }}</p>
+                    }
+                    @if (previewSizes(); as sizes) {
+                      <p class="guest-meta">{{ sizes }}</p>
+                    }
+                    <div class="chip-row">
+                      @for (code of form.dietary; track code) {
+                        <span class="chip chip-success">{{ 'dietary.' + code | t }}</span>
+                      }
+                      @if (previewAllergens(); as allergens) {
+                        <span class="chip chip-warning">{{
+                          'item.previewContains' | t: { list: allergens }
+                        }}</span>
+                      }
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+            <p class="muted small preview-note">{{ 'item.previewNote' | t }}</p>
+          </aside>
+        </div>
+      </form>
+    }
+  }
+}

@@ -1,0 +1,266 @@
+@switch (loadState()) {
+  @case ('loading') {
+    <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+  }
+  @case ('not-found') {
+    <section class="empty-state">
+      <h2>{{ 'group.notFound' | t }}</h2>
+      <a class="btn btn-small" routerLink="/modifier-groups">{{ 'groups.back' | t }}</a>
+    </section>
+  }
+  @case ('failed') {
+    <p class="notice notice-error" role="alert">{{ 'error.generic' | t }}</p>
+  }
+  @case ('ready') {
+    @if (form && settings(); as settings) {
+      <form class="narrow-form" (ngSubmit)="save()" novalidate>
+        <div class="page-header">
+          <div class="page-header-text">
+            <nav class="breadcrumb" [attr.aria-label]="'a11y.breadcrumb' | t">
+              <a routerLink="/modifier-groups">{{ 'nav.modifierGroups' | t }}</a>
+              <span aria-hidden="true">/</span>
+              <span>{{ (isNew() ? 'group.breadcrumbNew' : 'group.breadcrumbEdit') | t }}</span>
+            </nav>
+            <h1>{{ (isNew() ? 'group.titleNew' : 'group.titleEdit') | t }}</h1>
+            <p class="page-lead">{{ 'group.lead' | t }}</p>
+          </div>
+          <div class="row">
+            @if (group()?.status === 'archived') {
+              <span class="chip chip-warning chip-dot">{{ 'catalog.status.archived' | t }}</span>
+            }
+            <a class="btn" routerLink="/modifier-groups">{{ 'common.cancel' | t }}</a>
+            <button type="submit" class="btn btn-primary" [disabled]="busy()">
+              {{ (busy() ? 'common.saving' : 'common.save') | t }}
+            </button>
+          </div>
+        </div>
+
+        @if (conflict()) {
+          <div class="notice notice-warning editor-notice" role="alert">
+            <div class="stack-tight">
+              <strong>{{ 'conflict.title' | t }}</strong>
+              <span>{{ 'conflict.text' | t }}</span>
+              <div>
+                <button
+                  type="button"
+                  class="btn btn-small"
+                  (click)="reloadLatest()"
+                  [disabled]="busy()"
+                >
+                  {{ 'conflict.reload' | t }}
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+        @if (notice(); as n) {
+          <p
+            class="notice editor-notice"
+            [class.notice-error]="n.kind === 'error'"
+            [class.notice-success]="n.kind === 'success'"
+            [attr.role]="n.kind === 'error' ? 'alert' : 'status'"
+          >
+            {{ n.key | t }}
+          </p>
+        }
+
+        <div class="stack">
+          <section class="card" aria-labelledby="sec-name">
+            <div class="card-header">
+              <h2 id="sec-name">{{ 'group.sectionName' | t }}</h2>
+            </div>
+            <div class="lang-columns">
+              @for (tag of languages(); track tag; let first = $first) {
+                <div class="field" [attr.lang]="tag" [attr.dir]="dir(tag)">
+                  <label [for]="'gname-' + tag">{{ languageLabel(tag) }}</label>
+                  <input
+                    [id]="'gname-' + tag"
+                    [name]="'gname-' + tag"
+                    [(ngModel)]="form.name[tag]"
+                    [maxlength]="maxName"
+                    [placeholder]="first ? ('group.namePlaceholder' | t) : ''"
+                    [attr.aria-invalid]="first && hasError('name') ? 'true' : null"
+                  />
+                  @if (first && fieldError('name'); as message) {
+                    <p class="field-error" dir="auto">{{ message }}</p>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="sec-options">
+            <div class="card-header">
+              <h2 id="sec-options">{{ 'group.sectionOptions' | t }}</h2>
+              <span class="muted small">{{
+                'group.optionsMeta' | t: { currency: settings.currency }
+              }}</span>
+            </div>
+            @if (fieldError('options'); as message) {
+              <p class="field-error" dir="auto">{{ message }}</p>
+            }
+            <div class="stack">
+              @for (option of form.options; track $index; let i = $index) {
+                <fieldset class="size-row">
+                  <legend class="visually-hidden">
+                    {{ 'group.optionLegend' | t: { number: '' + (i + 1) } }}
+                  </legend>
+                  @for (tag of languages(); track tag; let first = $first) {
+                    <div class="field">
+                      <label [for]="'opt-' + i + '-' + tag">{{
+                        'group.optionName' | t: { language: languageLabel(tag) }
+                      }}</label>
+                      <input
+                        [id]="'opt-' + i + '-' + tag"
+                        [name]="'opt-' + i + '-' + tag"
+                        [attr.lang]="tag"
+                        [attr.dir]="dir(tag)"
+                        [(ngModel)]="option.name[tag]"
+                        [maxlength]="maxName"
+                        [attr.aria-invalid]="
+                          first && hasError('options[' + i + '].name') ? 'true' : null
+                        "
+                      />
+                      @if (first && fieldError('options[' + i + '].name'); as message) {
+                        <p class="field-error" dir="auto">{{ message }}</p>
+                      }
+                    </div>
+                  }
+                  <div class="field">
+                    <label [for]="'opt-delta-' + i"
+                      >{{ 'group.priceDelta' | t }} ({{ settings.currency }})</label
+                    >
+                    <input
+                      [id]="'opt-delta-' + i"
+                      [name]="'opt-delta-' + i"
+                      dir="ltr"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      placeholder="0"
+                      [(ngModel)]="option.priceDelta"
+                      [attr.aria-invalid]="
+                        hasError('options[' + i + '].priceDelta') ? 'true' : null
+                      "
+                    />
+                    @if (fieldError('options[' + i + '].priceDelta'); as message) {
+                      <p class="field-error" dir="auto">{{ message }}</p>
+                    }
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-small btn-quiet size-remove"
+                    (click)="removeOption(i)"
+                    [disabled]="form.options.length <= 1"
+                    [attr.aria-label]="'group.removeOption' | t: { number: '' + (i + 1) }"
+                  >
+                    {{ 'common.remove' | t }}
+                  </button>
+                </fieldset>
+              }
+            </div>
+            @if (form.options.length < maxOptions) {
+              <button
+                type="button"
+                class="btn btn-small btn-dashed add-button"
+                (click)="addOption()"
+              >
+                + {{ 'group.addOption' | t }}
+              </button>
+            }
+          </section>
+
+          <section class="card" aria-labelledby="sec-rule">
+            <div class="card-header">
+              <h2 id="sec-rule">{{ 'group.sectionRule' | t }}</h2>
+              <span class="chip chip-success">{{ rulePreview() }}</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <span class="field-label">{{ 'group.requiredLabel' | t }}</span>
+                <div class="segmented" role="group" [attr.aria-label]="'group.requiredLabel' | t">
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="form.minSelections === 0"
+                    (click)="setRequired(false)"
+                  >
+                    {{ 'group.optional' | t }}
+                  </button>
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="form.minSelections > 0"
+                    (click)="setRequired(true)"
+                  >
+                    {{ 'group.required' | t }}
+                  </button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="min">{{ 'group.min' | t }}</label>
+                <input
+                  id="min"
+                  name="min"
+                  type="number"
+                  dir="ltr"
+                  min="0"
+                  [max]="form.maxSelections"
+                  [(ngModel)]="form.minSelections"
+                />
+              </div>
+              <div class="field">
+                <label for="max">{{ 'group.max' | t }}</label>
+                <input
+                  id="max"
+                  name="max"
+                  type="number"
+                  dir="ltr"
+                  min="1"
+                  [max]="form.options.length"
+                  [(ngModel)]="form.maxSelections"
+                  [attr.aria-invalid]="hasError('maxSelections') ? 'true' : null"
+                />
+              </div>
+            </div>
+            @if (fieldError('maxSelections'); as message) {
+              <p class="field-error" dir="auto">{{ message }}</p>
+            }
+          </section>
+
+          @if (group(); as current) {
+            <section class="card" aria-labelledby="sec-status">
+              <div class="card-header">
+                <h2 id="sec-status">
+                  {{
+                    (current.status === 'archived' ? 'group.restoreTitle' : 'group.archiveTitle')
+                      | t
+                  }}
+                </h2>
+              </div>
+              <p class="muted">
+                {{
+                  (current.status === 'archived' ? 'group.restoreText' : 'group.archiveText') | t
+                }}
+              </p>
+              <div class="card-footer card-footer-start">
+                <button
+                  type="button"
+                  class="btn"
+                  (click)="setStatus(current.status === 'archived' ? 'active' : 'archived')"
+                  [disabled]="busy()"
+                >
+                  {{ (current.status === 'archived' ? 'item.restore' : 'item.archive') | t }}
+                </button>
+              </div>
+            </section>
+          }
+
+          <div class="action-bar">
+            <span></span>
+            <button type="submit" class="btn btn-primary" [disabled]="busy()">
+              {{ (busy() ? 'common.saving' : 'common.save') | t }}
+            </button>
+          </div>
+        </div>
+      </form>
+    }
+  }
+}

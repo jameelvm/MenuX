@@ -1,6 +1,10 @@
 import { Routes } from '@angular/router';
 import { businessGuard, signedInGuard } from './core/guards';
 import { BusinessPicker } from './pages/business-picker';
+import { CatalogList } from './pages/catalog/catalog-list';
+import { GroupEditor } from './pages/catalog/group-editor';
+import { GroupList } from './pages/catalog/group-list';
+import { ItemEditor } from './pages/catalog/item-editor';
 import { Home } from './pages/home';
 import { Placeholder } from './pages/placeholder';
 import { SignIn } from './pages/sign-in';
@@ -20,18 +24,14 @@ export const routes: Routes = [
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'home' },
           { path: 'home', component: Home },
-          // Built in the next week-4 slices (catalog and modifier-group screens; menu editor).
-          { path: 'menus', component: Placeholder, data: { titleKey: 'nav.menus', wide: true } },
-          {
-            path: 'catalog',
-            component: Placeholder,
-            data: { titleKey: 'nav.catalog', wide: true },
-          },
-          {
-            path: 'modifier-groups',
-            component: Placeholder,
-            data: { titleKey: 'nav.modifierGroups', wide: true },
-          },
+          // Menu editor: next week-4 slice.
+          { path: 'menus', component: Placeholder, data: { titleKey: 'nav.menus' } },
+          { path: 'catalog', component: CatalogList },
+          { path: 'catalog/new', component: ItemEditor },
+          { path: 'catalog/:itemId', component: ItemEditor },
+          { path: 'modifier-groups', component: GroupList },
+          { path: 'modifier-groups/new', component: GroupEditor },
+          { path: 'modifier-groups/:groupId', component: GroupEditor },
           { path: 'locations', component: Placeholder, data: { titleKey: 'nav.locations' } },
         ],
       },
