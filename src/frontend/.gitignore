@@ -42,3 +42,6 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Exported ASP.NET dev certificate and private key for the trusted admin dev server (npm run cert:export)
+/.cert/

@@ -1,59 +1,44 @@
-# MenuX
+# MenuX frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
+Angular 22 workspace with two applications:
 
-## Development server
+- `admin`: the business admin app (P2, approved 2026-12-06: static Angular app rendered in the browser,
+  runtime `en`/`ar` UI dictionaries, right-to-left from day one).
+- `public`: the guest menu app (ADR-05 still Proposed; built in week 7).
 
-To start a local development server, run:
+## Running the admin app locally
 
-```bash
-ng serve
-```
+The admin app talks to the API through the BFF cookie session, so the browser must see one site. The
+dev server runs on **https://localhost:4200** and forwards `/api`, `/bff`, `/signin-oidc` and
+`/signout-callback-oidc` to the API on `https://localhost:54053` (`projects/admin/proxy.conf.json`).
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+1. Start the local services (`docker compose up -d` in the repository root) and the API
+   (`dotnet run --project src/backend/src/Host.Api`).
+2. Start the admin dev server and open https://localhost:4200:
+   - **Trusted certificate (recommended):** trust the ASP.NET development certificate once
+     (`dotnet dev-certs https --trust`, current user only; undo with `dotnet dev-certs https --clean`),
+     export it with `npm run cert:export` (writes `.cert/localhost.pem` and the unencrypted
+     `.cert/localhost.key`; the folder is git-ignored), then `npm run start:trusted`.
+   - **Without it:** `npm start` uses a self-signed certificate that the browser warns about.
+3. Sign in with a synthetic test user from `infrastructure/local/keycloak/menux-realm.json`.
 
-## Code scaffolding
+The Keycloak realm allows `https://localhost:4200/signin-oidc` since week 4. Keycloak imports the realm
+only when it doesn't exist yet: after pulling this change, recreate the container once
+(`docker compose up -d --force-recreate keycloak`; local test data in Keycloak is reset).
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Interface languages and right-to-left
 
-```bash
-ng generate component component-name
-```
+- UI texts live in `projects/admin/public/i18n/en.json` and `ar.json` and are loaded at run time
+  (no per-locale builds). Every key must exist in both files with the same placeholders (unit test).
+- Switching to Arabic sets `<html lang="ar" dir="rtl">`; styles use only CSS logical properties.
+  `npm run check:rtl` (also in CI) rejects physical `left`/`right` CSS.
+- The Arabic texts are a first draft and need review by a native speaker before real tenants (L4).
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+## Checks
 
 ```bash
-ng test
+npm ci
+npm run check:rtl
+npx ng build admin && npx ng build public
+npx ng test admin --watch=false && npx ng test public --watch=false
 ```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.

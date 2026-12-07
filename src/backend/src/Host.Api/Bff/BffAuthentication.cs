@@ -124,6 +124,15 @@ public static class BffAuthentication
                     context.Principal = new ClaimsPrincipal(identity);
                 };
 
+                // The session keeps no tokens (ADR-06), so sign-out has no id_token_hint. OIDC RP-initiated logout
+                // then needs client_id to accept post_logout_redirect_uri (Keycloak answers 400 without either).
+                // The provider may ask the user to confirm the logout because there is no hint.
+                options.Events.OnRedirectToIdentityProviderForSignOut = context =>
+                {
+                    context.ProtocolMessage.ClientId = context.Options.ClientId;
+                    return Task.CompletedTask;
+                };
+
                 // Rejected logins (e.g. unverified email) return to the SPA with a reason, not an error page.
                 options.Events.OnRemoteFailure = context =>
                 {

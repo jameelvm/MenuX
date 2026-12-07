@@ -23,6 +23,7 @@
       "serviceAccountsEnabled": false,
       "redirectUris": [
         "https://localhost:54053/signin-oidc",
+        "https://localhost:4200/signin-oidc",
         "http://localhost:54054/signin-oidc",
         "https://localhost/signin-oidc"
       ],
@@ -31,7 +32,7 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://localhost:54053/signout-callback-oidc##http://localhost:54054/signout-callback-oidc##https://localhost/signout-callback-oidc"
+        "post.logout.redirect.uris": "https://localhost:54053/signout-callback-oidc##https://localhost:4200/signout-callback-oidc##http://localhost:54054/signout-callback-oidc##https://localhost/signout-callback-oidc"
       }
     }
   ],

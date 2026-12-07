@@ -65,7 +65,12 @@
               "buildTarget": "admin:build:development"
             }
           },
-          "defaultConfiguration": "development"
+          "defaultConfiguration": "development",
+          "options": {
+            "proxyConfig": "projects/admin/proxy.conf.json",
+            "ssl": true,
+            "port": 4200
+          }
         },
         "test": {
           "builder": "@angular/build:unit-test"

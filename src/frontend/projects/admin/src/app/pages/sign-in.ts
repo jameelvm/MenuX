@@ -1,0 +1,66 @@
+import { Component, OnInit, inject, input } from '@angular/core';
+import { Router } from '@angular/router';
+import { TranslatePipe } from '../core/i18n';
+import { Session } from '../core/session';
+import { LanguageToggle } from '../shell/language-toggle';
+
+/** Sign-in landing page; also explains a sign-in without an active MenuX account and an unreachable API. */
+@Component({
+  selector: 'adm-sign-in',
+  imports: [TranslatePipe, LanguageToggle],
+  template: `
+    <main class="centered">
+      <div class="card stack">
+        <div class="row row-between">
+          <h1>{{ 'signin.title' | t }}</h1>
+          <adm-language-toggle />
+        </div>
+        <p>{{ 'signin.lead' | t }}</p>
+        @switch (session.state()) {
+          @case ('no-account') {
+            <p class="notice notice-warning" role="alert">{{ 'signin.noAccount' | t }}</p>
+            <button type="button" class="btn btn-primary" (click)="session.signOut()">
+              {{ 'user.signOut' | t }}
+            </button>
+          }
+          @case ('unavailable') {
+            <p class="notice notice-error" role="alert">{{ 'signin.unavailable' | t }}</p>
+            <button type="button" class="btn btn-primary" (click)="retry()">
+              {{ 'signin.retry' | t }}
+            </button>
+          }
+          @default {
+            <button type="button" class="btn btn-primary" (click)="session.signIn(safeReturnUrl())">
+              {{ 'signin.button' | t }}
+            </button>
+          }
+        }
+      </div>
+    </main>
+  `,
+})
+export class SignIn implements OnInit {
+  protected readonly session = inject(Session);
+  private readonly router = inject(Router);
+  readonly returnUrl = input<string>();
+
+  async ngOnInit(): Promise<void> {
+    if ((await this.session.load()) === 'signed-in') {
+      await this.router.navigateByUrl(this.safeReturnUrl());
+    }
+  }
+
+  protected async retry(): Promise<void> {
+    if ((await this.session.load(true)) === 'signed-in') {
+      await this.router.navigateByUrl(this.safeReturnUrl());
+    }
+  }
+
+  /** Local paths only (the BFF enforces this too). */
+  protected safeReturnUrl(): string {
+    const url = this.returnUrl();
+    return url && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/signin')
+      ? url
+      : '/';
+  }
+}

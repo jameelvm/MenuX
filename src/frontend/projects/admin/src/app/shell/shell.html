@@ -1,0 +1,46 @@
+<a class="skip-link" href="#main">{{ 'a11y.skipToContent' | t }}</a>
+<header class="topbar">
+  <a class="brand" routerLink="/home">
+    <span class="brand-name" lang="en" dir="ltr">{{ 'app.name' | t }}</span>
+    <span class="brand-sub">{{ 'app.admin' | t }}</span>
+  </a>
+
+  @if (businesses.current(); as business) {
+    <div class="business">
+      <span class="visually-hidden">{{ 'business.current' | t }}:</span>
+      <bdi class="business-name">{{ business.displayName }}</bdi>
+      <button type="button" class="btn btn-quiet" (click)="switchBusiness()">
+        {{ 'business.switch' | t }}<span class="icon-directional" aria-hidden="true">›</span>
+      </button>
+    </div>
+  }
+
+  <div class="topbar-end">
+    <adm-language-toggle />
+    @if (session.me(); as me) {
+      <bdi class="user">{{ me.displayName || me.email }}</bdi>
+    }
+    <button type="button" class="btn btn-quiet" (click)="session.signOut()">
+      {{ 'user.signOut' | t }}
+    </button>
+  </div>
+</header>
+
+<div class="layout" [class.layout-with-nav]="businesses.hasCurrent()">
+  @if (businesses.hasCurrent()) {
+    <nav class="sidenav" [attr.aria-label]="'a11y.mainNav' | t">
+      <ul>
+        @for (item of nav; track item.path) {
+          <li>
+            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+              item.key | t
+            }}</a>
+          </li>
+        }
+      </ul>
+    </nav>
+  }
+  <main id="main" class="content" tabindex="-1">
+    <router-outlet />
+  </main>
+</div>
