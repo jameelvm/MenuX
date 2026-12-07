@@ -1,0 +1,6 @@
+{
+  "/api": { "target": "https://localhost:54053", "secure": false },
+  "/bff": { "target": "https://localhost:54053", "secure": false },
+  "/signin-oidc": { "target": "https://localhost:54053", "secure": false },
+  "/signout-callback-oidc": { "target": "https://localhost:54053", "secure": false }
+}

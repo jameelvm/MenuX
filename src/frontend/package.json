@@ -4,9 +4,12 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "cert:export": "node -e \"require('fs').mkdirSync('.cert',{recursive:true})\" && dotnet dev-certs https --export-path .cert/localhost.pem --format Pem --no-password",
+    "start:trusted": "ng serve admin --ssl-cert .cert/localhost.pem --ssl-key .cert/localhost.key",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "check:rtl": "node scripts/check-rtl-css.mjs"
   },
   "private": true,
   "packageManager": "npm@11.12.0",
@@ -17,6 +20,8 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource/noto-sans-arabic": "5.3.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

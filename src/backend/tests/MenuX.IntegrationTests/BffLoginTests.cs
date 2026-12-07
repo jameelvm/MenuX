@@ -112,6 +112,12 @@ public sealed partial class BffLoginTests(KeycloakFixture keycloak, PostgresFixt
         Assert.Equal(HttpStatusCode.Redirect, withToken.StatusCode);
         Assert.StartsWith(keycloak.Authority, withToken.Headers.Location?.ToString(), StringComparison.Ordinal);
 
+        // The identity provider accepts the end-session request (no tokens are kept, so client_id identifies us).
+        using var idpHandler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var idp = new HttpClient(idpHandler);
+        var endSession = await idp.GetAsync(withToken.Headers.Location, TestContext.Current.CancellationToken);
+        Assert.True(endSession.IsSuccessStatusCode || endSession.StatusCode == HttpStatusCode.Redirect, $"End-session returned {(int)endSession.StatusCode}.");
+
         var afterLogout = await app.GetAsync(new Uri("/bff/session", UriKind.Relative), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, afterLogout.StatusCode);
     }

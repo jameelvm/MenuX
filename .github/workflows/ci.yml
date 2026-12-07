@@ -67,6 +67,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Right-to-left CSS check (NFR-ACC-03)
+        run: node scripts/check-rtl-css.mjs
+
       - name: Build admin
         run: npx ng build admin
 

@@ -29,7 +29,12 @@
                 "input": "projects/admin/public"
               }
             ],
-            "styles": ["projects/admin/src/styles.scss"]
+            "styles": [
+              "node_modules/@fontsource-variable/inter/index.css",
+              "node_modules/@fontsource/noto-sans-arabic/400.css",
+              "node_modules/@fontsource/noto-sans-arabic/600.css",
+              "projects/admin/src/styles.scss"
+            ]
           },
           "configurations": {
             "production": {
@@ -65,7 +70,12 @@
               "buildTarget": "admin:build:development"
             }
           },
-          "defaultConfiguration": "development"
+          "defaultConfiguration": "development",
+          "options": {
+            "proxyConfig": "projects/admin/proxy.conf.json",
+            "ssl": true,
+            "port": 4200
+          }
         },
         "test": {
           "builder": "@angular/build:unit-test"
