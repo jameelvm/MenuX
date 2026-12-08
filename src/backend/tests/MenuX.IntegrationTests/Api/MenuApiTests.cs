@@ -142,6 +142,44 @@ public sealed class MenuApiTests(PostgresFixture db) : IDisposable
     }
 
     [Fact]
+    public async Task An_items_placements_list_its_menus_and_sections_within_the_tenant()
+    {
+        using var editor = await _api.SignInAsync("menu-placements");
+        using var other = await _api.SignInAsync("menu-placements-other");
+        var tenant = await editor.CreateTenantAsync();
+        var otherTenant = await other.CreateTenantAsync();
+        var burger = await editor.CreateCatalogItemAsync(tenant, name: "Burger");
+
+        var lunch = await CreateMenuAsync(editor, tenant, "Lunch");
+        lunch = await OkAsync(editor.SendAsync(HttpMethod.Post, $"/api/menus/{lunch.Id}/sections", tenant, Section("Mains", lunch.DraftVersion)));
+        lunch = await OkAsync(editor.SendAsync(HttpMethod.Post, $"/api/menus/{lunch.Id}/sections", tenant, Section("Specials", lunch.DraftVersion)));
+        var (mains, specials) = (lunch.Sections[0].Id, lunch.Sections[1].Id);
+        lunch = await OkAsync(editor.SendAsync(HttpMethod.Post, $"/api/menus/{lunch.Id}/sections/{mains}/items", tenant,
+            new { itemId = burger, priceOverride = new { amount = 1299, currency = "USD" }, draftVersion = lunch.DraftVersion }));
+        lunch = await OkAsync(editor.SendAsync(HttpMethod.Post, $"/api/menus/{lunch.Id}/sections/{specials}/items", tenant, new { itemId = burger, draftVersion = lunch.DraftVersion }));
+
+        var dinner = await CreateMenuAsync(editor, tenant, "Dinner");
+        dinner = await OkAsync(editor.SendAsync(HttpMethod.Post, $"/api/menus/{dinner.Id}/sections", tenant, Section("Grill", dinner.DraftVersion)));
+        dinner = await OkAsync(editor.SendAsync(HttpMethod.Post, $"/api/menus/{dinner.Id}/sections/{dinner.Sections[0].Id}/items", tenant, new { itemId = burger, draftVersion = dinner.DraftVersion }));
+        dinner = await OkAsync(editor.SendAsync(HttpMethod.Post, $"/api/menus/{dinner.Id}/archive", tenant, new { draftVersion = dinner.DraftVersion }));
+
+        var placements = (await editor.GetJsonAsync<ItemPlacementsResponse>($"/api/menus/placements?itemId={burger}", tenant)).Placements;
+        Assert.Equal(
+            [("Lunch", "Mains", "draft"), ("Lunch", "Specials", "draft"), ("Dinner", "Grill", "archived")], // active menus first, then by name
+            placements.Select(p => (p.MenuName["en-US"], p.SectionName["en-US"], p.MenuStatus)));
+        Assert.Equal(new MenuPriceResponse(1299, "USD"), placements[0].PriceOverride);
+
+        // A removed placement is gone at once (drafts are read strongly consistently).
+        lunch = await OkAsync(editor.SendAsync(HttpMethod.Delete, $"/api/menus/{lunch.Id}/sections/{specials}/items/{burger}?draftVersion={lunch.DraftVersion}", tenant));
+        placements = (await editor.GetJsonAsync<ItemPlacementsResponse>($"/api/menus/placements?itemId={burger}", tenant)).Placements;
+        Assert.Equal(["Mains", "Grill"], placements.Select(p => p.SectionName["en-US"]));
+
+        // Another tenant asking about this tenant's item sees nothing; itemId is required.
+        Assert.Empty((await other.GetJsonAsync<ItemPlacementsResponse>($"/api/menus/placements?itemId={burger}", otherTenant)).Placements);
+        Assert.Equal(HttpStatusCode.BadRequest, (await editor.SendAsync(HttpMethod.Get, "/api/menus/placements", tenant)).StatusCode);
+    }
+
+    [Fact]
     public async Task Locations_are_assigned_within_the_tenant_and_the_90_location_limit()
     {
         using var editor = await _api.SignInAsync("menu-locations");

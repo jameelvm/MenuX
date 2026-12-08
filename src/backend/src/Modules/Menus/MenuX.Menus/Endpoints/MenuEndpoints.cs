@@ -26,6 +26,9 @@ public static class MenuEndpoints
         menus.MapGet("/", ListAsync).RequireTenant()
             .WithName("ListMenus").WithSummary("Menus by status (draft or archived), sorted by name")
             .Produces<MenuListResponse>().ProducesValidationProblem();
+        menus.MapGet("/placements", PlacementsAsync).RequireTenant()
+            .WithName("ListItemPlacements").WithSummary("Menus and sections that hold a catalog item (archived menus included)")
+            .Produces<ItemPlacementsResponse>().ProducesValidationProblem();
         menus.MapPost("/", CreateAsync).RequirePermission(Permissions.MenuEdit)
             .WithName("CreateMenu").WithSummary("Create a menu")
             .Produces<MenuDraftResponse>(StatusCodes.Status201Created).ProducesValidationProblem();
@@ -82,6 +85,20 @@ public static class MenuEndpoints
         }
 
         return Results.Ok(new MenuListResponse([.. (await menus.ListAsync(status, ct)).Select(MenuSummaryResponse.From)]));
+    }
+
+    private static async Task<IResult> PlacementsAsync(Guid? itemId, MenuService menus, CancellationToken ct)
+    {
+        if (itemId is not { } id || id == Guid.Empty)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["itemId"] = ["Required."] });
+        }
+
+        var placements = await menus.PlacementsOfItemAsync(id, ct);
+        return Results.Ok(new ItemPlacementsResponse([.. placements.Select(p => new ItemPlacementResponse(
+            p.Menu.Id, p.Menu.Name, p.Menu.Status, p.Section.Id, p.Section.Name,
+            p.Placement.PriceOverride is { } price ? new MenuPriceResponse(price.Amount, price.Currency) : null,
+            p.Placement.Hidden, p.Placement.SoldOut))]));
     }
 
     private static async Task<IResult> GetAsync(Guid menuId, MenuService menus, CancellationToken ct) =>

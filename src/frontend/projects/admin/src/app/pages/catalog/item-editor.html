@@ -424,6 +424,20 @@
               }
             </section>
 
+            <!-- On these menus (placements; design "On the Dinner menu") -->
+            @if (item(); as current) {
+              <section class="card" aria-labelledby="sec-menus">
+                <div class="card-header">
+                  <h2 id="sec-menus">{{ 'item.onMenus' | t }}</h2>
+                </div>
+                <adm-item-placements
+                  [itemId]="current.id"
+                  [defaultLanguage]="settings.defaultLanguage"
+                  [minorUnits]="settings.currencyMinorUnits"
+                />
+              </section>
+            }
+
             <!-- Archive / restore -->
             @if (item(); as current) {
               <section class="card" aria-labelledby="sec-status">

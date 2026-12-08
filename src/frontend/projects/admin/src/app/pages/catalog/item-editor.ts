@@ -23,6 +23,7 @@ import {
   toForm,
   toRequest,
 } from './item-form';
+import { ItemPlacements } from './item-placements';
 import { PhotoField } from './photo-field';
 
 /**
@@ -33,7 +34,7 @@ import { PhotoField } from './photo-field';
  */
 @Component({
   selector: 'adm-item-editor',
-  imports: [FormsModule, RouterLink, TranslatePipe, PhotoField],
+  imports: [FormsModule, RouterLink, TranslatePipe, PhotoField, ItemPlacements],
   templateUrl: './item-editor.html',
 })
 export class ItemEditor implements OnInit {
@@ -333,6 +334,9 @@ export class ItemEditor implements OnInit {
         return;
       case 'not-found':
         this.loadState.set('not-found');
+        return;
+      case 'forbidden':
+        this.notice.set({ kind: 'error', key: 'error.forbidden' });
         return;
       default:
         this.notice.set({ kind: 'error', key: 'error.generic' });
