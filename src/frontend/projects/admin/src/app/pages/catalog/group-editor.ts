@@ -189,6 +189,9 @@ export class GroupEditor implements OnInit {
       case 'not-found':
         this.loadState.set('not-found');
         return;
+      case 'forbidden':
+        this.notice.set({ kind: 'error', key: 'error.forbidden' });
+        return;
       default:
         this.notice.set({ kind: 'error', key: 'error.generic' });
     }

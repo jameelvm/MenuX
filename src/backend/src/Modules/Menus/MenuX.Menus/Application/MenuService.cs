@@ -30,6 +30,39 @@ public sealed class MenuService(
 
     public Task<MenuDraft?> GetAsync(Guid menuId, CancellationToken ct) => store.GetDraftAsync(menuId, ct);
 
+    /// <summary>
+    /// Where a catalog item is placed (item editor, "On these menus"): every menu and section of the current
+    /// tenant that holds the item, archived menus included. The item index (GSI1) finds the menus; each
+    /// draft is then read strongly consistently, so a placement removed a moment ago isn't listed. [D] A
+    /// placement added a moment ago may appear only after the index catches up.
+    /// </summary>
+    public async Task<IReadOnlyList<(MenuHeader Menu, MenuSection Section, Placement Placement)>> PlacementsOfItemAsync(
+        Guid itemId, CancellationToken ct)
+    {
+        var profile = await profiles.GetAsync(ct).ConfigureAwait(false);
+        var result = new List<(MenuHeader, MenuSection, Placement)>();
+        foreach (var menuId in await store.MenusUsingItemsAsync([itemId], ct).ConfigureAwait(false))
+        {
+            if (await store.GetDraftAsync(menuId, ct).ConfigureAwait(false) is not { } draft)
+            {
+                continue;
+            }
+
+            foreach (var section in draft.OrderedSections)
+            {
+                if (draft.ItemsOf(section.Id).FirstOrDefault(p => p.ItemId == itemId) is { } placement)
+                {
+                    result.Add((draft.Header, section, placement));
+                }
+            }
+        }
+
+        return [.. result
+            .OrderBy(r => r.Item1.Status == MenuStatus.Archived)
+            .ThenBy(r => r.Item1.Name.GetValueOrDefault(profile.DefaultLanguage) ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(r => r.Item1.Id)];
+    }
+
     public async Task<MenuResult<MenuDraft>> CreateAsync(MenuRequest request, CancellationToken ct)
     {
         var validator = new MenuValidator(await profiles.GetAsync(ct).ConfigureAwait(false));

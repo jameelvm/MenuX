@@ -55,3 +55,10 @@ public sealed record MenuDraftResponse(
 }
 
 public sealed record MenuListResponse(IReadOnlyList<MenuSummaryResponse> Menus);
+
+/// <summary>One placement of a catalog item: the menu and section that hold it, and its menu-specific settings.</summary>
+public sealed record ItemPlacementResponse(
+    Guid MenuId, IReadOnlyDictionary<string, string> MenuName, string MenuStatus, Guid SectionId,
+    IReadOnlyDictionary<string, string> SectionName, MenuPriceResponse? PriceOverride, bool Hidden, bool SoldOut);
+
+public sealed record ItemPlacementsResponse(IReadOnlyList<ItemPlacementResponse> Placements);

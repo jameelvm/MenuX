@@ -112,6 +112,7 @@ export type SaveResult<T> =
   | { readonly kind: 'invalid'; readonly errors: FieldErrors }
   | { readonly kind: 'conflict'; readonly currentVersion: number | null }
   | { readonly kind: 'not-found' }
+  | { readonly kind: 'forbidden' }
   | { readonly kind: 'failed' };
 
 const BASE = '/api/catalog';
@@ -209,6 +210,8 @@ export function toSaveFailure<T>(error: unknown): SaveResult<T> {
   switch (error.status) {
     case 400:
       return { kind: 'invalid', errors: (error.error?.errors as FieldErrors) ?? {} };
+    case 403:
+      return { kind: 'forbidden' };
     case 404:
       return { kind: 'not-found' };
     case 409:

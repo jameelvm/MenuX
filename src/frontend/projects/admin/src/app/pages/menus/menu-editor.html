@@ -1,0 +1,1015 @@
+@switch (loadState()) {
+  @case ('loading') {
+    <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+  }
+  @case ('not-found') {
+    <section class="empty-state">
+      <h2>{{ 'menu.notFound' | t }}</h2>
+      <a class="btn btn-small" routerLink="/menus">{{ 'menus.back' | t }}</a>
+    </section>
+  }
+  @case ('failed') {
+    <p class="notice notice-error" role="alert">{{ 'error.generic' | t }}</p>
+  }
+  @case ('ready') {
+    @if (draft() && settings(); as settings) {
+      @let menu = draft()!;
+      <div class="page-header">
+        <div class="page-header-text">
+          <nav class="breadcrumb" [attr.aria-label]="'a11y.breadcrumb' | t">
+            <a routerLink="/menus">{{ 'nav.menus' | t }}</a>
+            <span aria-hidden="true">/</span>
+            <bdi [attr.lang]="textLang(menu.name)">{{ text(menu.name) }}</bdi>
+          </nav>
+          <h1>
+            <bdi [attr.lang]="textLang(menu.name)">{{ text(menu.name) }}</bdi>
+          </h1>
+          <p class="page-lead">
+            {{ summary(menu) }}
+          </p>
+        </div>
+        <div class="row">
+          @if (menu.status === 'archived') {
+            <span class="chip chip-warning chip-dot">{{ 'menus.status.archived' | t }}</span>
+          } @else if (menu.hasUnpublishedChanges) {
+            <span class="chip chip-warning chip-dot">{{ 'menus.unpublished' | t }}</span>
+          } @else {
+            <span class="chip chip-success chip-dot">{{ 'menus.upToDate' | t }}</span>
+          }
+        </div>
+      </div>
+
+      @if (conflict()) {
+        <div class="notice notice-warning editor-notice" role="alert">
+          <div class="stack-tight">
+            <strong>{{ 'conflict.title' | t }}</strong>
+            <span>{{ 'conflict.text' | t }}</span>
+            <div>
+              <button
+                type="button"
+                class="btn btn-small"
+                (click)="reloadLatest()"
+                [disabled]="busy()"
+              >
+                {{ 'conflict.reload' | t }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+      @if (notice(); as n) {
+        <p
+          class="notice editor-notice"
+          [class.notice-error]="n.kind === 'error'"
+          [class.notice-success]="n.kind === 'success'"
+          [attr.role]="n.kind === 'error' ? 'alert' : 'status'"
+          dir="auto"
+        >
+          {{ n.text }}
+        </p>
+      }
+      @if (readOnly()) {
+        <p class="notice notice-warning editor-notice">{{ 'menu.archivedNotice' | t }}</p>
+      }
+
+      <div class="tabs" role="tablist" [attr.aria-label]="'menu.sectionsLabel' | t">
+        @for (t of tabs; track t) {
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            [id]="'tab-' + t"
+            [attr.aria-selected]="tab() === t"
+            [attr.aria-controls]="'panel-' + t"
+            (click)="tab.set(t); clientErrors.set({})"
+          >
+            {{ 'menu.tab.' + t | t }}
+          </button>
+        }
+      </div>
+
+      <!-- ============================================================ content -->
+      @if (tab() === 'content') {
+        <div role="tabpanel" id="panel-content" aria-labelledby="tab-content" class="stack">
+          <p class="muted small">{{ 'menu.contentHint' | t }}</p>
+
+          @for (
+            section of menu.sections;
+            track section.id;
+            let si = $index, firstSection = $first, lastSection = $last
+          ) {
+            <section
+              class="card menu-section"
+              [class.drop-before]="mark('section:' + section.id) === 'before'"
+              [class.drop-after]="mark('section:' + section.id) === 'after'"
+              [class.dragging]="drag()?.kind === 'section' && drag()?.sectionId === section.id"
+              [attr.aria-labelledby]="'section-title-' + section.id"
+            >
+              <div
+                class="menu-section-head"
+                [attr.draggable]="!readOnly()"
+                (dragstart)="dragStart($event, { kind: 'section', sectionId: section.id })"
+                (dragend)="dragEnd()"
+                (dragover)="overSection($event, section)"
+                (dragleave)="dropMark.set(null)"
+                (drop)="dropOnSection($event, section)"
+              >
+                @if (!readOnly()) {
+                  <span class="drag-handle" aria-hidden="true">
+                    <svg class="icon" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="9" cy="6" r="1.6" />
+                      <circle cx="15" cy="6" r="1.6" />
+                      <circle cx="9" cy="12" r="1.6" />
+                      <circle cx="15" cy="12" r="1.6" />
+                      <circle cx="9" cy="18" r="1.6" />
+                      <circle cx="15" cy="18" r="1.6" />
+                    </svg>
+                  </span>
+                }
+                <h2 class="grow" [id]="'section-title-' + section.id">
+                  <bdi [attr.lang]="textLang(section.name)">{{ sectionName(section) }}</bdi>
+                </h2>
+                @if (section.hidden) {
+                  <span class="chip">{{ 'menu.hidden' | t }}</span>
+                }
+                <span class="muted small">{{ count('menu.itemCount', section.items.length) }}</span>
+                @if (!readOnly()) {
+                  <div class="row row-tight">
+                    <button
+                      type="button"
+                      class="btn btn-small btn-quiet btn-icon"
+                      (click)="stepSection(section.id, -1)"
+                      [disabled]="firstSection || busy()"
+                      [attr.aria-label]="'menu.moveSectionUp' | t: { name: sectionName(section) }"
+                    >
+                      <svg
+                        class="icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 15l6-6 6 6" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-small btn-quiet btn-icon"
+                      (click)="stepSection(section.id, 1)"
+                      [disabled]="lastSection || busy()"
+                      [attr.aria-label]="'menu.moveSectionDown' | t: { name: sectionName(section) }"
+                    >
+                      <svg
+                        class="icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-small btn-quiet"
+                      (click)="startEditSection(section)"
+                    >
+                      {{ 'common.edit' | t }}
+                    </button>
+                  </div>
+                }
+              </div>
+
+              @if (editingSection() === section.id && sectionForm; as form) {
+                <form
+                  class="inline-form"
+                  (submit)="$event.preventDefault(); saveSection(section.id)"
+                  novalidate
+                >
+                  <div class="lang-columns">
+                    @for (tag of languages(); track tag; let first = $first) {
+                      <div class="stack-tight" [attr.lang]="tag" [attr.dir]="dir(tag)">
+                        <div class="field">
+                          <label [for]="'sec-name-' + tag"
+                            >{{ 'menu.sectionName' | t }} · {{ languageLabel(tag) }}</label
+                          >
+                          <input
+                            [id]="'sec-name-' + tag"
+                            [value]="form.name[tag]"
+                            (input)="form.name[tag] = value($event)"
+                            [attr.maxlength]="maxName"
+                            [attr.aria-invalid]="first && fieldError('sectionName') ? 'true' : null"
+                          />
+                          @if (first && fieldError('sectionName'); as message) {
+                            <p class="field-error">{{ message }}</p>
+                          }
+                        </div>
+                        <div class="field">
+                          <label [for]="'sec-desc-' + tag">
+                            {{ 'item.description' | t }}
+                            <span class="muted small">{{ 'common.optional' | t }}</span>
+                          </label>
+                          <textarea
+                            [id]="'sec-desc-' + tag"
+                            rows="2"
+                            [value]="form.description[tag]"
+                            (input)="form.description[tag] = value($event)"
+                            [attr.maxlength]="maxDescription"
+                          ></textarea>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      [checked]="form.hidden"
+                      (change)="form.hidden = checked($event)"
+                    />
+                    {{ 'menu.hideSection' | t }}
+                  </label>
+                  <div class="row inline-actions">
+                    @if (confirmRemoveSection() === section.id) {
+                      <span class="muted small grow">{{
+                        'menu.removeSectionConfirm' | t: { count: '' + section.items.length }
+                      }}</span>
+                      <button
+                        type="button"
+                        class="btn btn-small"
+                        (click)="confirmRemoveSection.set(null)"
+                      >
+                        {{ 'common.cancel' | t }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-small btn-danger"
+                        (click)="removeSection(section.id)"
+                        [disabled]="busy()"
+                      >
+                        {{ 'menu.removeSection' | t }}
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn btn-small btn-quiet btn-danger-text grow-end"
+                        (click)="confirmRemoveSection.set(section.id)"
+                      >
+                        {{ 'menu.removeSection' | t }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-small"
+                        (click)="editingSection.set(null)"
+                      >
+                        {{ 'common.cancel' | t }}
+                      </button>
+                      <button type="submit" class="btn btn-small btn-primary" [disabled]="busy()">
+                        {{ 'common.save' | t }}
+                      </button>
+                    }
+                  </div>
+                </form>
+              }
+
+              <ul class="placement-list">
+                @for (
+                  placement of section.items;
+                  track placement.itemId;
+                  let pi = $index, firstItem = $first, lastItem = $last
+                ) {
+                  @let key = placementKey(section, placement);
+                  <li
+                    class="placement"
+                    [class.drop-before]="mark(key) === 'before'"
+                    [class.drop-after]="mark(key) === 'after'"
+                    [class.dragging]="
+                      drag()?.kind === 'item' &&
+                      drag()?.sectionId === section.id &&
+                      $any(drag()).itemId === placement.itemId
+                    "
+                    (dragover)="overItem($event, section, placement)"
+                    (dragleave)="dropMark.set(null)"
+                    (drop)="dropOnItem($event, section, placement)"
+                  >
+                    <div
+                      class="placement-row"
+                      [attr.draggable]="!readOnly()"
+                      (dragstart)="
+                        dragStart($event, {
+                          kind: 'item',
+                          sectionId: section.id,
+                          itemId: placement.itemId,
+                        })
+                      "
+                      (dragend)="dragEnd()"
+                    >
+                      @if (!readOnly()) {
+                        <span class="drag-handle" aria-hidden="true">
+                          <svg class="icon" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="9" cy="6" r="1.6" />
+                            <circle cx="15" cy="6" r="1.6" />
+                            <circle cx="9" cy="12" r="1.6" />
+                            <circle cx="15" cy="12" r="1.6" />
+                            <circle cx="9" cy="18" r="1.6" />
+                            <circle cx="15" cy="18" r="1.6" />
+                          </svg>
+                        </span>
+                      }
+                      @if (thumb(placement.itemId); as url) {
+                        <img class="item-thumb item-thumb-small" [src]="url" alt="" />
+                      } @else {
+                        <span class="item-thumb item-thumb-small" aria-hidden="true"></span>
+                      }
+                      <span class="item-text">
+                        <span class="item-name"
+                          ><bdi [attr.lang]="textLang(item(placement.itemId)?.name)">{{
+                            itemName(placement.itemId)
+                          }}</bdi></span
+                        >
+                        <span class="item-meta">
+                          @if (placement.soldOut) {
+                            <span class="chip chip-warning">{{ 'menu.soldOut' | t }}</span>
+                          }
+                          @if (placement.hidden) {
+                            <span class="chip">{{ 'menu.hidden' | t }}</span>
+                          }
+                          @if (item(placement.itemId)?.status === 'archived') {
+                            <span class="chip chip-warning">{{ 'menu.itemArchived' | t }}</span>
+                          }
+                          @if (placement.priceOverride) {
+                            <span class="muted small">{{ 'menu.menuPrice' | t }}</span>
+                          }
+                        </span>
+                      </span>
+                      <span class="item-price"
+                        ><bdi>{{ priceText(placement) }}</bdi></span
+                      >
+                      @if (!readOnly()) {
+                        <div class="row row-tight">
+                          <button
+                            type="button"
+                            class="btn btn-small btn-quiet btn-icon"
+                            (click)="stepItem(section, placement, -1)"
+                            [disabled]="firstItem || busy()"
+                            [attr.aria-label]="
+                              'menu.moveItemUp' | t: { name: itemName(placement.itemId) }
+                            "
+                          >
+                            <svg
+                              class="icon"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              aria-hidden="true"
+                            >
+                              <path d="M6 15l6-6 6 6" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-small btn-quiet btn-icon"
+                            (click)="stepItem(section, placement, 1)"
+                            [disabled]="lastItem || busy()"
+                            [attr.aria-label]="
+                              'menu.moveItemDown' | t: { name: itemName(placement.itemId) }
+                            "
+                          >
+                            <svg
+                              class="icon"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              aria-hidden="true"
+                            >
+                              <path d="M6 9l6 6 6-6" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-small btn-quiet"
+                            (click)="togglePlacement(section, placement)"
+                            [attr.aria-expanded]="isOpen(section, placement)"
+                          >
+                            {{ 'menu.itemSettings' | t }}
+                          </button>
+                        </div>
+                      }
+                    </div>
+
+                    @if (isOpen(section, placement) && placementForm; as form) {
+                      <form
+                        class="inline-form"
+                        (submit)="$event.preventDefault(); savePlacement(section, placement)"
+                        novalidate
+                      >
+                        <div class="form-grid">
+                          <div class="field">
+                            <label [for]="'override-' + key"
+                              >{{ 'menu.priceOverride' | t }} ({{ settings.currency }})</label
+                            >
+                            <input
+                              [id]="'override-' + key"
+                              dir="ltr"
+                              inputmode="decimal"
+                              autocomplete="off"
+                              [value]="form.price"
+                              (input)="form.price = value($event)"
+                              [placeholder]="
+                                basePrice(placement.itemId) !== null
+                                  ? priceText({
+                                      itemId: placement.itemId,
+                                      priceOverride: null,
+                                      hidden: false,
+                                      soldOut: false,
+                                    })
+                                  : ''
+                              "
+                              [attr.aria-invalid]="fieldError('placementPrice') ? 'true' : null"
+                            />
+                            <span class="field-hint">{{ 'menu.priceOverrideHint' | t }}</span>
+                            @if (fieldError('placementPrice'); as message) {
+                              <p class="field-error">{{ message }}</p>
+                            }
+                          </div>
+                          <div class="field">
+                            <span class="field-label">{{ 'menu.visibility' | t }}</span>
+                            <label class="check">
+                              <input
+                                type="checkbox"
+                                [checked]="form.hidden"
+                                (change)="form.hidden = checked($event)"
+                              />
+                              {{ 'menu.hideItem' | t }}
+                            </label>
+                            <label class="check">
+                              <input
+                                type="checkbox"
+                                [checked]="placement.soldOut"
+                                [disabled]="busy()"
+                                (change)="setSoldOut(section, placement, checked($event))"
+                              />
+                              {{ 'menu.markSoldOut' | t }}
+                            </label>
+                            <span class="field-hint">{{ 'menu.soldOutHint' | t }}</span>
+                          </div>
+                          @if (moveTargets(section, placement).length > 0) {
+                            <div class="field">
+                              <label [for]="'move-' + key">{{ 'menu.moveToSection' | t }}</label>
+                              <div class="row row-tight">
+                                <select
+                                  [id]="'move-' + key"
+                                  class="grow"
+                                  (change)="form.moveTo = value($event)"
+                                >
+                                  <option value="">{{ 'menu.chooseSection' | t }}</option>
+                                  @for (
+                                    target of moveTargets(section, placement);
+                                    track target.id
+                                  ) {
+                                    <option [value]="target.id">{{ sectionName(target) }}</option>
+                                  }
+                                </select>
+                                <button
+                                  type="button"
+                                  class="btn btn-small"
+                                  (click)="moveToSection(section, placement)"
+                                  [disabled]="busy()"
+                                >
+                                  {{ 'menu.move' | t }}
+                                </button>
+                              </div>
+                            </div>
+                          }
+                        </div>
+                        <div class="row inline-actions">
+                          <button
+                            type="button"
+                            class="btn btn-small btn-quiet btn-danger-text grow-end"
+                            (click)="removeItem(section, placement)"
+                            [disabled]="busy()"
+                          >
+                            {{ 'menu.removeItem' | t }}
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-small"
+                            (click)="openPlacement.set(null)"
+                          >
+                            {{ 'common.cancel' | t }}
+                          </button>
+                          <button
+                            type="submit"
+                            class="btn btn-small btn-primary"
+                            [disabled]="busy()"
+                          >
+                            {{ 'common.save' | t }}
+                          </button>
+                        </div>
+                      </form>
+                    }
+                  </li>
+                }
+                <li
+                  class="placement-end"
+                  [class.drop-after]="mark('end:' + section.id) === 'after'"
+                  (dragover)="overSectionEnd($event, section)"
+                  (dragleave)="dropMark.set(null)"
+                  (drop)="dropOnSectionEnd($event, section)"
+                >
+                  @if (section.items.length === 0) {
+                    <span class="muted small">{{
+                      (readOnly() ? 'menu.sectionEmpty' : 'menu.sectionEmptyHint') | t
+                    }}</span>
+                  }
+                </li>
+              </ul>
+
+              @if (!readOnly()) {
+                @if (pickerFor() === section.id) {
+                  <div class="picker">
+                    <div class="row">
+                      <div class="field grow">
+                        <label [for]="'pick-' + section.id" class="visually-hidden">{{
+                          'catalog.search' | t
+                        }}</label>
+                        <input
+                          [id]="'pick-' + section.id"
+                          type="search"
+                          [placeholder]="'catalog.search' | t"
+                          [value]="pickerQuery()"
+                          (input)="pickerQuery.set(value($event))"
+                        />
+                      </div>
+                      <button type="button" class="btn btn-small" (click)="pickerFor.set(null)">
+                        {{ 'menu.done' | t }}
+                      </button>
+                    </div>
+                    <ul class="picker-list">
+                      @for (candidate of pickable(section); track candidate.id) {
+                        <li>
+                          <button
+                            type="button"
+                            class="picker-item"
+                            (click)="addItem(section.id, candidate.id)"
+                            [disabled]="busy()"
+                          >
+                            <span class="grow"
+                              ><bdi [attr.lang]="textLang(candidate.name)">{{
+                                text(candidate.name)
+                              }}</bdi></span
+                            >
+                            <span class="muted small"
+                              ><bdi>{{
+                                priceText({
+                                  itemId: candidate.id,
+                                  priceOverride: null,
+                                  hidden: false,
+                                  soldOut: false,
+                                })
+                              }}</bdi></span
+                            >
+                            <span class="picker-add" aria-hidden="true">+</span>
+                          </button>
+                        </li>
+                      } @empty {
+                        <li class="muted small">{{ 'menu.pickerEmpty' | t }}</li>
+                      }
+                    </ul>
+                  </div>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn btn-small btn-dashed add-button"
+                    (click)="togglePicker(section.id)"
+                  >
+                    + {{ 'menu.addItems' | t }}
+                  </button>
+                }
+              }
+            </section>
+          } @empty {
+            <section class="empty-state">
+              <h2>{{ 'menu.noSections' | t }}</h2>
+              <p>{{ 'menu.noSectionsText' | t }}</p>
+            </section>
+          }
+
+          @if (!readOnly()) {
+            @if (newSectionOpen()) {
+              <form
+                class="card inline-form"
+                (submit)="$event.preventDefault(); addSection()"
+                novalidate
+              >
+                <div class="lang-columns">
+                  @for (tag of languages(); track tag; let first = $first) {
+                    <div class="field" [attr.lang]="tag" [attr.dir]="dir(tag)">
+                      <label [for]="'new-sec-' + tag"
+                        >{{ 'menu.sectionName' | t }} · {{ languageLabel(tag) }}</label
+                      >
+                      <input
+                        [id]="'new-sec-' + tag"
+                        [value]="newSection[tag]"
+                        (input)="newSection[tag] = value($event)"
+                        [attr.maxlength]="maxName"
+                        [placeholder]="first ? ('menu.sectionPlaceholder' | t) : ''"
+                        [attr.aria-invalid]="first && fieldError('newSection') ? 'true' : null"
+                      />
+                      @if (first && fieldError('newSection'); as message) {
+                        <p class="field-error">{{ message }}</p>
+                      }
+                    </div>
+                  }
+                </div>
+                <div class="row inline-actions">
+                  <span class="grow"></span>
+                  <button type="button" class="btn btn-small" (click)="newSectionOpen.set(false)">
+                    {{ 'common.cancel' | t }}
+                  </button>
+                  <button type="submit" class="btn btn-small btn-primary" [disabled]="busy()">
+                    {{ 'menu.addSection' | t }}
+                  </button>
+                </div>
+              </form>
+            } @else {
+              <button type="button" class="btn btn-dashed" (click)="openNewSection()">
+                + {{ 'menu.addSection' | t }}
+              </button>
+            }
+          }
+        </div>
+      }
+
+      <!-- ============================================================ locations -->
+      @if (tab() === 'locations') {
+        <div role="tabpanel" id="panel-locations" aria-labelledby="tab-locations" class="card">
+          <div class="card-header">
+            <h2>{{ 'menu.tab.locations' | t }}</h2>
+            <span class="muted small">{{
+              'menu.locationsMeta'
+                | t: { count: '' + locationSelection.length, max: '' + maxLocations }
+            }}</span>
+          </div>
+          <p class="muted">{{ 'menu.locationsHint' | t }}</p>
+          @if (allLocations().length === 0) {
+            <p class="muted">{{ 'menu.noLocationsYet' | t }}</p>
+          } @else {
+            <fieldset class="chip-fieldset" [disabled]="readOnly()">
+              <legend class="visually-hidden">{{ 'menu.tab.locations' | t }}</legend>
+              <ul class="check-list">
+                @for (location of allLocations(); track location.id) {
+                  <li>
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        [checked]="locationSelection.includes(location.id)"
+                        (change)="toggleLocation(location.id, checked($event))"
+                      />
+                      <span class="grow"
+                        ><bdi>{{ location.name }}</bdi></span
+                      >
+                      <span class="muted small" dir="ltr">{{ location.timezone }}</span>
+                    </label>
+                  </li>
+                }
+              </ul>
+            </fieldset>
+          }
+          @if (fieldError('locations'); as message) {
+            <p class="field-error">{{ message }}</p>
+          }
+          @if (!readOnly() && allLocations().length > 0) {
+            <div class="card-footer">
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="saveLocations()"
+                [disabled]="busy()"
+              >
+                {{ (busy() ? 'common.saving' : 'common.save') | t }}
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ============================================================ schedule -->
+      @if (tab() === 'schedule') {
+        <div role="tabpanel" id="panel-schedule" aria-labelledby="tab-schedule" class="stack">
+          <section class="card">
+            <div class="card-header">
+              <h2>{{ 'menu.tab.schedule' | t }}</h2>
+            </div>
+            <div class="segmented" role="group" [attr.aria-label]="'menu.tab.schedule' | t">
+              <button
+                type="button"
+                [attr.aria-pressed]="!scheduleForm.enabled"
+                (click)="scheduleForm.enabled = false"
+                [disabled]="readOnly()"
+              >
+                {{ 'schedule.always' | t }}
+              </button>
+              <button
+                type="button"
+                [attr.aria-pressed]="scheduleForm.enabled"
+                (click)="scheduleForm.enabled = true"
+                [disabled]="readOnly()"
+              >
+                {{ 'schedule.setHours' | t }}
+              </button>
+            </div>
+            <ul class="plain-list rules-list muted small">
+              <li>{{ 'schedule.ruleTimezone' | t }}</li>
+              <li>{{ 'schedule.ruleOvernight' | t }}</li>
+              <li>{{ 'schedule.ruleOverride' | t }}</li>
+              <li>{{ 'schedule.ruleAlways' | t }}</li>
+            </ul>
+          </section>
+
+          @if (scheduleForm.enabled) {
+            <fieldset class="card plain-fieldset" [disabled]="readOnly()">
+              <legend class="card-legend">{{ 'schedule.weekly' | t }}</legend>
+              <div class="schedule-days">
+                @for (day of weekdays; track day) {
+                  <div class="schedule-day">
+                    <span class="schedule-day-name">{{ dayLabel(day) }}</span>
+                    <div class="stack-tight grow">
+                      @for (window of scheduleForm.weekly[day]; track $index; let wi = $index) {
+                        @let field = 'schedule.weekly[' + weeklyIndex(day, wi) + ']';
+                        <div class="row row-tight time-row">
+                          <label class="visually-hidden" [for]="'w-' + day + wi + 's'">{{
+                            'schedule.start' | t
+                          }}</label>
+                          <input
+                            type="time"
+                            [id]="'w-' + day + wi + 's'"
+                            dir="ltr"
+                            [value]="window.start"
+                            (input)="window.start = value($event)"
+                            [attr.aria-invalid]="fieldError(field) ? 'true' : null"
+                          />
+                          <span aria-hidden="true">–</span>
+                          <label class="visually-hidden" [for]="'w-' + day + wi + 'e'">{{
+                            'schedule.end' | t
+                          }}</label>
+                          <input
+                            type="time"
+                            [id]="'w-' + day + wi + 'e'"
+                            dir="ltr"
+                            [value]="window.end"
+                            (input)="window.end = value($event)"
+                            [attr.aria-invalid]="fieldError(field) ? 'true' : null"
+                          />
+                          @if (isOvernight(window)) {
+                            <span class="chip">{{ 'schedule.overnight' | t }}</span>
+                          }
+                          <button
+                            type="button"
+                            class="btn btn-small btn-quiet"
+                            (click)="removeAt(scheduleForm.weekly[day], wi)"
+                            [attr.aria-label]="'schedule.removeHours' | t: { day: dayLabel(day) }"
+                          >
+                            {{ 'common.remove' | t }}
+                          </button>
+                          @if (fieldError(field); as message) {
+                            <p class="field-error">{{ message }}</p>
+                          }
+                        </div>
+                      } @empty {
+                        <span class="muted small">{{ 'schedule.noHours' | t }}</span>
+                      }
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-small btn-quiet"
+                      (click)="addWindow(scheduleForm.weekly[day])"
+                      [attr.aria-label]="'schedule.addHoursFor' | t: { day: dayLabel(day) }"
+                    >
+                      + {{ 'schedule.addHours' | t }}
+                    </button>
+                  </div>
+                }
+              </div>
+            </fieldset>
+
+            <fieldset class="card plain-fieldset" [disabled]="readOnly()">
+              <legend class="card-legend">{{ 'schedule.overrides' | t }}</legend>
+              <p class="muted small">{{ 'schedule.overridesHint' | t }}</p>
+              @if (fieldError('schedule.dateOverrides'); as message) {
+                <p class="field-error">{{ message }}</p>
+              }
+              <div class="stack">
+                @for (override of scheduleForm.overrides; track $index; let oi = $index) {
+                  @let field = 'schedule.dateOverrides[' + oi + ']';
+                  <div class="size-row">
+                    <div class="field">
+                      <label [for]="'o-from-' + oi">{{ 'schedule.from' | t }}</label>
+                      <input
+                        type="date"
+                        [id]="'o-from-' + oi"
+                        dir="ltr"
+                        [value]="override.from"
+                        (input)="override.from = value($event)"
+                        [attr.aria-invalid]="fieldError(field) ? 'true' : null"
+                      />
+                    </div>
+                    <div class="field">
+                      <label [for]="'o-to-' + oi">{{ 'schedule.to' | t }}</label>
+                      <input
+                        type="date"
+                        [id]="'o-to-' + oi"
+                        dir="ltr"
+                        [value]="override.to"
+                        (input)="override.to = value($event)"
+                        [attr.aria-invalid]="fieldError(field) ? 'true' : null"
+                      />
+                    </div>
+                    <div class="field">
+                      <span class="field-label">{{ 'schedule.onTheseDates' | t }}</span>
+                      <div class="segmented">
+                        <button
+                          type="button"
+                          [attr.aria-pressed]="override.closed"
+                          (click)="setOverrideClosed(override, true)"
+                        >
+                          {{ 'schedule.closed' | t }}
+                        </button>
+                        <button
+                          type="button"
+                          [attr.aria-pressed]="!override.closed"
+                          (click)="setOverrideClosed(override, false)"
+                        >
+                          {{ 'schedule.customHours' | t }}
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-small btn-quiet size-remove"
+                      (click)="removeAt(scheduleForm.overrides, oi)"
+                    >
+                      {{ 'common.remove' | t }}
+                    </button>
+                    @if (!override.closed) {
+                      <div class="override-hours stack-tight">
+                        @for (window of override.windows; track $index; let wi = $index) {
+                          <div class="row row-tight time-row">
+                            <input
+                              type="time"
+                              dir="ltr"
+                              [attr.aria-label]="'schedule.start' | t"
+                              [value]="window.start"
+                              (input)="window.start = value($event)"
+                            />
+                            <span aria-hidden="true">–</span>
+                            <input
+                              type="time"
+                              dir="ltr"
+                              [attr.aria-label]="'schedule.end' | t"
+                              [value]="window.end"
+                              (input)="window.end = value($event)"
+                            />
+                            @if (isOvernight(window)) {
+                              <span class="chip">{{ 'schedule.overnight' | t }}</span>
+                            }
+                            <button
+                              type="button"
+                              class="btn btn-small btn-quiet"
+                              (click)="removeAt(override.windows, wi)"
+                            >
+                              {{ 'common.remove' | t }}
+                            </button>
+                            @if (fieldError(field + '.windows[' + wi + ']'); as message) {
+                              <p class="field-error">{{ message }}</p>
+                            }
+                          </div>
+                        }
+                        <div>
+                          <button
+                            type="button"
+                            class="btn btn-small btn-quiet"
+                            (click)="addWindow(override.windows)"
+                          >
+                            + {{ 'schedule.addHours' | t }}
+                          </button>
+                        </div>
+                      </div>
+                    }
+                    @if (fieldError(field); as message) {
+                      <p class="field-error override-error">{{ message }}</p>
+                    }
+                  </div>
+                }
+              </div>
+              <button
+                type="button"
+                class="btn btn-small btn-dashed add-button"
+                (click)="addOverride()"
+              >
+                + {{ 'schedule.addOverride' | t }}
+              </button>
+            </fieldset>
+          }
+
+          @if (fieldError('schedule'); as message) {
+            <p class="field-error">{{ message }}</p>
+          }
+          @if (!readOnly()) {
+            <div class="action-bar">
+              <p class="muted">{{ 'menu.publishHint' | t }}</p>
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="saveSchedule()"
+                [disabled]="busy()"
+              >
+                {{ (busy() ? 'common.saving' : 'common.save') | t }}
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ============================================================ details -->
+      @if (tab() === 'details') {
+        <div role="tabpanel" id="panel-details" aria-labelledby="tab-details" class="stack">
+          <form class="card" (submit)="$event.preventDefault(); saveDetails()" novalidate>
+            <div class="card-header">
+              <h2>{{ 'menu.tab.details' | t }}</h2>
+            </div>
+            <fieldset class="plain-fieldset" [disabled]="readOnly()">
+              <div class="lang-columns">
+                @for (tag of languages(); track tag; let first = $first) {
+                  <div class="stack-tight" [attr.lang]="tag" [attr.dir]="dir(tag)">
+                    <div class="lang-label">
+                      {{ languageLabel(tag) }}
+                      @if (first) {
+                        <span class="chip">{{ 'item.defaultLanguage' | t }}</span>
+                      }
+                    </div>
+                    <div class="field">
+                      <label [for]="'m-name-' + tag">{{ 'menus.name' | t }}</label>
+                      <input
+                        [id]="'m-name-' + tag"
+                        [value]="details.name[tag]"
+                        (input)="details.name[tag] = value($event)"
+                        [attr.maxlength]="maxName"
+                        [attr.aria-invalid]="first && fieldError('menuName') ? 'true' : null"
+                      />
+                      @if (first && fieldError('menuName'); as message) {
+                        <p class="field-error">{{ message }}</p>
+                      }
+                    </div>
+                    <div class="field">
+                      <label [for]="'m-desc-' + tag">
+                        {{ 'item.description' | t }}
+                        <span class="muted small">{{ 'common.optional' | t }}</span>
+                      </label>
+                      <textarea
+                        [id]="'m-desc-' + tag"
+                        rows="3"
+                        [value]="details.description[tag]"
+                        (input)="details.description[tag] = value($event)"
+                        [attr.maxlength]="maxDescription"
+                      ></textarea>
+                    </div>
+                  </div>
+                }
+              </div>
+            </fieldset>
+            @if (!readOnly()) {
+              <div class="card-footer">
+                <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                  {{ (busy() ? 'common.saving' : 'common.save') | t }}
+                </button>
+              </div>
+            }
+          </form>
+
+          <section class="card" aria-labelledby="menu-status-title">
+            <div class="card-header">
+              <h2 id="menu-status-title">
+                {{ (readOnly() ? 'menu.restoreTitle' : 'menu.archiveTitle') | t }}
+              </h2>
+            </div>
+            <p class="muted">{{ (readOnly() ? 'menu.restoreText' : 'menu.archiveText') | t }}</p>
+            <div class="card-footer card-footer-start">
+              <button
+                type="button"
+                class="btn"
+                (click)="setStatus(readOnly() ? 'draft' : 'archived')"
+                [disabled]="busy()"
+              >
+                {{ (readOnly() ? 'item.restore' : 'item.archive') | t }}
+              </button>
+            </div>
+          </section>
+        </div>
+      }
+    }
+  }
+}
