@@ -2,12 +2,13 @@ import { Routes } from '@angular/router';
 import { businessGuard, signedInGuard } from './core/guards';
 import { BusinessPicker } from './pages/business-picker';
 import { Home } from './pages/home';
-import { Placeholder } from './pages/placeholder';
 import { SignIn } from './pages/sign-in';
 import { Shell } from './shell/shell';
 
 // Feature screens load on first use, so sign-in and the shell stay small.
 const itemEditor = () => import('./pages/catalog/item-editor').then((m) => m.ItemEditor);
+const locationEditor = () =>
+  import('./pages/locations/location-editor').then((m) => m.LocationEditor);
 const groupEditor = () => import('./pages/catalog/group-editor').then((m) => m.GroupEditor);
 
 export const routes: Routes = [
@@ -44,7 +45,13 @@ export const routes: Routes = [
           },
           { path: 'modifier-groups/new', loadComponent: groupEditor },
           { path: 'modifier-groups/:groupId', loadComponent: groupEditor },
-          { path: 'locations', component: Placeholder, data: { titleKey: 'nav.locations' } },
+          {
+            path: 'locations',
+            loadComponent: () =>
+              import('./pages/locations/location-list').then((m) => m.LocationList),
+          },
+          { path: 'locations/new', loadComponent: locationEditor },
+          { path: 'locations/:locationId', loadComponent: locationEditor },
         ],
       },
     ],

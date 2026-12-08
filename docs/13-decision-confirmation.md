@@ -148,6 +148,14 @@ Restated by Claude and confirmed by the product owner **exactly as written** bel
 
 **D4-7 — Branches:** documentation on `docs/week4-gate-decisions`, implementation on `week4/menu-authoring`, both created from the updated `main` after all week-3 PRs were merged (`main` at `f630cb6`, CI green).
 
+**D4-8 — Week-4 slice (f): Locations screen → Approved (product owner, 2026-12-07)**
+- Scope addition to D4-5, closing a UI gap: MVP-1 includes multiple locations (ADR-13) and the backend has existed since week 2, but no admin screen was scheduled. Branch `week4/locations-ui`.
+- Scope: locations list (name, type, time zone, currency, active/inactive), create, edit, deactivate with an in-page confirmation and reactivate (supported by the existing `PUT /api/locations/{id}` `status`); English and Arabic with right-to-left layout; loading, empty, validation and error states. Locations are never physically deleted.
+- Uses the existing API unchanged; no backend change in this slice. Authorization stays as it is (`location.manage` for create/update, location-limited members see only their locations); a location-limited administrator is told that a new location may not appear in their list, and no access is granted automatically.
+- Location type: UI options Restaurant, Hotel, Café, Shop, Other and Not set (translated); the backend contract stays free text and unknown existing values are kept and shown as stored. Time zone: searchable IANA list, preselected from the browser's time zone and always changeable (the browser's zone is not assumed to be the location's); *product owner 2026-12-08:* a MenuX combobox with a fixed-height scrolling panel replaces the browser's full-height suggestion list (current UTC offsets, "Suggested" group from the browser's zone and zones of the business's other locations, keyboard and screen-reader support). Slug: suggested from the name, editable and validated against the API rules on creation, read-only afterwards, with a note that it is used in guest-facing links; Arabic names do not block entering a Latin slug. Currency shown read-only (one currency per tenant).
+- The menu editor's Locations tab shows an "Inactive" chip; menu-location assignment behaviour is unchanged. Preventing inactive locations from serving published menus stays week-6 publishing work.
+- Not included: publishing, QR codes. The timeline extension is accepted under C5; no scope and no protected tests are cut; no decision or ADR status changed.
+
 ### 1f. Week-3 closing decisions (product owner, 2026-12-06)
 
 Stated by the product owner in writing on 2026-12-06, after a written proposal for each. Not changed: C1 for the remaining P-items, ADR-17 (Proposed), ADR-10 (Proposed), legal items L1–L7.
@@ -174,7 +182,7 @@ Stated by the product owner in writing on 2026-12-06, after a written proposal f
 |-------------|---------------------------------------------------|
 | 2 | **Decided 2026-11-21 (§1d):** C5 roadmap weeks 2–12; ADR-06 (P3, P11); ADR-18 rewritten to SQS via outbox relay (supersedes P8, F1); P13/U4; P16/U7 |
 | 3 | **Decided 2026-12-02 (§1e):** ADR-09 (P5, TI-1…13, F5); C4 + ADR-19 (US pilot → UAE launch, market packs — F6, F7); P12/U3; P14/U5; U10. **ADR-17 stays Proposed** (region decision: see the "Pilot" row) |
-| 4 | **Decided 2026-12-06 (§1g):** P15/U6 (schedules + date overrides, sold-out via publish); P2 for the admin app (ADR-05 itself stays Proposed); T9; F4; wider week-4 UI scope; schedule rules. **F3 decided 2026-12-06 (§1f).** |
+| 4 | **Decided 2026-12-06 (§1g):** P15/U6 (schedules + date overrides, sold-out via publish); P2 for the admin app (ADR-05 itself stays Proposed); T9; F4; wider week-4 UI scope; schedule rules. **F3 decided 2026-12-06 (§1f).** Slice (f) Locations screen added 2026-12-07 (D4-8). |
 | 5 | ADR-10 (publishing — P6, PUB-1…14, F4); P17/U11 (no approval workflow); ADR-04 (static guest path, manifest TTL — P1, P9) |
 | 6 | ADR-11 (QR, rate limits, alarm-only blocking — P7, P10) |
 | 7 | ADR-05 public app (P2) |

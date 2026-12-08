@@ -672,6 +672,9 @@
                       <span class="grow"
                         ><bdi>{{ location.name }}</bdi></span
                       >
+                      @if (location.status === 'inactive') {
+                        <span class="chip">{{ 'locations.status.inactive' | t }}</span>
+                      }
                       <span class="muted small" dir="ltr">{{ location.timezone }}</span>
                     </label>
                   </li>
