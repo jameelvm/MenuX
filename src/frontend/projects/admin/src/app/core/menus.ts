@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
+import type { Location } from './locations';
 import { SaveResult, toSaveFailure } from './catalog';
 import { Localized } from './localized';
 import { Money } from './money';
@@ -84,15 +85,7 @@ export interface ItemPlacement {
   readonly soldOut: boolean;
 }
 
-export interface Location {
-  readonly id: string;
-  readonly slug: string;
-  readonly name: string;
-  readonly locationType: string | null;
-  readonly timezone: string;
-  readonly currency: string;
-  readonly status: string;
-}
+export type { Location } from './locations';
 
 export type MenuResult = SaveResult<MenuDraft>;
 
