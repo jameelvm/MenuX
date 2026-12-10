@@ -48,7 +48,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **Context:** the Rev 0.1 challenge (doc 06 §2) is kept. Its costs are accepted, with the mitigations in doc 06 §2.5.
 
 ### ADR-04: Customers read static projections, never the database
-- **Status:** Proposed (Rev 0.3 draft; recommended with amendments, pending confirmation).
+- **Status:** **Accepted** (product owner, 2026-12-09; P1, P9; doc 13 §1h, D5-4), with the Rev 0.3 amendments below.
 - **Decision:** The full guest path is static: CloudFront serves the app shell, QR and route files, location manifests and content-addressed snapshots from S3. MVP-1 has no public API endpoint. DynamoDB holds the authoritative state; every public file is a rebuildable projection.
 - **Rev 0.3 amendments:** **separate hostnames** for the public menu (no cookies) and the admin app + API (X-5); a cache-control table per file type (doc 04 §4.1); **TTL-based manifest refresh (~30 s)** with invalidation only on revocation, slug rename, suspension and deletion (PUB-12); the CloudFront Function rejects malformed QR codes at the edge.
 
@@ -80,9 +80,11 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **TI-5 restated for ADR-18 (2026-12-02):** no DynamoDB Streams in MVP-1. Purge deletes write no outbox records, so they trigger nothing downstream, and every SQS handler drops messages for tenants that aren't `active`. If Streams are introduced later, their consumers must ignore `REMOVE` records for non-active tenants and for TTL deletions.
 
 ### ADR-10: Authoritative publication pointer + publish state machine
-- **Status:** Proposed (Rev 0.3 draft, with PUB-1 … PUB-14; pending confirmation).
+- **Status:** **Accepted** (product owner, 2026-12-09; P6, with PUB-1 … PUB-14 and F4; doc 13 §1h, D5-1), including the publish-race mechanism D5-2 and the retention decision D5-5 below.
 - **Decision:** `T#{t}#M#{m} / CURRENT` is the single source of truth for what is live. A per-menu `ACTIVEJOB` lock serializes PUBLISH, ROLLBACK and UNPUBLISH jobs. The commit is one transaction (tenant guard, pointer, immutable full-state version, location index, job, lock release, outbox event). Per-location `MANIFEST` state drives rebuilding of manifests, which are rebuilt under a lease. Full design: doc 04 §4.1, doc 07 §3.3.
-- **Week-5 requirement (F3 approved 2026-12-06, doc 13 §1f D3-6):** catalog change events set `hasUnpublishedChanges` on menus, but catalog edits don't change a menu's `draftVersion`. The publish commit must not clear an unpublished-change indication raised by a catalog change that happened during the publish (for example by comparing a per-menu catalog-change marker with the snapshot's start). Protected test: doc 10 §12.2 item 4.
+- **Week-5 requirement (F3 approved 2026-12-06, doc 13 §1f D3-6):** catalog change events set `hasUnpublishedChanges` on menus, but catalog edits don't change a menu's `draftVersion`. The publish commit must not clear an unpublished-change indication raised by a catalog change that happened during the publish. Protected test: doc 10 §12.2 item 4.
+- **Publish-race mechanism (approved 2026-12-09, doc 13 §1h D5-2):** a per-menu `changeSeq` on the menu header, incremented by every draft edit and by the F3 `CatalogChangeHandler`; the job captures `sourceChangeSeq` before reading catalog data; the Publishing commit writes only the Publishing table and emits `MenuPublicationCommitted` with `sourceChangeSeq`; the Menus module clears `hasUnpublishedChanges` only with the condition `changeSeq = sourceChangeSeq`. Only PUBLISH clears the flag. Publishing never writes the Menus table.
+- **Version retention (approved 2026-12-09, D5-5; implementation deferred):** keep `CURRENT`, the latest 10 versions regardless of age and every version from the last 12 months; a version is eligible only when outside the latest 10 **and** older than 12 months. `VER#` metadata and audit history are kept (`snapshotPurged`); no rollback to a purged snapshot. Safety rules and timing: doc 04 §4.1.
 - **Rev 0.3 note (updated 2026-11-21):** per-location serialization uses a lease on the `MANIFEST` item, not an SQS FIFO queue. ADR-18 (accepted) uses SQS **standard** queues, so the lease stays and PUB-2 (the FIFO dedup-ID defect) stays resolved by not using FIFO.
 
 ### ADR-11: QR identifiers and rate limiting

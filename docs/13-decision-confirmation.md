@@ -6,7 +6,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 >
 > The §4 changes have been drafted into docs 01–11 as proposals (Rev 0.3 draft); they take effect only after confirmation.
 >
-> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. **Week-3 closing decisions 2026-12-06 (§1f):** F3 (catalog change events), T10 (presigned POST in the AWS phase), upload policy, market-pack values stay assumptions. **Week-4 gate decided 2026-12-06 (§1g):** P15/U6, P2 (admin app), T9, F4, wider week-4 UI scope, schedule rules; ADR-05 stays Proposed. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
+> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. **Week-3 closing decisions 2026-12-06 (§1f):** F3 (catalog change events), T10 (presigned POST in the AWS phase), upload policy, market-pack values stay assumptions. **Week-4 gate decided 2026-12-06 (§1g):** P15/U6, P2 (admin app), T9, F4, wider week-4 UI scope, schedule rules; ADR-05 stays Proposed. **Week-5 gate decided 2026-12-09 (§1h):** ADR-10 accepted with the `changeSeq` publish-race mechanism, P17/U11, ADR-04 accepted, version retention (b) with cleanup deferred. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
 
 ---
 
@@ -14,15 +14,15 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 
 | # | Decision | Reference | Note |
 |---|----------|-----------|------|
-| P1 | ADR-04 static public projections, **with doc 12 changes** | doc 12 §2 | Separate hostnames (X-5), cache-control table |
+| P1 | **Approved 2026-12-09 (§1h, D5-4).** ADR-04 static public projections, **with doc 12 changes** | doc 12 §2 | Separate hostnames (X-5), cache-control table |
 | P2 | **Approved for the admin app 2026-12-06 (§1g, D4-2); public guest app open until week 7.** ADR-05 static Angular shell + CSR, **with changes** | doc 12 §2 | Runtime UI dictionaries (`en` + `ar`), in-app browser matrix; **Arabic/RTL from day one** (draft 2026-11-21) |
 | P3 | **Approved 2026-11-21.** ADR-06 Fargate + Cognito (Keycloak locally), **with changes** | doc 12 §2 | Provider-neutral identity columns (X-2), token contract tests |
 | P4 | ADR-08 AI suggestions need human approval, **with changes** | doc 12 §2 | No allergen inference; AI inputs under the tenant prefix |
 | P5 | **Approved 2026-12-02 (§1e, D3-1).** ADR-09 TenantIndex deletion, **with TI-1…TI-13** and F5 | doc 12 §3 | TI-5 restated for ADR-18 (no Streams) |
-| P6 | ADR-10 authoritative pointer, **with PUB-1…PUB-8** | doc 12 §4 | |
+| P6 | **Approved 2026-12-09 (§1h, D5-1, D5-2).** ADR-10 authoritative pointer, **with PUB-1…PUB-8** | doc 12 §4 | |
 | P7 | ADR-11 QR IDs + rate limiting, **with changes** | doc 12 §2 | Edge format check; WAF in `us-east-1` |
 | P8 | ~~Poller-only job dispatch (PUB-9)~~ **Superseded 2026-11-21 by ADR-18 (Amazon SQS via outbox relay).** | doc 12 §4.3 | Streams → Pipes dropped from MVP-1 |
-| P9 | TTL-based manifest refresh, ~30 s (PUB-12) | doc 12 §4.4 | Invalidate only on revoke, rename and suspension |
+| P9 | **Approved 2026-12-09 (§1h, D5-4).** TTL-based manifest refresh, ~30 s (PUB-12) | doc 12 §4.4 | Invalidate only on revoke, rename and suspension |
 | P10 | QR automatic IP blocking → phase 2; alarms in MVP-1 | doc 12 §2 ADR-11 | |
 | P11 | **Approved 2026-11-21.** BFF cookie session for the admin portal (T2) | doc 12 §2 ADR-06 | |
 | P12 | **Approved 2026-12-02 (§1e, D3-3).** U3: reuse items across menus; per-menu price override; no location pricing | doc 12 §6 | Location pricing phase 2 |
@@ -30,7 +30,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 | P14 | **Approved 2026-12-02 (§1e, D3-4).** U5: multilingual model; up to 4 extra languages, entered manually; no AI translation | doc 12 §6 | **Arabic + English end to end in MVP-1**, including right-to-left; full multi-language admin UI required before the UAE launch |
 | P15 | **Approved 2026-12-06 (§1g, D4-1).** U6: schedules in MVP-1; real-time sold-out in phase 2 (sold-out flag via publish) | doc 12 §6 | **Plus date-range overrides** (Ramadan, holidays) (draft 2026-11-21) |
 | P16 | **Approved 2026-11-21.** U7: SaaS billing deferred; static plan limits + `tenants.plan_key` | doc 12 §6 | |
-| P17 | U11: no publish approval workflow | doc 12 §6 | |
+| P17 | **Approved 2026-12-09 (§1h, D5-3).** U11: no publish approval workflow | doc 12 §6 | |
 | P18 | Ordering, online payments, SaaS billing outside MVP-1 | ADR-12, doc 12 §8 | Already accepted for ordering/payments; billing confirmed as deferred |
 | P19 | AI menu import as the first AI capability, **behind human review** (ADR-15) | ADR-08, ADR-15 | Supported. **Timing: phase 2** (2026-11-21), together with the Claude API integration. |
 | P20 | U12: **about 20 h/week**. Learning priorities: (1) DynamoDB + consistency, (2) AWS + Terraform, (3) Angular, (4) security fundamentals, (5) testing, CI/CD, observability, production readiness | doc 10 §12 | Provided 2026-11-21 |
@@ -118,6 +118,33 @@ Restated by Claude and confirmed by the product owner **exactly as written** bel
 
 *Follow-up approval (product owner, 2026-12-02, after the review of the recorded decisions):* the per-menu `priceOverride` on placements and the modifier `priceDelta` use the same `{ amount, currency }` price object (doc 07 §2).
 
+### 1h. Week-5 gate decisions (product owner, 2026-12-09)
+
+Proposed by Claude in writing on 2026-12-08 (publish race, version retention, week-5 gate) and decided by the product owner in writing on 2026-12-09. Not changed: C1 for the remaining P-items, ADR-05 (Proposed), ADR-11 (Proposed, week 6), ADR-17 (Proposed), F2, legal items L1–L7.
+
+**D5-1 — ADR-10 (P6, PUB-1…14, F4) → Accepted**, including the publish-race mechanism in D5-2. Full design: doc 04 §4.1, doc 07 §3.3.
+
+**D5-2 — Publish-race protection (F3 week-5 requirement) → Approved: `changeSeq`**
+- The menu header (Menus table) carries `changeSeq`, a counter that only increases. It is incremented by **every draft edit** (inside the existing M3 transaction, with `hasUnpublishedChanges = true`) and by the **F3 `CatalogChangeHandler`** when it processes a catalog event (`ADD changeSeq 1 SET hasUnpublishedChanges = true`, still `attribute_exists`). This amends the F3 implementation note of 2026-12-06 (D3-6): the handler still never changes `META` or `draftVersion`, so a catalog change never causes an editor `409`.
+- The publish job reads the header consistently and captures `sourceChangeSeq` **before reading any catalog data** (order: `META` v1 → header and menu partition, where `sourceChangeSeq` is taken → `META` v2 → catalog items). It is stored on the job and `VER#n` and carried in `MenuPublicationCommitted`.
+- **Module ownership is preserved:** the Publishing commit writes only the Publishing table. Publishing never writes the Menus table; it reads Menus data only through the Menus contract.
+- The Menus module clears the flag **only** by handling `MenuPublicationCommitted`, with the conditional update `SET hasUnpublishedChanges = false, publishedChangeSeq = :s CONDITION attribute_exists(PK) AND changeSeq = :s` (a header without `changeSeq` counts as 0). A failed condition means something changed after the snapshot started; the flag stays `true` and nothing else happens. Only PUBLISH can clear the flag; ROLLBACK and UNPUBLISH never clear it.
+- Every possible error is on the safe side: the flag may show "unpublished changes" when the content is already live (fixed by the next publish), never the reverse. The flag clears a few seconds after the commit (outbox → SQS → handler); while a job runs, the editor shows the job status.
+- **Protected tests (doc 10 §12.2 item 4), kept and extended:** a catalog change during the build leaves the flag `true` after the publish completes (step-controlled worker, not timing); no change during the build clears it; delayed catalog events (after the commit event), duplicate and out-of-order commit events and duplicate catalog events never cause a wrong clear; a draft edit during the build is SUPERSEDED; and a table-driven test runs every ordering of {capture, catalog commit, catalog event handled, publish commit, clear handled} and checks that a live snapshot missing the latest catalog data always leaves the flag `true`. Failure injection at each step stays as listed in §12.2 item 4.
+
+**D5-3 — P17 / U11 → Approved:** no publish approval workflow in MVP-1. Anyone with the `menu.publish` permission publishes directly (FR-MENU-11). A later `PENDING_APPROVAL` state remains possible without redesign.
+
+**D5-4 — ADR-04 (P1, P9) → Accepted:** static guest delivery from S3/CloudFront (no public API in MVP-1, DynamoDB authoritative, every public file a rebuildable projection); separate cookie-less public hostname (X-5); cache-control table per file type; TTL-based manifest refresh (~30 s) with invalidation only on revocation, slug rename, suspension and deletion (PUB-12); malformed QR codes rejected at the edge.
+
+**D5-5 — Published-version retention → Approved (option b); implementation deferred**
+- **Retained:** the version referenced by `CURRENT`; the **latest 10** published versions of each menu regardless of age; and **any version published within the last 12 months**. A version becomes eligible for cleanup only when it is **both** outside the latest 10 **and** older than 12 months.
+- **Kept after cleanup:** the `VER#n` metadata item (marked `snapshotPurged = true` with the purge date) and the publication audit history (PostgreSQL audit log, its own retention). Purged versions are clearly marked and **rollback to a purged snapshot is not offered**; old versions are never rebuilt from the current catalog.
+- **Safety requirements:** never delete the snapshot referenced by `CURRENT`, by any retained `VER#`, or by an active publish/rollback operation (snapshots are content-addressed and can be shared, so deletion requires "no reference"); never clean a menu that has an `ACTIVEJOB`; 7-day grace period before deleting a snapshot object (cached manifests and open guest pages); asynchronous (SQS job), tenant-scoped, retry-safe; never runs for a tenant being deleted (ADR-09 purge handles that). Cleanup must never affect the currently served menu.
+- **Deferred:** no cleanup in week 5. Implemented as a later slice (with the week-6 reconciler or the week-8 tenant-deletion work; slice and branch confirmed then). S3 lifecycle rules (expiry of noncurrent object versions, e.g. overwritten manifests and delete markers, doc 09 §4.4) go into the AWS Terraform phase.
+- Recorded as a documented decision amending doc 04 §4.1 "Snapshot cleanup" (replacing the undecided "last 50" placeholder); **no new ADR**.
+
+**D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
+
 ### 1g. Week-4 gate decisions (product owner, 2026-12-06)
 
 Restated by Claude and confirmed by the product owner **exactly as written** below. Not changed: C1 for the remaining P-items, ADR-05 (Proposed), ADR-10, ADR-11, ADR-17, F2, legal items L1–L7.
@@ -183,7 +210,7 @@ Stated by the product owner in writing on 2026-12-06, after a written proposal f
 | 2 | **Decided 2026-11-21 (§1d):** C5 roadmap weeks 2–12; ADR-06 (P3, P11); ADR-18 rewritten to SQS via outbox relay (supersedes P8, F1); P13/U4; P16/U7 |
 | 3 | **Decided 2026-12-02 (§1e):** ADR-09 (P5, TI-1…13, F5); C4 + ADR-19 (US pilot → UAE launch, market packs — F6, F7); P12/U3; P14/U5; U10. **ADR-17 stays Proposed** (region decision: see the "Pilot" row) |
 | 4 | **Decided 2026-12-06 (§1g):** P15/U6 (schedules + date overrides, sold-out via publish); P2 for the admin app (ADR-05 itself stays Proposed); T9; F4; wider week-4 UI scope; schedule rules. **F3 decided 2026-12-06 (§1f).** Slice (f) Locations screen added 2026-12-07 (D4-8). |
-| 5 | ADR-10 (publishing — P6, PUB-1…14, F4); P17/U11 (no approval workflow); ADR-04 (static guest path, manifest TTL — P1, P9) |
+| 5 | **Decided 2026-12-09 (§1h):** ADR-10 accepted (P6, PUB-1…14, F4) with the `changeSeq` publish-race mechanism (D5-2); P17/U11 (no approval workflow); ADR-04 accepted (static guest path, manifest TTL — P1, P9); version retention option (b), implementation deferred (D5-5) |
 | 6 | ADR-11 (QR, rate limits, alarm-only blocking — P7, P10) |
 | 7 | ADR-05 public app (P2) |
 | 9 | Test deployments in `us-east-1` (decided 2026-11-21, doc 10 §12.6); G2 pilot-account choice (recommended by then) |
