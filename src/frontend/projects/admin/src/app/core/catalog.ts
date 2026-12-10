@@ -135,10 +135,23 @@ export class CatalogApi {
     return this.settingsCache.settings;
   }
 
-  listItems(status: CatalogStatus, cursor: string | null, limit = 50): Promise<ItemPage> {
+  /**
+   * One page of items by status, in name order. With `query`, only items whose name in any language
+   * contains it, searched over the whole catalog by the API (doc 07 C9); a page may then hold fewer
+   * items than `limit`, or none, and still have a cursor when part of the catalog is left to search.
+   */
+  listItems(
+    status: CatalogStatus,
+    cursor: string | null,
+    limit = 50,
+    query = '',
+  ): Promise<ItemPage> {
     const params: Record<string, string> = { status, limit: String(limit) };
     if (cursor) {
       params['cursor'] = cursor;
+    }
+    if (query.trim()) {
+      params['q'] = query.trim();
     }
     return firstValueFrom(this.http.get<ItemPage>(`${BASE}/items`, { params }));
   }

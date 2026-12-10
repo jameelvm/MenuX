@@ -15,7 +15,13 @@ public static class NameNormalizer
 
     private const char Tatweel = 'ـ';
 
-    public static string Normalize(string name)
+    public static string Normalize(string name) => Truncate(Fold(name));
+
+    /// <summary>
+    /// The same F6 rules without the 100-code-point truncation: used to match search text against whole
+    /// names (catalog search, doc 07 C9), so a match late in a long name is not lost.
+    /// </summary>
+    public static string Fold(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         var decomposed = name.Normalize(NormalizationForm.FormKC).ToLowerInvariant().Normalize(NormalizationForm.FormD);
@@ -45,7 +51,7 @@ public static class NameNormalizer
             builder.Append(Unify(c));
         }
 
-        return Truncate(builder.ToString().Normalize(NormalizationForm.FormC));
+        return builder.ToString().Normalize(NormalizationForm.FormC);
     }
 
     /// <summary>Alef variants → alef; alef maqsura and Farsi yeh → yeh; ta marbuta → heh.</summary>

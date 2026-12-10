@@ -15,11 +15,18 @@ public static class CatalogItemEndpoints
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 100;
 
+    /// <summary>Items examined per search request at most (doc 07 C9); the cursor continues after that.</summary>
+    public const int SearchExamineCap = 1000;
+
+    /// <summary>Longest accepted search text (characters, before F6 folding).</summary>
+    public const int MaxQueryLength = 100;
+
     public static RouteGroupBuilder MapCatalogItemEndpoints(this RouteGroupBuilder catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         catalog.MapGet("/items", ListAsync).RequireTenant()
-            .WithName("ListCatalogItems").WithSummary("Items by status, sorted by name; paged with an opaque cursor")
+            .WithName("ListCatalogItems")
+            .WithSummary("Items by status, sorted by name; paged with an opaque cursor. Optional q: items whose name in any language contains the text (F6-normalized), examining at most 1,000 items per request")
             .Produces<ItemPageResponse>().ProducesValidationProblem();
         catalog.MapGet("/items/{itemId:guid}", GetAsync).RequireTenant()
             .WithName("GetCatalogItem").WithSummary("One catalog item")
@@ -39,7 +46,13 @@ public static class CatalogItemEndpoints
         return catalog;
     }
 
-    private static async Task<IResult> ListAsync(string? status, int? limit, string? cursor, CatalogItemService items, CancellationToken ct)
+    /// <summary>
+    /// Lists items by status; with <paramref name="q"/>, only items whose name in any language contains the
+    /// F6-folded text. A cursor from a search only continues the same search (same status and folded text).
+    /// An empty or blank <paramref name="q"/> (also after folding) lists as without it.
+    /// </summary>
+    private static async Task<IResult> ListAsync(
+        string? status, int? limit, string? cursor, string? q, CatalogItemService items, CancellationToken ct)
     {
         status ??= CatalogStatus.Active;
         var size = limit ?? DefaultPageSize;
@@ -48,9 +61,17 @@ public static class CatalogItemEndpoints
             return CatalogEndpoints.QueryProblem("query", $"status: active or archived; limit: 1–{MaxPageSize}.");
         }
 
+        if (q is { Length: > MaxQueryLength })
+        {
+            return CatalogEndpoints.QueryProblem("q", $"At most {MaxQueryLength} characters.");
+        }
+
+        var folded = string.IsNullOrWhiteSpace(q) ? string.Empty : NameNormalizer.Fold(q);
         try
         {
-            var (page, next) = await items.ListAsync(status, size, cursor, ct);
+            var (page, next) = folded.Length == 0
+                ? await items.ListAsync(status, size, cursor, ct)
+                : await items.SearchAsync(status, folded, size, SearchExamineCap, cursor, ct);
             return Results.Ok(new ItemPageResponse([.. page.Select(ItemResponse.From)], next));
         }
         catch (InvalidCursorException)
