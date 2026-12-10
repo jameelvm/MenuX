@@ -360,6 +360,7 @@ None of these defaults is applied until you confirm it.
 - **Needs your confirmation:** yes.
 
 ### U11 — Publish approval workflow
+- **Approved 2026-12-09 (doc 13 §1h, D5-3):** no approval workflow; anyone with `menu.publish` publishes directly.
 - **Default:** **No approval workflow in MVP-1.** Control comes from the `menu.publish` permission (Owner/Admin by default; Editor configurable).
 - **Data model:** none.
 - **Effort:** none extra.
