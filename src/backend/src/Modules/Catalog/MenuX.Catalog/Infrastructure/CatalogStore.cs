@@ -60,6 +60,86 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
         return ([.. (page.Items ?? []).Select(ToItem)], next);
     }
 
+    /// <summary>
+    /// C9 (doc 07, product owner 2026-12-08): items by status whose name in any language contains the
+    /// F6-folded search text. Same tenant-scoped GSI1 Query as <see cref="ListItemsAsync"/> (no Scan, no
+    /// index, no stored search field); matching happens here. Reads in name order until <paramref name="limit"/>
+    /// matches or <paramref name="examineCap"/> examined items, whichever comes first. The cursor is the key
+    /// of the last item examined (matching or not) and is bound to the tenant, status and folded text.
+    /// </summary>
+    public async Task<(IReadOnlyList<CatalogItem> Items, string? Cursor)> SearchItemsAsync(
+        string status, string foldedQuery, int limit, int examineCap, string? cursor, CancellationToken ct)
+    {
+        var gsi1Pk = StatusPartition(status);
+        var queryHash = QueryHash(foldedQuery);
+        var start = cursor is null ? null : DecodeCursor(cursor, gsi1Pk, queryHash);
+        var matches = new List<CatalogItem>(limit);
+        var examined = 0;
+        Dictionary<string, AttributeValue>? lastExamined = null;
+        var exhausted = false;
+        while (matches.Count < limit && examined < examineCap)
+        {
+            var page = await dynamo.QueryAsync(new QueryRequest
+            {
+                TableName = TableName,
+                IndexName = DynamoKeys.Gsi1Index,
+                KeyConditionExpression = "#p = :p",
+                ExpressionAttributeNames = new Dictionary<string, string> { ["#p"] = DynamoKeys.Gsi1Pk },
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":p"] = new(gsi1Pk) },
+                ExclusiveStartKey = start,
+                Limit = Math.Min(SearchReadPage, examineCap - examined),
+            }, ct).ConfigureAwait(false);
+
+            var items = page.Items ?? [];
+            var processed = 0;
+            foreach (var raw in items)
+            {
+                examined++;
+                processed++;
+                lastExamined = CursorKey(raw);
+                var item = ToItem(raw);
+                if (item.Name.Values.Any(name => NameNormalizer.Fold(name).Contains(foldedQuery, StringComparison.Ordinal)))
+                {
+                    matches.Add(item);
+                }
+
+                if (matches.Count == limit || examined == examineCap)
+                {
+                    break;
+                }
+            }
+
+            if (page.LastEvaluatedKey is not { Count: > 0 })
+            {
+                // DynamoDB says nothing follows this page: finished if every item on it was examined.
+                exhausted = processed == items.Count;
+                break;
+            }
+
+            start = lastExamined ?? page.LastEvaluatedKey;
+        }
+
+        var next = exhausted || lastExamined is null ? null : EncodeCursor(lastExamined, queryHash);
+        return (matches, next);
+    }
+
+    /// <summary>Items read per search Query call (the request-level cap still applies).</summary>
+    private const int SearchReadPage = 200;
+
+    /// <summary>The GSI1 key of a returned item (base-table key + index key), as DynamoDB pages from it.</summary>
+    private static Dictionary<string, AttributeValue> CursorKey(Dictionary<string, AttributeValue> item) =>
+        new(StringComparer.Ordinal)
+        {
+            [DynamoKeys.Pk] = item[DynamoKeys.Pk],
+            [DynamoKeys.Sk] = item[DynamoKeys.Sk],
+            [DynamoKeys.Gsi1Pk] = item[DynamoKeys.Gsi1Pk],
+            [DynamoKeys.Gsi1Sk] = item[DynamoKeys.Gsi1Sk],
+        };
+
+    /// <summary>Binds a search cursor to its text without putting the text in the cursor.</summary>
+    private static string QueryHash(string foldedQuery) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(foldedQuery)))[..16];
+
     /// <summary>Creates the item and its change event in one transaction (F3).</summary>
     public Task CreateItemAsync(CatalogItem item, string defaultLanguage, CatalogChange change, CancellationToken ct) =>
         writer.TransactAsync([writer.Create(CatalogTable.Name, ItemKey(item.Id), ItemAttributes(item, defaultLanguage)), Event(change)], cancellationToken: ct);
@@ -225,12 +305,26 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
 
     // ---------------------------------------------------------------- cursor
 
-    private static string EncodeCursor(Dictionary<string, AttributeValue> key) =>
-        Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(key.ToDictionary(k => k.Key, k => k.Value.S, StringComparer.Ordinal)))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    private const string QueryHashField = "q";
+
+    /// <summary>A list cursor (the key), or a search cursor (the key plus the hash of the folded text).</summary>
+    private static string EncodeCursor(Dictionary<string, AttributeValue> key, string? queryHash = null)
+    {
+        var values = key.ToDictionary(k => k.Key, k => k.Value.S, StringComparer.Ordinal);
+        if (queryHash is not null)
+        {
+            values[QueryHashField] = queryHash;
+        }
+
+        return Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(values)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
 
     /// <summary>Decodes a cursor and checks it belongs to this tenant's list (a cursor only sets a start position).</summary>
-    private Dictionary<string, AttributeValue> DecodeCursor(string cursor, string gsi1Pk)
+    /// <remarks>
+    /// A search cursor only works for the same tenant, status and folded search text; a list cursor only
+    /// without search text. Anything else is rejected.
+    /// </remarks>
+    private Dictionary<string, AttributeValue> DecodeCursor(string cursor, string gsi1Pk, string? queryHash = null)
     {
         try
         {
@@ -238,6 +332,12 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
             base64 = base64.PadRight(base64.Length + ((4 - (base64.Length % 4)) % 4), '=');
             var values = JsonSerializer.Deserialize<Dictionary<string, string>>(Convert.FromBase64String(base64))
                 ?? throw new InvalidCursorException();
+            if (values.GetValueOrDefault(QueryHashField) != queryHash)
+            {
+                throw new InvalidCursorException();
+            }
+
+            values.Remove(QueryHashField);
             if (values.Count != 4
                 || values.GetValueOrDefault(DynamoKeys.Gsi1Pk) != gsi1Pk
                 || values.GetValueOrDefault(DynamoKeys.Pk) != Root

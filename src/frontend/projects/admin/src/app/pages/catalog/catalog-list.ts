@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CatalogApi, CatalogItem, CatalogSettings, CatalogStatus } from '../../core/catalog';
 import { I18n, TranslatePipe } from '../../core/i18n';
@@ -36,6 +36,7 @@ type Thumb =
           id="search"
           type="search"
           [placeholder]="'catalog.search' | t"
+          maxlength="100"
           [value]="query()"
           (input)="search($event)"
         />
@@ -47,8 +48,10 @@ type Thumb =
     }
 
     @if (loading() && items().length === 0) {
-      <p class="muted" role="status">{{ 'common.loading' | t }}</p>
-    } @else if (items().length === 0 && !error()) {
+      <p class="muted" role="status">
+        {{ (activeQuery() ? 'catalog.searching' : 'common.loading') | t }}
+      </p>
+    } @else if (items().length === 0 && !error() && !activeQuery()) {
       <section class="empty-state">
         <span class="tile-icon" aria-hidden="true">
           <svg
@@ -77,8 +80,8 @@ type Thumb =
         }
       </section>
     } @else {
-      <ul class="item-list">
-        @for (item of visible(); track item.id) {
+      <ul class="item-list" [attr.aria-busy]="loading()">
+        @for (item of items(); track item.id) {
           <li>
             <a class="item-row" [routerLink]="['/catalog', item.id]">
               @switch (thumb(item).kind) {
@@ -161,20 +164,35 @@ type Thumb =
             </a>
           </li>
         } @empty {
-          <li class="muted">{{ 'catalog.noMatch' | t }}</li>
+          @if (!error()) {
+            <li class="muted" role="status">
+              @if (cursor()) {
+                {{ 'catalog.searchPartial' | t }}
+              } @else {
+                {{ 'catalog.noMatch' | t: { query: activeQuery() } }}
+              }
+            </li>
+          }
         }
       </ul>
       @if (cursor()) {
         <div class="load-more">
           <button type="button" class="btn" (click)="loadMore()" [disabled]="loading()">
-            {{ (loading() ? 'common.loading' : 'catalog.loadMore') | t }}
+            {{
+              (loading()
+                ? 'common.loading'
+                : activeQuery() && items().length === 0
+                  ? 'catalog.searchMore'
+                  : 'catalog.loadMore'
+              ) | t
+            }}
           </button>
         </div>
       }
     }
   `,
 })
-export class CatalogList implements OnInit {
+export class CatalogList implements OnInit, OnDestroy {
   private readonly catalog = inject(CatalogApi);
   private readonly media = inject(MediaApi);
   private readonly i18n = inject(I18n);
@@ -185,19 +203,16 @@ export class CatalogList implements OnInit {
   protected readonly cursor = signal<string | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
+  /** What is typed in the search box. */
   protected readonly query = signal('');
+  /** The search the shown items belong to (trimmed; '' = the plain list). */
+  protected readonly activeQuery = signal('');
   private readonly settings = signal<CatalogSettings | null>(null);
   private readonly thumbs = signal<Readonly<Record<string, Thumb>>>({});
 
-  /** Client-side filter over the loaded pages (the API has no search yet). */
-  protected readonly visible = computed(() => {
-    const query = this.query().trim().toLocaleLowerCase();
-    return query
-      ? this.items().filter((item) =>
-          Object.values(item.name).some((name) => name.toLocaleLowerCase().includes(query)),
-        )
-      : this.items();
-  });
+  /** Each request gets a number; a response is applied only if no newer request started meanwhile. */
+  private request = 0;
+  private debounce: ReturnType<typeof setTimeout> | undefined;
 
   async ngOnInit(): Promise<void> {
     try {
@@ -209,15 +224,30 @@ export class CatalogList implements OnInit {
     await this.load(true);
   }
 
+  ngOnDestroy(): void {
+    clearTimeout(this.debounce);
+  }
+
   protected show(status: CatalogStatus): void {
     if (status !== this.status()) {
       this.status.set(status);
+      clearTimeout(this.debounce);
+      this.activeQuery.set(this.query().trim());
       void this.load(true);
     }
   }
 
+  /** Searches the whole catalog on the server ~300 ms after typing stops (doc 07 C9). */
   protected search(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
+    clearTimeout(this.debounce);
+    this.debounce = setTimeout(() => {
+      const query = this.query().trim();
+      if (query !== this.activeQuery()) {
+        this.activeQuery.set(query);
+        void this.load(true);
+      }
+    }, SEARCH_DELAY_MS);
   }
 
   protected loadMore(): void {
@@ -271,22 +301,35 @@ export class CatalogList implements OnInit {
     return thumb.kind === 'image' ? thumb.url : null;
   }
 
+  /** A reset starts the list again (status or search changed); otherwise the next page is appended. */
   private async load(reset: boolean): Promise<void> {
+    const request = ++this.request;
     this.loading.set(true);
     this.error.set(false);
-    const status = this.status();
+    if (reset) {
+      this.cursor.set(null);
+    }
     try {
-      const page = await this.catalog.listItems(status, reset ? null : this.cursor());
-      if (status !== this.status()) {
-        return; // the filter changed while loading
+      const page = await this.catalog.listItems(
+        this.status(),
+        reset ? null : this.cursor(),
+        PAGE_SIZE,
+        this.activeQuery(),
+      );
+      if (request !== this.request) {
+        return; // a newer status, search or page request replaced this one
       }
       this.items.set(reset ? page.items : [...this.items(), ...page.items]);
       this.cursor.set(page.nextCursor);
       void this.loadThumbs(page.items);
     } catch {
-      this.error.set(true);
+      if (request === this.request) {
+        this.error.set(true);
+      }
     } finally {
-      this.loading.set(false);
+      if (request === this.request) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -306,6 +349,9 @@ export class CatalogList implements OnInit {
     );
   }
 }
+
+const PAGE_SIZE = 50;
+const SEARCH_DELAY_MS = 300;
 
 function toThumb(lookup: AssetLookup): Thumb {
   if (lookup === 'missing') {

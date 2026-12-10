@@ -1020,7 +1020,7 @@
         "tags": [
           "Catalog"
         ],
-        "summary": "Items by status, sorted by name; paged with an opaque cursor",
+        "summary": "Items by status, sorted by name; paged with an opaque cursor. Optional q: items whose name in any language contains the text (F6-normalized), examining at most 1,000 items per request",
         "operationId": "ListCatalogItems",
         "parameters": [
           {
@@ -1044,6 +1044,13 @@
           },
           {
             "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
             "in": "query",
             "schema": {
               "type": "string"

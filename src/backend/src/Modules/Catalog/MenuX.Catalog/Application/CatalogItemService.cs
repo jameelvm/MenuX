@@ -20,6 +20,11 @@ public sealed class CatalogItemService(CatalogStore store, CatalogProfileProvide
     public Task<(IReadOnlyList<CatalogItem> Items, string? Cursor)> ListAsync(string status, int limit, string? cursor, CancellationToken ct) =>
         store.ListItemsAsync(status, limit, cursor, ct);
 
+    /// <summary>C9: items whose name in any language contains <paramref name="foldedQuery"/> (already F6-folded).</summary>
+    public Task<(IReadOnlyList<CatalogItem> Items, string? Cursor)> SearchAsync(
+        string status, string foldedQuery, int limit, int examineCap, string? cursor, CancellationToken ct) =>
+        store.SearchItemsAsync(status, foldedQuery, limit, examineCap, cursor, ct);
+
     public async Task<CatalogResult<CatalogItem>> CreateAsync(ItemRequest request, CancellationToken ct)
     {
         var profile = await profiles.GetAsync(ct).ConfigureAwait(false);

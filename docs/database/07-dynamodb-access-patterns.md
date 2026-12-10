@@ -37,7 +37,7 @@ Revision 0.2: tenant enumeration and deletion fixed (§1 principle 9, §7 new); 
 | C6 | Get/list modifier groups for tenant | Admin | Medium |
 | C7 | Get media asset metadata (moved to the Media table, §3.5) | Admin/Worker | Medium |
 | C8 | Enumerate all tenant data for export/deletion (**every table, every partition**, see §7) | Worker | Rare |
-| C9 | Search items by text | Admin | Medium — **see §5** |
+| C9 | Search items by name (any language), whole tenant catalog, paged | Admin | Medium — **see §5** (implemented 2026-12-08) |
 
 ### Menus module
 | # | Access pattern | Actor | Frequency |
@@ -243,7 +243,7 @@ Patterns: **MD1** get asset (`GetItem`); **MD2** create upload session (`PutItem
 ## 5. What DynamoDB does poorly here
 | Need | Problem | Approach |
 |------|---------|----------|
-| C9 Item text search, filters by allergen/price/"no image" | No secondary text search | MVP: load the tenant's item list (C2, cached) and filter in the client/API, fine up to ~2–5k items. Later (T4): OpenSearch Serverless fed by outbox events **(added cost)**. |
+| C9 Item text search, filters by allergen/price/"no image" | No secondary text search | **MVP-1, name search (implemented 2026-12-08, product owner):** `GET /api/catalog/items?status=…&q=…&limit=…&cursor=…`. The same tenant-scoped GSI1 **Query** as C3 (no Scan, no new index, no stored search field, no backfill); the API folds `q` and every language's name with the F6 normalizer (`NameNormalizer.Fold`: F6 without the 100-character truncation) and keeps names containing it. Reads in name order until `limit` matches or **1,000 examined items per request**; the cursor is the GSI1 key of the last examined item (matching or not) plus a hash of the folded text, so it only continues the same tenant, status and normalized search; anything else is 400. A capped page may hold fewer matches than `limit`, or none, and still carry a cursor; no cursor = the end of the catalog. Names only; descriptions are not searched in MVP-1. Without `q` (or blank after folding) the list behaves as before. Cost [D]: one search reads the tenant's status partition up to the cap; fine for the expected catalog size (~100 items, M8 still open). Filters by allergen/price/"no image" not built. Later (T4): OpenSearch Serverless fed by outbox events **(added cost)**, only by a new decision. |
 | Cross-tenant platform reporting | Scans are expensive | DynamoDB export to S3 (incremental) → Athena. |
 | Ad-hoc "where is this modifier used" | Needs another GSI | Add GSI when confirmed; GSIs can be added online. |
 
