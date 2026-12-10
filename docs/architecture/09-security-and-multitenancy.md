@@ -72,7 +72,7 @@ Token handling for the SPA [R]: short-lived access tokens (≤ 15 min), refresh 
 | Layer | Control |
 |-------|---------|
 | **L1 Edge** | WAF managed rules (OWASP core, known bad inputs, IP reputation), rate limiting per IP, geo rules if needed. |
-| **L2 API** | ASP.NET authorization policies per **permission** (`[RequirePermission("menu.publish")]`), plus location scope checks. Default policy = authenticated + tenant resolved. Public endpoints opt out explicitly. |
+| **L2 API** | ASP.NET authorization policies per **permission** (`[RequirePermission("menu.publish")]`), plus location scope checks. Default policy = authenticated + tenant resolved. Public endpoints opt out explicitly. **Menus (D5-8, 2026-12-09):** a location-limited member may change or publish a menu only if all of the menu's locations are in scope (for assignment: the current and the new set; for publishing: the draft's and the live locations). |
 | **L3 Application** | Repositories require `ITenantContext`; EF Core global query filters on `TenantId`; DynamoDB key builders always prefix `T#{tenantId}`. **Architecture tests** fail the build if a repository method takes a tenant ID parameter from callers. |
 | **L4 Database — PostgreSQL** | **Row-Level Security** (below). |
 | **L4 Database — DynamoDB** | IAM fine-grained access with `dynamodb:LeadingKeys` (below). |
