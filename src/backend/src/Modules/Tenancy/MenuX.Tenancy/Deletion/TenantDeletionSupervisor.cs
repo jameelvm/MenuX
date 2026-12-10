@@ -161,12 +161,15 @@ public sealed partial class TenantDeletionSupervisor(
             foreach (var (jobId, tenantId) in completed)
             {
                 // The tenant row stays as status 'deleted' (doc 08 §4.1); sent outbox rows of the tenant are removed.
+                // [D] So are its status events (D5-7), including the 'deleted' one the status trigger writes in this
+                // transaction: their only consumer projects TENANTGUARD, which the purge has already removed.
                 await using var finalize = new NpgsqlCommand(
                     """
                     UPDATE tenancy.tenant_deletion_jobs SET status = 'completed', completed_at = now(), updated_at = now() WHERE id = @job;
                     UPDATE tenancy.tenants SET status = 'deleted', updated_at = now(), row_version = row_version + 1
                         WHERE id = @tenant AND status = 'deleting';
-                    DELETE FROM tenancy.outbox WHERE tenant_id = @tenant AND published_at IS NOT NULL;
+                    DELETE FROM tenancy.outbox WHERE tenant_id = @tenant
+                        AND (published_at IS NOT NULL OR type = 'tenancy.tenant_status_changed');
                     """, connection, transaction);
                 finalize.Parameters.AddWithValue("job", jobId);
                 finalize.Parameters.AddWithValue("tenant", tenantId);

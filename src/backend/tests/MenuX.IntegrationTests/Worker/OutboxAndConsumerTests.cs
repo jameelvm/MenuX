@@ -26,6 +26,7 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
     {
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);
         var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString);
+        var baseline = await CountAsync("tenancy.outbox", tenant); // the new tenant's status event (D5-7)
 
         // Rolled back: the location insert and the outbox row both vanish.
         await using (var scope = worker.Services.CreateAsyncScope())
@@ -37,7 +38,7 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
             // disposed without commit
         }
 
-        Assert.Equal(0L, await CountAsync("tenancy.outbox", tenant));
+        Assert.Equal(baseline, await CountAsync("tenancy.outbox", tenant));
         Assert.Equal(0L, await CountAsync("tenancy.locations", tenant));
 
         // Committed: both are there.
@@ -51,7 +52,7 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
             await uow.CommitAsync(Ct);
         }
 
-        Assert.Equal(1L, await CountAsync("tenancy.outbox", tenant));
+        Assert.Equal(baseline + 1, await CountAsync("tenancy.outbox", tenant));
         Assert.Equal(1L, await CountAsync("tenancy.locations", tenant));
     }
 

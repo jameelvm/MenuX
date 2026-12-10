@@ -50,6 +50,7 @@ public static class WorkerComposition
             .AddIdentityWorker()
             .AddCatalogWorker()
             .AddMenusWorker()
+            .AddPublishingWorker()
             .AddMediaWorker()
             .AddAuditWorker();
         return services;
