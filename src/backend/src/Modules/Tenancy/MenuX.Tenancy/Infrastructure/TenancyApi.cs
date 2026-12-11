@@ -1,12 +1,16 @@
+using System.Globalization;
+using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.Tenancy.Contracts;
+using MenuX.Tenancy.Deletion;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace MenuX.Tenancy.Infrastructure;
 
-internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider services) : ITenancyApi
+internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider services, IOptions<TenantFenceOptions> fenceOptions) : ITenancyApi
 {
     public async Task<TenantState?> GetTenantStateAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
@@ -28,6 +32,194 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
             return new TenantState(
                 tenantId, reader.GetString(0), reader.GetString(1), reader.GetString(2),
                 reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3));
+        }
+    }
+
+    public async Task<TenantStatusSnapshot?> GetTenantStatusAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var (connection, transaction) = await TenantSession.BeginAsync(
+            dataSource, new TenantContextValues(tenantId, null), cancellationToken).ConfigureAwait(false);
+        await using (connection)
+        await using (transaction)
+        {
+            return await ReadStatusAsync(connection, transaction, tenantId, forShare: false, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<TenantFenceResult<T>> RunWhileTenantActiveAsync<T>(
+        Guid tenantId, Func<TenantStatusSnapshot, CancellationToken, Task<T>> action, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var limits = fenceOptions.Value;
+        NpgsqlConnection? connection = null;
+        NpgsqlTransaction? transaction = null;
+        TenantStatusSnapshot? status;
+
+        // Transaction boundary: BEGIN … SELECT … FOR SHARE … [action] … lock check … ROLLBACK (read-only).
+        try
+        {
+            (connection, transaction) = await TenantSession.BeginAsync(
+                dataSource, new TenantContextValues(tenantId, null), cancellationToken).ConfigureAwait(false);
+            await using (var limitsCommand = new NpgsqlCommand(FenceSettingsSql, connection, transaction))
+            {
+                limitsCommand.Parameters.AddWithValue("lock_timeout", Milliseconds(limits.LockTimeout));
+                limitsCommand.Parameters.AddWithValue("hold", Milliseconds(limits.MaxHoldTime));
+                limitsCommand.Parameters.AddWithValue("ka_idle", limits.KeepaliveIdleSeconds.ToString(CultureInfo.InvariantCulture));
+                limitsCommand.Parameters.AddWithValue("ka_interval", limits.KeepaliveIntervalSeconds.ToString(CultureInfo.InvariantCulture));
+                limitsCommand.Parameters.AddWithValue("ka_count", limits.KeepaliveCount.ToString(CultureInfo.InvariantCulture));
+                await limitsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            status = await ReadStatusAsync(connection, transaction, tenantId, forShare: true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is NpgsqlException or TimeoutException && !cancellationToken.IsCancellationRequested)
+        {
+            await DisposeAsync(connection, transaction).ConfigureAwait(false);
+            var reason = ex is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable } ? "lock_timeout" : "status_unreadable";
+            return new TenantFenceResult<T>(TenantFenceOutcome.Unverified, null, default, reason);
+        }
+        catch
+        {
+            await DisposeAsync(connection, transaction).ConfigureAwait(false);
+            throw;
+        }
+
+        try
+        {
+            if (status is not { IsActive: true })
+            {
+                return new TenantFenceResult<T>(TenantFenceOutcome.NotActive, status, default, status?.Status ?? "not_found");
+            }
+
+            T value;
+            try
+            {
+                value = await action(status, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception actionError)
+            {
+                // The action's outcome is the caller's to judge; whether the lock held is ours to report.
+                var lostWhileFailing = await CheckLockAsync(connection!, transaction!, status, limits).ConfigureAwait(false);
+                if (lostWhileFailing is not null)
+                {
+                    throw new TenantFenceLockLostException(status, lostWhileFailing, actionError);
+                }
+
+                throw;
+            }
+
+            var lost = await CheckLockAsync(connection!, transaction!, status, limits).ConfigureAwait(false);
+            return lost is null
+                ? new TenantFenceResult<T>(TenantFenceOutcome.Completed, status, value, null)
+                : new TenantFenceResult<T>(TenantFenceOutcome.CompletedLockLost, status, value, lost);
+        }
+        finally
+        {
+            // Read-only transaction: ending it (or losing the connection) releases the share lock.
+            await DisposeAsync(connection, transaction).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<Guid?> RequestTenantStatusRecheckAsync(Guid tenantId, string reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        var (connection, transaction) = await TenantSession.BeginAsync(
+            dataSource, new TenantContextValues(tenantId, null), cancellationToken).ConfigureAwait(false);
+        await using (connection)
+        await using (transaction)
+        {
+            var current = await ReadStatusAsync(connection, transaction, tenantId, forShare: false, cancellationToken).ConfigureAwait(false);
+            if (current is null)
+            {
+                return null;
+            }
+
+            var id = await OutboxWriter.WriteAsync(connection, transaction, TenancyOutbox.Schema, new OutboundMessage(
+                QueueNames.Events, TenancyEvents.TenantStatusChanged, tenantId,
+                new TenantStatusChangedEvent(tenantId, current.Status, current.StatusVersion, reason)), cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return id;
+        }
+    }
+
+    /// <summary>
+    /// Session limits for the fence transaction only (<c>set_config(…, true)</c> = SET LOCAL): lock wait, hold
+    /// time (the server ends a session idle in this transaction longer than that, releasing the lock) and TCP
+    /// keepalive (the server notices a vanished worker). See <see cref="TenantFenceOptions"/>.
+    /// </summary>
+    internal const string FenceSettingsSql =
+        "SELECT set_config('lock_timeout', @lock_timeout, true), " +
+        "set_config('idle_in_transaction_session_timeout', @hold, true), " +
+        "set_config('tcp_keepalives_idle', @ka_idle, true), " +
+        "set_config('tcp_keepalives_interval', @ka_interval, true), " +
+        "set_config('tcp_keepalives_count', @ka_count, true)";
+
+    /// <summary>
+    /// After the action: proves on the <b>same</b> session and transaction that the share lock was held
+    /// throughout (a session that answers here never ended, so its lock never ended). Returns null if it held,
+    /// otherwise why it didn't. Not cancellable: the answer decides whether the caller must re-check.
+    /// </summary>
+    private static async Task<string?> CheckLockAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, TenantStatusSnapshot status, TenantFenceOptions limits)
+    {
+        try
+        {
+            await using var command = new NpgsqlCommand("SELECT status_version FROM tenancy.tenants WHERE id = @t", connection, transaction)
+            {
+                CommandTimeout = Math.Max(1, (int)Math.Ceiling(limits.VerifyTimeout.TotalSeconds)),
+            };
+            command.Parameters.AddWithValue("t", status.TenantId);
+            var version = await command.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false);
+            return version is long v && v == status.StatusVersion ? null : "status_changed";
+        }
+        catch (PostgresException ex) when (ex.SqlState == IdleInTransactionTimeout)
+        {
+            return "hold_time_exceeded";
+        }
+        catch (Exception ex) when (ex is NpgsqlException or TimeoutException or InvalidOperationException or IOException or ObjectDisposedException)
+        {
+            return "session_lost";
+        }
+    }
+
+    /// <summary>SQLSTATE 25P03 idle_in_transaction_session_timeout.</summary>
+    private const string IdleInTransactionTimeout = "25P03";
+
+    private static string Milliseconds(TimeSpan value) =>
+        Math.Max(1, (long)value.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+
+    private static async Task<TenantStatusSnapshot?> ReadStatusAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, bool forShare, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            forShare
+                ? "SELECT status, status_version FROM tenancy.tenants WHERE id = @t FOR SHARE"
+                : "SELECT status, status_version FROM tenancy.tenants WHERE id = @t",
+            connection, transaction);
+        command.Parameters.AddWithValue("t", tenantId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+            ? new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1))
+            : null;
+    }
+
+    private static async Task DisposeAsync(NpgsqlConnection? connection, NpgsqlTransaction? transaction)
+    {
+        try
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false); // rolls back if still open
+            }
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or IOException or ObjectDisposedException)
+        {
+            // The lock ends with the session anyway.
+        }
+
+        if (connection is not null)
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
         }
     }
 

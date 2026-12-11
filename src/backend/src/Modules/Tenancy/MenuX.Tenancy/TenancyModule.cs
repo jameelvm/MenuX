@@ -16,6 +16,7 @@ public static class TenancyModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddTenantScopedDbContext<TenancyDbContext>((options, tenant) => new TenancyDbContext(options, tenant));
+        services.AddOptions<TenantFenceOptions>(); // defaults; the worker (which runs the fenced commit) binds its section
         services.AddScoped<ITenancyApi, TenancyApi>();
         services.AddSingleton<ITenantAccessPolicy, BillingRulesPendingAccessPolicy>();
         return services;
@@ -31,6 +32,7 @@ public static class TenancyModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.Configure<TenantDeletionOptions>(configuration.GetSection(TenantDeletionOptions.Section));
+        services.Configure<TenantFenceOptions>(configuration.GetSection(TenantFenceOptions.Section));
         services.AddMenuXOutbox(TenancyOutbox.Schema);
         services.AddScoped<ITenantStatusReader, TenantStatusReader>();
         services.AddSingleton<ITenantDataPurge, TenancyTenantPurge>();

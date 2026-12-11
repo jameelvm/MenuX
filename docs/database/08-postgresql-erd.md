@@ -85,7 +85,7 @@ erDiagram
 | default_language | text (BCP-47) | |
 | supported_languages | text[] | default + up to 4 (U5); Arabic and English supported end to end |
 | status | text CHECK (pending, active, suspended, pending_deletion, deleting, deleted) | authoritative tenant status (D5-7) |
-| status_version | bigint NOT NULL DEFAULT 0 | [D] 2026-12-09 (D5-7): increased by a trigger on every status change, from any code path; the same trigger writes the `tenancy.tenant_status_changed` outbox row in that transaction. Read with `FOR SHARE` around the publish commit (`RunWhileTenantActiveAsync`) |
+| status_version | bigint NOT NULL DEFAULT 0 | [D] 2026-12-09 (D5-7): increased by a trigger on every status change, from any code path; the same trigger writes the `tenancy.tenant_status_changed` outbox row in that transaction. Read with `FOR SHARE` around the publish commit (`RunWhileTenantActiveAsync`). [D] 2026-12-10 (migration 0005): a new tenant starts at 1 with its own event; direct writes to the column are ignored (the BEFORE trigger owns it); the event goes to queue `events` with `{tenantId, status, statusVersion}`, written by a SECURITY DEFINER function owned by `menux_rls_definer` |
 | plan_key | text NOT NULL DEFAULT 'pilot' | static plan limits from configuration (U7, approved 2026-11-21). When billing is introduced, `plan_key` matches `billing.plans.key` and `billing.subscriptions` links tenant ↔ plan (§4.3) |
 | market_pack | text NOT NULL | e.g., `us-pilot`, `ae` (ADR-19, accepted 2026-12-02) |
 | home_region | text NOT NULL | AWS region holding the tenant's data (ADR-17, draft) |

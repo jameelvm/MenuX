@@ -6,6 +6,7 @@ using MenuX.Infrastructure.Messaging;
 using MenuX.IntegrationTests.Dynamo;
 using MenuX.Media.Infrastructure;
 using MenuX.Menus.Infrastructure;
+using MenuX.Publishing.Infrastructure;
 using MenuX.Tenancy.Deletion;
 
 namespace MenuX.IntegrationTests.Worker;
@@ -46,6 +47,8 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         await SeedMediaAsync(survivor, 2);
         await SeedMenusAsync(doomed, 4);
         await SeedMenusAsync(survivor, 1);
+        await SeedPublishingAsync(doomed);
+        await SeedPublishingAsync(survivor);
 
         // Grace period over (the request flow itself comes later).
         await RequestDeletionAsync(doomed, DateTimeOffset.UtcNow.AddDays(-31));
@@ -53,12 +56,12 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         await worker.RunSupervisorAsync();
         Assert.Equal("deleting", await StatusAsync(doomed));
         var jobId = await Sql.ScalarAsync<Guid>(Admin, "SELECT id FROM tenancy.tenant_deletion_jobs WHERE tenant_id = @t", ("t", doomed));
-        Assert.Equal(6L, await Sql.ScalarAsync<long>(Admin,
+        Assert.Equal(7L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'pending'", ("j", jobId)));
 
         await worker.RelayAsync();
-        Assert.True(await worker.DrainAsync(QueueNames.Tenancy) >= 6); // shared queue: the status rows below are the proof
-        Assert.Equal(6L, await Sql.ScalarAsync<long>(Admin,
+        Assert.True(await worker.DrainAsync(QueueNames.Tenancy) >= 7); // shared queue: the status rows below are the proof
+        Assert.Equal(7L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'done' AND lease_owner IS NULL", ("j", jobId)));
 
         await worker.RunSupervisorAsync();
@@ -99,6 +102,23 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         // Menus: headers, META and child-partition items (sections) found through TenantIndex.
         Assert.Equal(0, await TenantItemCountAsync(MenusTable.Name, doomed));
         Assert.Equal(3, await TenantItemCountAsync(MenusTable.Name, survivor)); // header + META + section
+
+        // Publishing: the tenant's items (TenantIndex purge); the other tenant intact.
+        Assert.Equal(0, await TenantItemCountAsync(PublishingTable.Name, doomed));
+        Assert.Equal(2, await TenantItemCountAsync(PublishingTable.Name, survivor));
+    }
+
+    /// <summary>Publishing data for a tenant through the production writer: a CURRENT pointer and a published version.</summary>
+    private static async Task SeedPublishingAsync(Guid tenantId)
+    {
+        await using var services = DynamoDbFixture.Current.Services();
+        var writer = DynamoDbFixture.WriterFor(services, tenantId);
+        var menuPartition = $"{DynamoKeys.TenantPartition(tenantId)}#{DynamoKeys.Key("M", Guid.CreateVersion7().ToString("D"))}";
+        await writer.TransactAsync(
+        [
+            writer.Create(PublishingTable.Name, new DynamoItemKey(menuPartition, "VER#0000000001"), new Dictionary<string, AttributeValue> { ["status"] = new("LIVE") }),
+            writer.Create(PublishingTable.Name, new DynamoItemKey(menuPartition, "CURRENT"), new Dictionary<string, AttributeValue> { ["status"] = new("LIVE") }),
+        ], cancellationToken: Ct);
     }
 
     /// <summary>Menu data for a tenant through the production writer: header, META and a section per menu.</summary>

@@ -105,7 +105,7 @@ public sealed class DynamoItemWriterTests(DynamoDbFixture dynamo) : IDisposable
         var writer = DynamoDbFixture.WriterFor(_services, tenant);
         var item = ItemKey(tenant);
         var outbox = new DynamoItemKey($"T#{tenant:D}#OUTBOX", $"EVT#{Guid.CreateVersion7():N}");
-        var missingGuard = new DynamoItemKey($"T#{tenant:D}", "TENANTGUARD");
+        var missingGuard = new DynamoItemKey($"T#{tenant:D}", "MISSING");
 
         await Assert.ThrowsAsync<TransactionCanceledException>(() => writer.TransactAsync(
         [

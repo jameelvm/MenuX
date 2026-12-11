@@ -12,11 +12,134 @@ public sealed record TenantState(
 public sealed record TenantProfile(
     Guid TenantId, string MarketPack, string Currency, string DefaultLanguage, IReadOnlyList<string> SupportedLanguages);
 
+/// <summary>Tenant lifecycle statuses (<c>tenancy.tenants.status</c>).</summary>
+public static class TenantStatuses
+{
+    public const string Pending = "pending";
+    public const string Active = "active";
+    public const string Suspended = "suspended";
+    public const string PendingDeletion = "pending_deletion";
+    public const string Deleting = "deleting";
+    public const string Deleted = "deleted";
+}
+
+/// <summary>
+/// The authoritative tenant status and its <c>status_version</c> (D5-7): the version increases on every
+/// status change, from any code path (database trigger).
+/// </summary>
+public sealed record TenantStatusSnapshot(Guid TenantId, string Status, long StatusVersion)
+{
+    public bool IsActive => Status == TenantStatuses.Active;
+}
+
+/// <summary>Events written by the Tenancy module (queue <c>events</c>).</summary>
+public static class TenancyEvents
+{
+    /// <summary>
+    /// Written by a database trigger in the same transaction as every status change (D5-7), and on request as
+    /// a re-check (<see cref="ITenancyApi.RequestTenantStatusRecheckAsync"/>). Consumers re-read the status.
+    /// </summary>
+    public const string TenantStatusChanged = "tenancy.tenant_status_changed";
+}
+
+/// <summary>
+/// Payload of <see cref="TenancyEvents.TenantStatusChanged"/>. <see cref="RecheckReason"/> is set when the
+/// event is a re-check request rather than a status change (the status and version are then the current ones).
+/// </summary>
+public sealed record TenantStatusChangedEvent(Guid TenantId, string Status, long StatusVersion, string? RecheckReason = null);
+
+public enum TenantFenceOutcome
+{
+    /// <summary>The tenant was active and the action ran while its status row was locked.</summary>
+    Completed,
+
+    /// <summary>The tenant doesn't exist or isn't active; the action didn't run.</summary>
+    NotActive,
+
+    /// <summary>The status couldn't be read or locked (database error, lock timeout); the action didn't run. Fail closed.</summary>
+    Unverified,
+
+    /// <summary>
+    /// The action ran and returned <see cref="TenantFenceResult{T}.Value"/>, but the PostgreSQL session that held
+    /// the lock was lost before the action finished (session terminated, hold-time limit, network). A status
+    /// change may have committed <b>before</b> the action's effect. This says nothing about the action's own
+    /// outcome: a DynamoDB commit may have succeeded. The caller must request a tenant status re-check.
+    /// </summary>
+    CompletedLockLost,
+}
+
+/// <summary>
+/// Result of <see cref="ITenancyApi.RunWhileTenantActiveAsync{T}"/>; <see cref="Value"/> only when
+/// <see cref="TenantFenceOutcome.Completed"/> or <see cref="TenantFenceOutcome.CompletedLockLost"/>.
+/// </summary>
+public sealed record TenantFenceResult<T>(TenantFenceOutcome Outcome, TenantStatusSnapshot? Status, T? Value, string? Reason);
+
+/// <summary>
+/// The fenced action threw <b>and</b> the lock was lost before it finished: the action's outcome is unknown
+/// (a DynamoDB commit may or may not have taken effect, possibly after a status change). The action's
+/// exception is the <see cref="Exception.InnerException"/>. The caller must request a status re-check and
+/// treat the action's outcome as uncertain.
+/// </summary>
+public sealed class TenantFenceLockLostException : Exception
+{
+    public TenantFenceLockLostException()
+    {
+    }
+
+    public TenantFenceLockLostException(string message)
+        : base(message)
+    {
+    }
+
+    public TenantFenceLockLostException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public TenantFenceLockLostException(TenantStatusSnapshot status, string reason, Exception innerException)
+        : base($"The tenant status lock for {status?.TenantId} was lost ({reason}) while the fenced action failed.", innerException)
+    {
+        Status = status;
+        Reason = reason;
+    }
+
+    public TenantStatusSnapshot? Status { get; }
+
+    public string? Reason { get; }
+}
+
 /// <summary>Tenancy & Org public API (doc 05 §3).</summary>
 public interface ITenancyApi
 {
     /// <summary>The tenant's state, or null if it doesn't exist (read outside the request unit of work).</summary>
     Task<TenantState?> GetTenantStateAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Fresh status read from PostgreSQL (never a cache), outside the request unit of work; null if the
+    /// tenant doesn't exist. Database errors are thrown: callers fail closed (e.g. publish request → 503).
+    /// </summary>
+    Task<TenantStatusSnapshot?> GetTenantStatusAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tenant-status fence for the publish commit (D5-7): opens a short transaction, reads the tenant row
+    /// <c>FOR SHARE</c> (lock timeout ≈ 2 s) and, only if the tenant is active, runs <paramref name="action"/>
+    /// while holding the lock, so a concurrent status change waits and lands after it. Keep the action to the
+    /// DynamoDB commit call — never builds, snapshot generation or S3 uploads.
+    /// <para>The lock is held at most the configured hold time (server-side idle-in-transaction timeout). After
+    /// the action, the fence checks on the same session that the lock was held throughout; if not, it returns
+    /// <see cref="TenantFenceOutcome.CompletedLockLost"/>, or throws <see cref="TenantFenceLockLostException"/>
+    /// when the action also threw. Otherwise the action's exceptions propagate unchanged.</para>
+    /// </summary>
+    Task<TenantFenceResult<T>> RunWhileTenantActiveAsync<T>(
+        Guid tenantId, Func<TenantStatusSnapshot, CancellationToken, Task<T>> action, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes a <see cref="TenancyEvents.TenantStatusChanged"/> event with the current status and version and
+    /// <paramref name="reason"/>, so status consumers re-evaluate the tenant (e.g. after
+    /// <see cref="TenantFenceOutcome.CompletedLockLost"/>). Committed on return; database errors are thrown.
+    /// Returns the event's message ID, or null if the tenant doesn't exist.
+    /// </summary>
+    Task<Guid?> RequestTenantStatusRecheckAsync(Guid tenantId, string reason, CancellationToken cancellationToken = default);
 
     /// <summary>Within the current unit of work: true if every location belongs to the selected tenant.</summary>
     Task<bool> LocationsBelongToTenantAsync(IReadOnlyCollection<Guid> locationIds, CancellationToken cancellationToken = default);
