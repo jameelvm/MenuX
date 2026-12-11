@@ -1,8 +1,6 @@
 using MenuX.Infrastructure.Dynamo;
-using MenuX.Infrastructure.Messaging;
 using MenuX.Publishing.Application;
 using MenuX.Publishing.Infrastructure;
-using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MenuX.Publishing;
@@ -17,20 +15,18 @@ public static class PublishingModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddDynamoTable(PublishingTable.Definition);
-        services.AddScoped<TenantGuardStore>();
+        services.AddScoped<TenantFencedCommit>();
         return services;
     }
 
     /// <summary>
-    /// Worker-only: the publishing tenant purge (TenantIndex; <c>TENANTGUARD</c> deleted last, doc 07 §3.3)
-    /// and the tenant status projection (D5-7), which runs for every tenant status.
+    /// Worker-only: the publishing tenant purge (TenantIndex). The suspension takedown handler for
+    /// <c>tenancy.tenant_status_changed</c> is added with slice 5c (D5-13).
     /// </summary>
     public static IServiceCollection AddPublishingWorker(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddDynamoTenantPurge(PurgeModuleKey, PublishingTable.Name, TenantGuardStore.KeyFor);
-        services.AddMessageHandler<TenantStatusChangedHandler>(
-            QueueNames.Events, TenancyEvents.TenantStatusChanged, TenantRequirement.AnyStatus);
+        services.AddDynamoTenantPurge(PurgeModuleKey, PublishingTable.Name);
         return services;
     }
 }

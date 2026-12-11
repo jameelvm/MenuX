@@ -162,7 +162,7 @@ public sealed partial class TenantDeletionSupervisor(
             {
                 // The tenant row stays as status 'deleted' (doc 08 §4.1); sent outbox rows of the tenant are removed.
                 // [D] So are its status events (D5-7), including the 'deleted' one the status trigger writes in this
-                // transaction: their only consumer projects TENANTGUARD, which the purge has already removed.
+                // transaction: their consumer (the suspension takedown, slice 5c) has nothing left to take down.
                 await using var finalize = new NpgsqlCommand(
                     """
                     UPDATE tenancy.tenant_deletion_jobs SET status = 'completed', completed_at = now(), updated_at = now() WHERE id = @job;

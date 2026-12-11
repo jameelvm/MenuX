@@ -15,9 +15,6 @@ public enum IntentionalUpsert
     /// <summary>Per-location <c>MANIFEST</c> state item (Publishing, created on first publish).</summary>
     Manifest,
 
-    /// <summary><c>TENANTGUARD</c> item (Publishing, set when a tenant is blocked or deleted).</summary>
-    TenantGuard,
-
     /// <summary>Counters created on first increment.</summary>
     Counter,
 }

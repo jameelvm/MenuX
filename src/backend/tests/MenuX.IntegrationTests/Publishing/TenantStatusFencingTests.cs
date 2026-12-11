@@ -1,12 +1,9 @@
-using System.Text.Json;
 using Amazon.DynamoDBv2.Model;
-using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Dynamo;
-using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.IntegrationTests.Api;
 using MenuX.IntegrationTests.Worker;
-using MenuX.Publishing;
+using MenuX.Publishing.Application;
 using MenuX.Publishing.Infrastructure;
 using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,16 +12,15 @@ using Npgsql;
 namespace MenuX.IntegrationTests.Publishing;
 
 /// <summary>
-/// Tenant-status fencing (D5-7, slice 5a; protected test group 8, doc 10 §12.2): every status change from any
-/// path increases <c>status_version</c> and writes one outbox row atomically; old, duplicate and out-of-order
-/// status events never move <c>TENANTGUARD</c> back; a status change during a fenced commit waits and lands
-/// after it; a non-active or unverifiable status never runs the commit (fail closed).
+/// Tenant-status fencing (D5-7, D5-13; slice 5a; protected test group 8, doc 10 §12.2): every status change from
+/// any path increases <c>status_version</c> and writes one outbox row atomically; a status change during a fenced
+/// commit waits and lands after it; a non-active or unverifiable status never runs the commit (fail closed);
+/// a lock lost while the commit runs (session ended, hold-time limit) is detected, never mistaken for a failed
+/// commit, and always leads to a tenant status re-check request.
 /// </summary>
 [Collection(WorkerTestGroup.Name)]
 public sealed class TenantStatusFencingTests(PostgresFixture db, LocalStackFixture localStack)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // ---------------------------------------------------------------- status_version trigger
@@ -159,87 +155,122 @@ public sealed class TenantStatusFencingTests(PostgresFixture db, LocalStackFixtu
         Assert.False(ran);
     }
 
-    // ---------------------------------------------------------------- TENANTGUARD projection
+    // ---------------------------------------------------------------- lock loss and hold-time limit (caller: TenantFencedCommit)
 
     [Fact]
-    public async Task Status_events_project_into_the_guard_and_old_or_duplicate_events_change_nothing()
+    public async Task A_commit_finishing_after_lock_loss_and_a_suspension_reports_CommittedLockLost_and_requests_a_recheck()
     {
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);
         var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString);
-        await DeliverAsync(worker, tenant);
-        Assert.Equal(new TenantGuard(TenantGuardStore.Active, 1, TenantStatuses.Active), await GuardAsync(worker, tenant));
+        var commitKey = ProbeKey(tenant);
 
-        await TestDb.SetTenantStatusAsync(db, tenant, TenantStatuses.Suspended);
-        await DeliverAsync(worker, tenant);
-        Assert.Equal(new TenantGuard(TenantGuardStore.Blocked, 2, TenantStatuses.Suspended), await GuardAsync(worker, tenant));
+        var result = await CommitAsync(worker, tenant, async (s, _) =>
+        {
+            await SuspendAfterKillingTheFenceSessionAsync(tenant);
+            await WriteProbeAsync(worker, tenant, commitKey); // the DynamoDB commit lands AFTER the suspension
+            return s.StatusVersion;
+        });
 
-        // A redelivered old event (version 1) and a stale snapshot applied directly: both ignored.
-        await SendStatusEventAsync(worker, tenant, TenantStatuses.Active, 1);
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
-        Assert.False(await InTenantAsync(worker, tenant, sp =>
-            sp.GetRequiredService<TenantGuardStore>().ApplyAsync(new TenantStatusSnapshot(tenant, TenantStatuses.Active, 1), Ct)));
-        Assert.Equal(new TenantGuard(TenantGuardStore.Blocked, 2, TenantStatuses.Suspended), await GuardAsync(worker, tenant));
-
-        // Out of order: two changes, events delivered newest first; the guard ends at the latest status.
-        await TestDb.SetTenantStatusAsync(db, tenant, TenantStatuses.Active);
-        await TestDb.SetTenantStatusAsync(db, tenant, TenantStatuses.Suspended);
-        await SendStatusEventAsync(worker, tenant, TenantStatuses.Suspended, 4);
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
-        await SendStatusEventAsync(worker, tenant, TenantStatuses.Active, 3);
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
-        Assert.Equal(new TenantGuard(TenantGuardStore.Blocked, 4, TenantStatuses.Suspended), await GuardAsync(worker, tenant));
-        await DeliverAsync(worker, tenant); // the trigger's own rows for versions 3 and 4: still no change
-        Assert.Equal(new TenantGuard(TenantGuardStore.Blocked, 4, TenantStatuses.Suspended), await GuardAsync(worker, tenant));
+        Assert.Equal(FencedCommitOutcome.CommittedLockLost, result.Outcome);
+        Assert.Equal("session_lost", result.Reason);
+        Assert.Equal(1L, result.Value); // the commit's own result is kept: lock loss is not a commit failure
+        Assert.True(await ProbeExistsAsync(commitKey)); // and the commit really took effect
+        Assert.True(result.RecheckRequested);
+        Assert.Equal([(TenantStatuses.Suspended, 2L, TenantFencedCommit.RecheckReason)], await RecheckEventsAsync(tenant));
     }
 
     [Fact]
-    public async Task A_late_event_never_recreates_the_guard_of_a_tenant_being_deleted()
-    {
-        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
-        var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString, TenantStatuses.Deleting);
-        await DeliverAsync(worker, tenant);
-        Assert.Null(await GuardAsync(worker, tenant));
-
-        await Sql.ExecuteAsync(db.AdminConnectionString, "UPDATE tenancy.tenants SET status = 'deleted' WHERE id = @t", ("t", tenant));
-        await DeliverAsync(worker, tenant);
-        Assert.Null(await GuardAsync(worker, tenant));
-    }
-
-    [Fact]
-    public async Task The_commit_guard_check_needs_ACTIVE_and_exactly_the_locked_version()
+    public async Task A_failing_commit_after_lock_loss_is_reported_as_uncertain_and_requests_a_recheck()
     {
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);
         var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString);
-        var v1 = new TenantStatusSnapshot(tenant, TenantStatuses.Active, 1);
 
-        // Missing guard → the check fails; refreshed from the locked read → it passes.
-        Assert.False(await CommitProbeAsync(worker, tenant, v1));
-        Assert.True(await InTenantAsync(worker, tenant, sp => sp.GetRequiredService<TenantGuardStore>().ApplyAsync(v1, Ct)));
-        Assert.True(await CommitProbeAsync(worker, tenant, v1));
+        var uncertain = await Assert.ThrowsAsync<FencedCommitUncertainException>(() => CommitAsync(worker, tenant, async (_, _) =>
+        {
+            await SuspendAfterKillingTheFenceSessionAsync(tenant);
+            throw new TimeoutException("DynamoDB commit timed out (outcome unknown)");
+        }));
 
-        // Another version (the status changed since the read) or a blocked tenant → no commit.
-        Assert.False(await CommitProbeAsync(worker, tenant, v1 with { StatusVersion = 2 }));
-        await InTenantAsync(worker, tenant, sp =>
-            sp.GetRequiredService<TenantGuardStore>().ApplyAsync(new TenantStatusSnapshot(tenant, TenantStatuses.Suspended, 2), Ct));
-        Assert.False(await CommitProbeAsync(worker, tenant, v1 with { StatusVersion = 2 }));
+        Assert.IsType<TimeoutException>(uncertain.InnerException);
+        Assert.Equal("session_lost", uncertain.Reason);
+        Assert.True(uncertain.RecheckRequested);
+        Assert.Equal([(TenantStatuses.Suspended, 2L, TenantFencedCommit.RecheckReason)], await RecheckEventsAsync(tenant));
     }
 
     [Fact]
-    public async Task The_publishing_purge_deletes_the_guard_last()
+    public async Task With_the_lock_held_a_commit_is_Committed_and_a_commit_error_propagates_without_a_recheck()
     {
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);
         var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString);
-        await InTenantAsync(worker, tenant, sp =>
-            sp.GetRequiredService<TenantGuardStore>().ApplyAsync(new TenantStatusSnapshot(tenant, TenantStatuses.Active, 1), Ct));
-        Assert.True(await CommitProbeAsync(worker, tenant, new TenantStatusSnapshot(tenant, TenantStatuses.Active, 1)));
-        Assert.True(await CommitProbeAsync(worker, tenant, new TenantStatusSnapshot(tenant, TenantStatuses.Active, 1)));
 
-        var purge = worker.Services.GetServices<ITenantDataPurge>().Single(p => p.ModuleKey == PublishingModule.PurgeModuleKey);
-        Assert.Equal(2, await purge.PurgeAsync(tenant, Ct)); // the two probe items; the guard stays
-        Assert.NotNull(await GuardAsync(worker, tenant));
-        Assert.Equal(1, await purge.PurgeAsync(tenant, Ct)); // now the guard
-        Assert.Null(await GuardAsync(worker, tenant));
-        Assert.Equal(0, await purge.PurgeAsync(tenant, Ct));
+        var ok = await CommitAsync(worker, tenant, (s, _) => Task.FromResult(s.StatusVersion));
+        Assert.Equal(FencedCommitOutcome.Committed, ok.Outcome);
+        Assert.False(ok.RecheckRequested);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CommitAsync(worker, tenant, (_, _) => Task.FromException<long>(new InvalidOperationException("conditional check failed"))));
+        Assert.Empty(await RecheckEventsAsync(tenant));
+    }
+
+    [Fact]
+    public async Task The_hold_time_limit_releases_the_lock_so_a_suspension_waits_at_most_that_long()
+    {
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack, settings: new Dictionary<string, string?>
+        {
+            ["TenantFence:MaxHoldTime"] = "00:00:01",
+        });
+        var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString);
+        var waited = TimeSpan.Zero;
+
+        var result = await CommitAsync(worker, tenant, async (s, ct) =>
+        {
+            // A stuck commit: the suspension blocks on the lock until the server ends the idle session (1 s).
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Sql.ExecuteAsync(db.PlatformConnectionString, "UPDATE tenancy.tenants SET status = 'suspended' WHERE id = @t", ("t", tenant))
+                .WaitAsync(TimeSpan.FromSeconds(10), ct);
+            waited = clock.Elapsed;
+            return s.StatusVersion;
+        });
+
+        Assert.InRange(waited, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5));
+        Assert.Equal(FencedCommitOutcome.CommittedLockLost, result.Outcome);
+        Assert.Equal("hold_time_exceeded", result.Reason);
+        Assert.Equal([(TenantStatuses.Suspended, 2L, TenantFencedCommit.RecheckReason)], await RecheckEventsAsync(tenant));
+    }
+
+    [Fact]
+    public async Task If_the_recheck_cant_be_written_the_caller_is_told_so()
+    {
+        var tenant = Guid.CreateVersion7();
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack, services =>
+            services.AddScoped<ITenancyApi>(_ => new LockLostTenancy()));
+
+        var result = await CommitAsync(worker, tenant, (_, _) => Task.FromResult(7L));
+        Assert.Equal(FencedCommitOutcome.CommittedLockLost, result.Outcome);
+        Assert.Equal(7L, result.Value);
+        Assert.False(result.RecheckRequested); // the job must stay open and retry (slice 5c)
+    }
+
+    /// <summary>A fence that always loses its lock, and a database that refuses the re-check.</summary>
+    private sealed class LockLostTenancy : ITenancyApi
+    {
+        public async Task<TenantFenceResult<T>> RunWhileTenantActiveAsync<T>(
+            Guid tenantId, Func<TenantStatusSnapshot, CancellationToken, Task<T>> action, CancellationToken cancellationToken = default)
+        {
+            var status = new TenantStatusSnapshot(tenantId, TenantStatuses.Active, 1);
+            return new(TenantFenceOutcome.CompletedLockLost, status, await action(status, cancellationToken), "session_lost");
+        }
+
+        public Task<Guid?> RequestTenantStatusRecheckAsync(Guid tenantId, string reason, CancellationToken cancellationToken = default) =>
+            throw new NpgsqlException("database unavailable");
+
+        public Task<TenantState?> GetTenantStateAsync(Guid tenantId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<TenantStatusSnapshot?> GetTenantStatusAsync(Guid tenantId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<bool> LocationsBelongToTenantAsync(IReadOnlyCollection<Guid> locationIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<TenantProfile?> GetCurrentTenantProfileAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     // ---------------------------------------------------------------- helpers
@@ -248,28 +279,68 @@ public sealed class TenantStatusFencingTests(PostgresFixture db, LocalStackFixtu
         WorkerHarness worker, Guid tenant, Func<TenantStatusSnapshot, CancellationToken, Task<long>> action) =>
         await InTenantAsync(worker, tenant, sp => sp.GetRequiredService<ITenancyApi>().RunWhileTenantActiveAsync(tenant, action, Ct));
 
-    /// <summary>A transaction shaped like the publish commit: the guard check plus one new item.</summary>
-    private static Task<bool> CommitProbeAsync(WorkerHarness worker, Guid tenant, TenantStatusSnapshot locked) =>
+    private static Task<FencedCommitResult<long>> CommitAsync(
+        WorkerHarness worker, Guid tenant, Func<TenantStatusSnapshot, CancellationToken, Task<long>> commit) =>
+        InTenantAsync(worker, tenant, sp => sp.GetRequiredService<TenantFencedCommit>().RunAsync(tenant, commit, Ct));
+
+    /// <summary>
+    /// Inside the fenced action: a suspension blocks on the share lock; then the fence's session is terminated
+    /// (worker crash / database restart), so the suspension commits while the action is still running.
+    /// </summary>
+    private async Task SuspendAfterKillingTheFenceSessionAsync(Guid tenant)
+    {
+        var pid = await Sql.ScalarAsync<int>(db.AdminConnectionString,
+            "SELECT pid FROM pg_stat_activity WHERE usename = 'menux_app' AND state = 'idle in transaction' AND query LIKE '%FOR SHARE%' LIMIT 1");
+        var suspension = Sql.ExecuteAsync(db.PlatformConnectionString, "UPDATE tenancy.tenants SET status = 'suspended' WHERE id = @t", ("t", tenant));
+        await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+        Assert.False(suspension.IsCompleted, "The suspension must wait while the lock is held.");
+        Assert.True(await Sql.ScalarAsync<bool>(db.AdminConnectionString, "SELECT pg_terminate_backend(@p)", ("p", pid)));
+        await suspension.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal(2L, await VersionAsync(tenant));
+    }
+
+    private static DynamoItemKey ProbeKey(Guid tenant) =>
+        new($"{DynamoKeys.TenantPartition(tenant)}#{DynamoKeys.Key("M", Guid.CreateVersion7().ToString("D"))}", "CURRENT");
+
+    private static Task<bool> WriteProbeAsync(WorkerHarness worker, Guid tenant, DynamoItemKey key) =>
         InTenantAsync(worker, tenant, async sp =>
         {
             var writer = sp.GetRequiredService<DynamoItemWriter>();
-            var probe = writer.Create(
-                PublishingTable.Name,
-                new DynamoItemKey($"{DynamoKeys.TenantPartition(tenant)}#{DynamoKeys.Key("M", Guid.CreateVersion7().ToString("D"))}", "PROBE"),
-                new Dictionary<string, AttributeValue>());
-            try
-            {
-                await writer.TransactAsync([sp.GetRequiredService<TenantGuardStore>().ActiveCheck(locked), probe], cancellationToken: Ct);
-                return true;
-            }
-            catch (TransactionCanceledException)
-            {
-                return false;
-            }
+            await writer.ExecuteAsync(writer.Create(PublishingTable.Name, key, new Dictionary<string, AttributeValue> { ["status"] = new("LIVE") }), Ct);
+            return true;
         });
 
-    private static Task<TenantGuard?> GuardAsync(WorkerHarness worker, Guid tenant) =>
-        InTenantAsync(worker, tenant, sp => sp.GetRequiredService<TenantGuardStore>().GetAsync(Ct));
+    private static async Task<bool> ProbeExistsAsync(DynamoItemKey key)
+    {
+        var response = await Dynamo.DynamoDbFixture.Current.Client.GetItemAsync(new GetItemRequest
+        {
+            TableName = Dynamo.DynamoDbFixture.Table(PublishingTable.Name),
+            Key = new Dictionary<string, AttributeValue> { [DynamoKeys.Pk] = new(key.Pk), [DynamoKeys.Sk] = new(key.Sk) },
+            ConsistentRead = true,
+        }, Ct);
+        return response.Item is { Count: > 0 };
+    }
+
+    private async Task<List<(string Status, long Version, string Reason)>> RecheckEventsAsync(Guid tenant)
+    {
+        await using var connection = new NpgsqlConnection(db.AdminConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT payload->>'status', (payload->>'statusVersion')::bigint, payload->>'recheckReason' FROM tenancy.outbox
+            WHERE tenant_id = @t AND type = 'tenancy.tenant_status_changed' AND payload->>'recheckReason' IS NOT NULL
+            ORDER BY id
+            """, connection);
+        command.Parameters.AddWithValue("t", tenant);
+        var events = new List<(string, long, string)>();
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        while (await reader.ReadAsync(Ct))
+        {
+            events.Add((reader.GetString(0), reader.GetInt64(1), reader.GetString(2)));
+        }
+
+        return events;
+    }
 
     private static async Task<T> InTenantAsync<T>(WorkerHarness worker, Guid tenant, Func<IServiceProvider, Task<T>> action)
     {
@@ -277,34 +348,6 @@ public sealed class TenantStatusFencingTests(PostgresFixture db, LocalStackFixtu
         scope.ServiceProvider.GetRequiredService<ITenantContextSetter>().Apply(new TenantContextValues(tenant, null));
         return await action(scope.ServiceProvider);
     }
-
-    /// <summary>Relays the tenancy outbox until this tenant's status events are sent, then drains <c>events</c>.</summary>
-    private async Task DeliverAsync(WorkerHarness worker, Guid tenant)
-    {
-        for (var pass = 0; pass < 50 && await UnsentAsync(tenant) > 0; pass++)
-        {
-            await worker.RelayAsync();
-        }
-
-        Assert.Equal(0L, await UnsentAsync(tenant));
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
-    }
-
-    private static async Task SendStatusEventAsync(WorkerHarness worker, Guid tenant, string status, long version) =>
-        await worker.Sqs.SendMessageAsync(new Amazon.SQS.Model.SendMessageRequest
-        {
-            QueueUrl = await worker.QueueUrlAsync(QueueNames.Events),
-            MessageBody = JsonSerializer.Serialize(new TenantStatusChangedEvent(tenant, status, version), Json),
-            MessageAttributes = new Dictionary<string, Amazon.SQS.Model.MessageAttributeValue>
-            {
-                [MessageAttributes.Type] = new() { DataType = "String", StringValue = TenancyEvents.TenantStatusChanged },
-                [MessageAttributes.TenantId] = new() { DataType = "String", StringValue = tenant.ToString() },
-                [MessageAttributes.MessageId] = new() { DataType = "String", StringValue = Guid.CreateVersion7().ToString() },
-            },
-        }, Ct);
-
-    private Task<long> UnsentAsync(Guid tenant) => Sql.ScalarAsync<long>(db.AdminConnectionString,
-        "SELECT count(*) FROM tenancy.outbox WHERE tenant_id = @t AND type = 'tenancy.tenant_status_changed' AND published_at IS NULL", ("t", tenant));
 
     private Task<long> VersionAsync(Guid tenant) =>
         Sql.ScalarAsync<long>(db.AdminConnectionString, "SELECT status_version FROM tenancy.tenants WHERE id = @t", ("t", tenant));

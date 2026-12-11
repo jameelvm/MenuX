@@ -14,25 +14,22 @@ namespace MenuX.Infrastructure.Dynamo;
 /// nothing, so index lag only costs an extra pass. Writes no outbox records (TI-5).
 /// The purge runs in its own scope with the tenant context of the tenant being deleted (no user), so the
 /// writer's tenant checks apply to purges as well.
-/// <paramref name="deleteLast"/>: an item kept until everything else of the tenant in the table is gone
-/// (e.g. Publishing's <c>TENANTGUARD</c>, doc 07 §3.3), then deleted in a pass of its own.
 /// </summary>
-public sealed class DynamoTenantPurge(string moduleKey, string table, IServiceScopeFactory scopes, Func<Guid, DynamoItemKey>? deleteLast = null) : ITenantDataPurge
+public sealed class DynamoTenantPurge(string moduleKey, string table, IServiceScopeFactory scopes) : ITenantDataPurge
 {
     public const int PageSize = 500;
 
     public string ModuleKey => moduleKey;
 
     public Task<long> PurgeAsync(Guid tenantId, CancellationToken cancellationToken) =>
-        PurgeTableOnceAsync(scopes, table, tenantId, cancellationToken, deleteLast?.Invoke(tenantId));
+        PurgeTableOnceAsync(scopes, table, tenantId, cancellationToken);
 
     /// <summary>
     /// One purge pass over a module table for <paramref name="tenantId"/>: up to <see cref="PageSize"/> keys
     /// from TenantIndex, deleted through the writer in a scope with that tenant's context. Returns the number
     /// deleted (0 = nothing left that the index shows). Modules with extra stores (e.g. S3) compose this.
     /// </summary>
-    public static async Task<long> PurgeTableOnceAsync(
-        IServiceScopeFactory scopes, string table, Guid tenantId, CancellationToken cancellationToken, DynamoItemKey? deleteLast = null)
+    public static async Task<long> PurgeTableOnceAsync(IServiceScopeFactory scopes, string table, Guid tenantId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         var scope = scopes.CreateAsyncScope();
@@ -45,7 +42,6 @@ public sealed class DynamoTenantPurge(string moduleKey, string table, IServiceSc
                 .TableName(services.GetRequiredService<DynamoTableRegistry>().Get(table).Name);
 
             var keys = new List<DynamoItemKey>();
-            var lastSeen = false;
             Dictionary<string, AttributeValue>? start = null;
             do
             {
@@ -59,26 +55,10 @@ public sealed class DynamoTenantPurge(string moduleKey, string table, IServiceSc
                     ExclusiveStartKey = start,
                     Limit = PageSize - keys.Count,
                 }, cancellationToken).ConfigureAwait(false);
-                foreach (var key in (page.Items ?? []).Select(i => new DynamoItemKey(i[DynamoKeys.Pk].S, i[DynamoKeys.Sk].S)))
-                {
-                    if (key == deleteLast)
-                    {
-                        lastSeen = true;
-                    }
-                    else
-                    {
-                        keys.Add(key);
-                    }
-                }
-
+                keys.AddRange((page.Items ?? []).Select(i => new DynamoItemKey(i[DynamoKeys.Pk].S, i[DynamoKeys.Sk].S)));
                 start = page.LastEvaluatedKey is { Count: > 0 } last ? last : null;
             }
             while (start is not null && keys.Count < PageSize);
-
-            if (keys.Count == 0 && lastSeen)
-            {
-                keys.Add(deleteLast!); // everything else is gone: now the deferred item
-            }
 
             return keys.Count == 0
                 ? 0

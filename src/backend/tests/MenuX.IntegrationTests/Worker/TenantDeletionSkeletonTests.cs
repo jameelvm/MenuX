@@ -103,12 +103,12 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         Assert.Equal(0, await TenantItemCountAsync(MenusTable.Name, doomed));
         Assert.Equal(3, await TenantItemCountAsync(MenusTable.Name, survivor)); // header + META + section
 
-        // Publishing: menu items and TENANTGUARD (deleted last, in a pass of its own); the other tenant intact.
+        // Publishing: the tenant's items (TenantIndex purge); the other tenant intact.
         Assert.Equal(0, await TenantItemCountAsync(PublishingTable.Name, doomed));
         Assert.Equal(2, await TenantItemCountAsync(PublishingTable.Name, survivor));
     }
 
-    /// <summary>Publishing data for a tenant through the production writer: TENANTGUARD and a CURRENT pointer.</summary>
+    /// <summary>Publishing data for a tenant through the production writer: a CURRENT pointer and a published version.</summary>
     private static async Task SeedPublishingAsync(Guid tenantId)
     {
         await using var services = DynamoDbFixture.Current.Services();
@@ -116,7 +116,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         var menuPartition = $"{DynamoKeys.TenantPartition(tenantId)}#{DynamoKeys.Key("M", Guid.CreateVersion7().ToString("D"))}";
         await writer.TransactAsync(
         [
-            writer.Create(PublishingTable.Name, TenantGuardStore.KeyFor(tenantId), new Dictionary<string, AttributeValue> { ["status"] = new("ACTIVE") }),
+            writer.Create(PublishingTable.Name, new DynamoItemKey(menuPartition, "VER#0000000001"), new Dictionary<string, AttributeValue> { ["status"] = new("LIVE") }),
             writer.Create(PublishingTable.Name, new DynamoItemKey(menuPartition, "CURRENT"), new Dictionary<string, AttributeValue> { ["status"] = new("LIVE") }),
         ], cancellationToken: Ct);
     }

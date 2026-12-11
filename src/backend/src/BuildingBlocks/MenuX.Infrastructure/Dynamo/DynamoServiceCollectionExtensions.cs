@@ -37,13 +37,12 @@ public static class DynamoServiceCollectionExtensions
     /// Registers the tenant purge for a module table (worker): deletes the tenant's items found through
     /// TenantIndex. <paramref name="moduleKey"/> is the row key in <c>tenant_deletion_module_status</c>.
     /// </summary>
-    public static IServiceCollection AddDynamoTenantPurge(
-        this IServiceCollection services, string moduleKey, string table, Func<Guid, DynamoItemKey>? deleteLast = null)
+    public static IServiceCollection AddDynamoTenantPurge(this IServiceCollection services, string moduleKey, string table)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(table);
-        services.AddSingleton<Deletion.ITenantDataPurge>(sp => new DynamoTenantPurge(moduleKey, table, sp.GetRequiredService<IServiceScopeFactory>(), deleteLast));
+        services.AddSingleton<Deletion.ITenantDataPurge>(sp => new DynamoTenantPurge(moduleKey, table, sp.GetRequiredService<IServiceScopeFactory>()));
         return services;
     }
 
