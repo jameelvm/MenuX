@@ -171,6 +171,12 @@ Reason (verified against slice 5a code, 2026-12-11): the guard only blocked a ba
 - **Condition:** the takedown is fully specified (doc 04 §4.1 "Suspension takedown") and **built and tested in slice 5c** with these protected tests (doc 10 §12.2 item 8): (1) a commit completing after PostgreSQL lock loss and after the suspension; (2) that delayed commit not leaving the menu publicly available after the takedown; (3) a delayed or duplicate suspension event; (4) manifest builder output for suspended tenants; (5) reconciler recovery when the takedown event is missed. If 5c can't deliver this, the guard question is reopened before any publish path ships.
 - **TI-6 (late writes after a purge) without the guard:** no commit can start once the tenant is `pending_deletion` (fence: not active); an in-flight commit ends within the hold bound (≤ 15 s); purging starts only after the 30-day grace period and a ≥ 30-minute quiet period, with verification passes after 30 min and 24 h (doc 07 §7.3).
 
+**D5-14 — Snapshot URLs after a suspension → Approved (product owner, 2026-12-11)**
+For MVP-1, snapshot files of a suspended tenant stay reachable by anyone who already has their exact URL; the takedown removes access through manifests and QR codes only. Snapshot files are removed by tenant deletion and version retention. Revisit if a suspension must make content unreachable immediately (e.g. legal takedown).
+- Suspension makes the menu unavailable through QR codes, manifests and normal navigation. Previously accessed snapshot URLs may remain reachable until tenant deletion or version retention cleanup.
+- **Not suitable for immediate legal or content takedowns.** Making content unreachable immediately would need a separate security decision (e.g. CloudFront authorization of snapshot requests or deletion of snapshot objects), which is not part of MVP-1.
+- **Not implemented for MVP-1:** no additional CloudFront authorization and no snapshot deletion on suspension.
+
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
 ### 1g. Week-4 gate decisions (product owner, 2026-12-06)
