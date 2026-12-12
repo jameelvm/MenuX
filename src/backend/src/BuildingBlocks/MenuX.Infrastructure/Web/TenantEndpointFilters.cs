@@ -42,6 +42,35 @@ public static class TenantEndpointFilters
         return tenant.LocationScope is null || tenant.LocationScope.Contains(locationId);
     }
 
+    /// <summary>
+    /// D5-8 (doc 13 §1h; refined 2026-12-12): true if the membership may act on something assigned to
+    /// <paramref name="locationIds"/>. No scope = all locations. A location-limited member needs a non-empty
+    /// set entirely within their scope: an empty set means tenant-wide (e.g. a menu with no locations), which
+    /// only unrestricted members may change. Publishing (slice 5c) passes the draft's and the live locations.
+    /// </summary>
+    public static bool CanAccessAllLocations(this ITenantContext tenant, IEnumerable<Guid> locationIds)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(locationIds);
+        if (tenant.LocationScope is not { } scope)
+        {
+            return true;
+        }
+
+        var any = false;
+        foreach (var id in locationIds)
+        {
+            if (!scope.Contains(id))
+            {
+                return false;
+            }
+
+            any = true;
+        }
+
+        return any;
+    }
+
     private static ITenantContext TenantOf(HttpContext httpContext) =>
         httpContext.RequestServices.GetRequiredService<ITenantContext>();
 }

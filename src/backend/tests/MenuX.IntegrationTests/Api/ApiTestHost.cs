@@ -212,13 +212,19 @@ internal static class TestDb
     internal static readonly Guid StaffRole = Guid.Parse("0193a000-0000-7000-8000-000000000004");
 
     /// <summary>Adds a member with one role (and optional location scope); returns the membership ID.</summary>
-    public static async Task<Guid> AddMemberAsync(PostgresFixture db, Guid tenantId, Guid userId, Guid roleId, Guid? scopedLocation = null)
+    public static Task<Guid> AddMemberAsync(PostgresFixture db, Guid tenantId, Guid userId, Guid roleId, Guid? scopedLocation = null) =>
+        AddMemberAsync(db, tenantId, userId, roleId, scopedLocation is { } location ? [location] : []);
+
+    /// <summary>Adds a member with one role, limited to <paramref name="scopedLocations"/> (empty = no limit).</summary>
+    public static async Task<Guid> AddMemberAsync(PostgresFixture db, Guid tenantId, Guid userId, Guid roleId, IReadOnlyList<Guid> scopedLocations)
     {
         var membershipId = Guid.CreateVersion7();
+        var scope = string.Concat(scopedLocations.Select(location =>
+            $"INSERT INTO identity.membership_locations (tenant_id, membership_id, location_id) VALUES ('{tenantId}', '{membershipId}', '{location}');"));
         await ExecAsync(db.App(), tenantId, $"""
             INSERT INTO identity.memberships (tenant_id, id, user_id, status) VALUES ('{tenantId}', '{membershipId}', '{userId}', 'active');
             INSERT INTO identity.membership_roles (tenant_id, membership_id, role_id) VALUES ('{tenantId}', '{membershipId}', '{roleId}');
-            {(scopedLocation is null ? string.Empty : $"INSERT INTO identity.membership_locations (tenant_id, membership_id, location_id) VALUES ('{tenantId}', '{membershipId}', '{scopedLocation}');")}
+            {scope}
             """);
         return membershipId;
     }

@@ -3,6 +3,7 @@ using MenuX.Audit.Contracts;
 using MenuX.Catalog.Contracts;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Tenancy;
+using MenuX.Infrastructure.Web;
 using MenuX.Menus.Domain;
 using MenuX.Menus.Infrastructure;
 using MenuX.Tenancy.Contracts;
@@ -63,8 +64,17 @@ public sealed class MenuService(
             .ThenBy(r => r.Item1.Id)];
     }
 
+    /// <summary>
+    /// A new menu has no locations, so it is tenant-wide: a location-limited member gets 403 before any
+    /// validation (D5-8, product owner 2026-12-12).
+    /// </summary>
     public async Task<MenuResult<MenuDraft>> CreateAsync(MenuRequest request, CancellationToken ct)
     {
+        if (tenant.LocationScope is not null)
+        {
+            return MenuResult.Forbidden<MenuDraft>();
+        }
+
         var validator = new MenuValidator(await profiles.GetAsync(ct).ConfigureAwait(false));
         var name = validator.Text(request?.Name, "name", required: true, MenuValidator.MaxNameLength);
         var description = validator.Text(request?.Description, "description", required: false, MenuValidator.MaxDescriptionLength);
@@ -103,7 +113,12 @@ public sealed class MenuService(
             return Task.FromResult(v.IsValid ? Change.Of(draft.Header with { Name = name!, Description = description! }) : null);
         }, ct);
 
-    /// <summary>FR-MENU-05: assignment takes effect at the next publish. At most 90 locations (F4).</summary>
+    /// <summary>
+    /// FR-MENU-05: assignment takes effect at the next publish. At most 90 locations (F4). D5-8: a
+    /// location-limited member needs both the current and the requested set within their scope (the requested
+    /// set is checked before validation, so 403 comes before 400; an empty set is tenant-wide). Every requested
+    /// location must belong to the tenant, whatever the member's scope.
+    /// </summary>
     public Task<MenuResult<MenuDraft>> SetLocationsAsync(Guid menuId, MenuLocationsRequest request, CancellationToken ct) =>
         ChangeAsync(menuId, request?.DraftVersion, "menu.locations_changed", async (draft, v, _) =>
         {
@@ -130,7 +145,7 @@ public sealed class MenuService(
             return Change.Of(
                 draft.Header with { LocationIds = ids },
                 [.. added.Select(l => store.AssignLocation(menuId, l)), .. removed.Select(l => store.UnassignLocation(menuId, l))]);
-        }, ct);
+        }, ct, authorize: () => tenant.CanAccessAllLocations(request?.LocationIds ?? []));
 
     /// <summary>FR-MENU-06 with the D4-6 rules; <c>null</c> clears the schedule (always available).</summary>
     public Task<MenuResult<MenuDraft>> SetScheduleAsync(Guid menuId, MenuScheduleRequest request, CancellationToken ct) =>
@@ -319,8 +334,8 @@ public sealed class MenuService(
         }, ct);
 
     /// <summary>
-    /// D4-1: the sold-out flag reaches guests at the next publish (real-time sold-out is phase 2). [D] A
-    /// location-scoped member may change it only on menus whose assigned locations are all in their scope.
+    /// D4-1: the sold-out flag reaches guests at the next publish (real-time sold-out is phase 2). Location
+    /// scope is checked by the change pipeline, as for every menu change (D5-8).
     /// </summary>
     public Task<MenuResult<MenuDraft>> SetSoldOutAsync(Guid menuId, Guid sectionId, Guid itemId, SoldOutRequest request, CancellationToken ct) =>
         ChangeAsync(menuId, request?.DraftVersion, "menu.item.sold_out_changed", (draft, v, _) =>
@@ -328,12 +343,6 @@ public sealed class MenuService(
             if (Find(draft, sectionId, itemId) is not { } placement)
             {
                 return Task.FromResult<Change?>(Change.Missing);
-            }
-
-            if (tenant.LocationScope is { } scope
-                && (draft.Header.LocationIds.Count == 0 || draft.Header.LocationIds.Any(l => !scope.Contains(l))))
-            {
-                return Task.FromResult<Change?>(Change.Denied);
             }
 
             if (request?.SoldOut is not bool soldOut)
@@ -349,14 +358,25 @@ public sealed class MenuService(
 
     // ---------------------------------------------------------------- the change pipeline
 
+    /// <summary>
+    /// Every menu change. Answer order (D5-8, product owner 2026-12-12): 404 menu not found → 403 outside the
+    /// member's location scope (the menu's current locations, then <paramref name="authorize"/> for the
+    /// requested state) → 400 invalid request (a missing section or item is 404 here, after the scope check) →
+    /// 409 stale <c>draftVersion</c>. Nothing is written and nothing audited unless every check passes.
+    /// </summary>
     private async Task<MenuResult<MenuDraft>> ChangeAsync(
         Guid menuId, long? draftVersion, string auditAction, Func<MenuDraft, MenuValidator, TenantProfile, Task<Change?>> plan, CancellationToken ct,
-        bool allowArchived = false)
+        bool allowArchived = false, Func<bool>? authorize = null)
     {
         var draft = await store.GetDraftAsync(menuId, ct).ConfigureAwait(false);
         if (draft is null)
         {
             return MenuResult.NotFound<MenuDraft>();
+        }
+
+        if (!tenant.CanAccessAllLocations(draft.Header.LocationIds) || authorize?.Invoke() == false)
+        {
+            return MenuResult.Forbidden<MenuDraft>();
         }
 
         var profile = await profiles.GetAsync(ct).ConfigureAwait(false);
@@ -371,11 +391,6 @@ public sealed class MenuService(
         if (change is { IsMissing: true })
         {
             return MenuResult.NotFound<MenuDraft>();
-        }
-
-        if (change is { IsDenied: true })
-        {
-            return MenuResult.Forbidden<MenuDraft>();
         }
 
         if (change is null || !validator.IsValid)
@@ -444,11 +459,9 @@ public sealed class MenuService(
     }
 
     /// <summary>What a workflow wants to write, or why it can't.</summary>
-    private sealed record Change(MenuHeader? Header, IReadOnlyList<DynamoWrite> Writes, bool IsMissing = false, bool IsDenied = false, bool IsNothing = false)
+    private sealed record Change(MenuHeader? Header, IReadOnlyList<DynamoWrite> Writes, bool IsMissing = false, bool IsNothing = false)
     {
         public static Change Missing { get; } = new(null, [], IsMissing: true);
-
-        public static Change Denied { get; } = new(null, [], IsDenied: true);
 
         public static Change Nothing { get; } = new(null, [], IsNothing: true);
 
