@@ -2157,7 +2157,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -2385,7 +2389,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -2482,7 +2490,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -2579,7 +2591,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -2676,7 +2692,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -2773,7 +2793,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -2870,7 +2894,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -2976,7 +3004,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -3082,7 +3114,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -3188,7 +3224,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -3294,7 +3334,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -3409,7 +3453,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -3524,7 +3572,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {
@@ -3639,7 +3691,11 @@
           "403": {
             "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
             "content": {
-              "application/problem\u002Bjson": {}
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
             }
           },
           "401": {

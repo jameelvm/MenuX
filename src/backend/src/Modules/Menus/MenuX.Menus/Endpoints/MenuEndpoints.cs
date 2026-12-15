@@ -11,7 +11,8 @@ namespace MenuX.Menus.Endpoints;
 /// <summary>
 /// Menu authoring HTTP API (doc 05 §3a: Minimal APIs, HTTP work only; workflows in <see cref="MenuService"/>).
 /// Reads need a selected tenant; changes need <c>menu.edit</c>, the sold-out flag <c>item.sold_out</c>.
-/// Every change returns the whole updated draft.
+/// A location-limited member may create no menus and change only menus whose locations are all in their
+/// scope (D5-8; reads are not restricted). Every change returns the whole updated draft.
 /// </summary>
 public static class MenuEndpoints
 {
@@ -31,7 +32,7 @@ public static class MenuEndpoints
             .Produces<ItemPlacementsResponse>().ProducesValidationProblem();
         menus.MapPost("/", CreateAsync).RequirePermission(Permissions.MenuEdit)
             .WithName("CreateMenu").WithSummary("Create a menu")
-            .Produces<MenuDraftResponse>(StatusCodes.Status201Created).ProducesValidationProblem();
+            .Produces<MenuDraftResponse>(StatusCodes.Status201Created).ProducesValidationProblem().ProducesProblem(StatusCodes.Status403Forbidden);
         menus.MapGet("/{menuId:guid}", GetAsync).RequireTenant()
             .WithName("GetMenu").WithSummary("The whole draft: header, schedule, locations, sections and items in order")
             .Produces<MenuDraftResponse>();
@@ -74,7 +75,8 @@ public static class MenuEndpoints
 
     private static void Change(RouteHandlerBuilder route, string name, string summary) =>
         route.RequirePermission(Permissions.MenuEdit).WithName(name).WithSummary(summary)
-            .Produces<MenuDraftResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict);
+            .Produces<MenuDraftResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
     private static async Task<IResult> ListAsync(string? status, MenuService menus, CancellationToken ct)
     {
@@ -107,9 +109,14 @@ public static class MenuEndpoints
     private static async Task<IResult> CreateAsync(MenuRequest request, MenuService menus, CancellationToken ct)
     {
         var result = await menus.CreateAsync(request, ct);
-        return result.Outcome == MenuOutcome.Created
-            ? Results.Created($"/api/menus/{result.Value!.Header.Id}", MenuDraftResponse.From(result.Value))
-            : ToHttp(result);
+        return result.Outcome switch
+        {
+            MenuOutcome.Created => Results.Created($"/api/menus/{result.Value!.Header.Id}", MenuDraftResponse.From(result.Value)),
+            MenuOutcome.Forbidden => Results.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Your access is limited to specific locations. A new menu has no locations yet, so only members without a location limit can create menus."),
+            _ => ToHttp(result),
+        };
     }
 
     private static async Task<IResult> Run(Task<MenuResult<MenuDraft>> work) => ToHttp(await work);
