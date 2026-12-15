@@ -14,8 +14,28 @@ namespace MenuX.Menus.Infrastructure;
 /// save), writes are prepared through <see cref="DynamoItemWriter"/> (ADR-09) and committed by the service
 /// in one transaction with the <c>META</c> version check (M3).
 /// </summary>
-public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, IOptions<DynamoOptions> options, ITenantContext tenant)
+public sealed class MenuStore(
+    IAmazonDynamoDB dynamo, DynamoItemWriter writer, IOptions<DynamoOptions> options, ITenantContext tenant,
+    IOptions<MenuReadOptions> readOptions, IMenuPublishReadObserver readObserver)
 {
+    /// <summary>
+    /// Header attributes that are never written from a header the application read (D5-2, D5-15, D5-16):
+    /// the catalog and publication handlers change them without touching <c>META</c>, so the M3 version
+    /// check can't see their writes, and a SET from a stale copy would silently undo them. Only
+    /// <c>ADD changeSeq 1</c> and the conditional publication-event updates change them. A handler-owned
+    /// field added later (e.g. <c>lastPublishedInfo</c>) belongs here too.
+    /// </summary>
+    public static readonly IReadOnlySet<string> CounterAttributes =
+        new HashSet<string>(StringComparer.Ordinal) { ChangeSeqAttribute, PublishedChangeSeqAttribute, PublicationRevisionAttribute };
+
+    internal const string ChangeSeqAttribute = "changeSeq";
+    internal const string PublishedChangeSeqAttribute = "publishedChangeSeq";
+    internal const string PublicationRevisionAttribute = "publicationRevision";
+    private const string FlagAttribute = "hasUnpublishedChanges";
+
+    /// <summary>Attempts of <see cref="ReadPublishSourceAsync"/> before it reports <see cref="PublishReadOutcome.Unstable"/> (D5-16).</summary>
+    public const int PublishReadAttempts = 3;
+
     private const string MenuPrefix = "MENU";
     private const string MetaSk = "META";
     private const string SectionPrefix = "SEC";
@@ -27,21 +47,78 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
 
     private string Root => DynamoKeys.TenantPartition(TenantId);
 
-    // ---------------------------------------------------------------- catalog change events (F3)
+    // ---------------------------------------------------------------- header counters and the flag (F3, D5-2, D5-15)
 
     /// <summary>
-    /// Sets <c>hasUnpublishedChanges = true</c> on an existing menu header; false if the menu doesn't exist
-    /// (never creates one: the writer's update requires the item to exist). Doesn't touch <c>META</c> or
-    /// <c>draftVersion</c>: a catalog change isn't a draft edit, so it never causes a version conflict for
-    /// an editor. Setting a flag to true is idempotent and order-independent.
+    /// A catalog change touched this menu (F3, D5-2): <c>SET hasUnpublishedChanges = true ADD changeSeq 1</c>
+    /// on an existing header; false if the menu doesn't exist (never creates one). Doesn't touch <c>META</c>
+    /// or <c>draftVersion</c>, so it never causes an editor version conflict. Not idempotent: a duplicate
+    /// event adds 1 again, which only makes a later clear fail (the safe side).
     /// </summary>
-    public async Task<bool> MarkUnpublishedAsync(Guid menuId, CancellationToken ct)
+    public async Task<bool> MarkCatalogChangedAsync(Guid menuId, CancellationToken ct)
     {
         try
         {
-            await writer.ExecuteAsync(
-                writer.Update(MenusTable.Name, HeaderKey(menuId), new DynamoUpdate().Set("hasUnpublishedChanges", new AttributeValue { BOOL = true })), ct)
-                .ConfigureAwait(false);
+            await writer.ExecuteAsync(writer.Update(MenusTable.Name, HeaderKey(menuId), new DynamoUpdate()
+                .Set(FlagAttribute, new AttributeValue { BOOL = true })
+                .Add(ChangeSeqAttribute, Number(1))), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The only way to clear the flag (D5-2, D5-10, D5-15): after a PUBLISH commit or an UNCHANGED outcome
+    /// whose snapshot started at <paramref name="sourceChangeSeq"/> and whose live revision is
+    /// <paramref name="pointerRevision"/>. Clears only if no source change happened since
+    /// (<c>changeSeq = :s</c>, missing = 0) and no newer publication was applied
+    /// (<c>publicationRevision ≤ :rev</c>, missing = 0). False when the condition fails (the expected
+    /// outcome after a concurrent change) or the menu doesn't exist.
+    /// </summary>
+    public async Task<bool> ClearUnpublishedAsync(Guid menuId, long sourceChangeSeq, long pointerRevision, CancellationToken ct)
+    {
+        var values = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        {
+            [":seq"] = Number(sourceChangeSeq),
+            [":rev"] = Number(pointerRevision),
+        };
+        var names = new Dictionary<string, string>(StringComparer.Ordinal) { ["#seq"] = ChangeSeqAttribute, ["#rev"] = PublicationRevisionAttribute };
+        var sequence = sourceChangeSeq == 0 ? "(attribute_not_exists(#seq) OR #seq = :seq)" : "#seq = :seq";
+        var condition = new DynamoCondition($"{sequence} AND (attribute_not_exists(#rev) OR #rev <= :rev)", names, values);
+        try
+        {
+            await writer.ExecuteAsync(writer.Update(MenusTable.Name, HeaderKey(menuId), new DynamoUpdate()
+                .Set(FlagAttribute, new AttributeValue { BOOL = false })
+                .Set(PublishedChangeSeqAttribute, Number(sourceChangeSeq))
+                .Set(PublicationRevisionAttribute, Number(pointerRevision)), condition: condition), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A ROLLBACK or UNPUBLISH changed what is live (D5-15): <c>SET hasUnpublishedChanges = true,
+    /// publicationRevision = :rev</c>, only if <paramref name="pointerRevision"/> is newer than any publication
+    /// applied so far. Never clears the flag and never changes <c>changeSeq</c> or <c>publishedChangeSeq</c>.
+    /// False if an equal or newer publication was already applied (duplicate, late event) or the menu doesn't exist.
+    /// </summary>
+    public async Task<bool> MarkPublicationChangedAsync(Guid menuId, long pointerRevision, CancellationToken ct)
+    {
+        var condition = new DynamoCondition(
+            "attribute_not_exists(#rev) OR #rev < :rev",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["#rev"] = PublicationRevisionAttribute },
+            new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":rev"] = Number(pointerRevision) });
+        try
+        {
+            await writer.ExecuteAsync(writer.Update(MenusTable.Name, HeaderKey(menuId), new DynamoUpdate()
+                .Set(FlagAttribute, new AttributeValue { BOOL = true })
+                .Set(PublicationRevisionAttribute, Number(pointerRevision)), condition: condition), ct).ConfigureAwait(false);
             return true;
         }
         catch (ConditionalCheckFailedException)
@@ -111,6 +188,12 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
         }
 
         var items = await QueryAllAsync(MenuPartition(menuId), null, ct).ConfigureAwait(false);
+        return ToDraft(header, items);
+    }
+
+    /// <summary>Builds the draft from the header and the menu partition's items; <c>Version</c> is the partition's <c>META.version</c> (0 if absent).</summary>
+    private static MenuDraft ToDraft(MenuHeader header, IReadOnlyList<Dictionary<string, AttributeValue>> items)
+    {
         long version = 0;
         var sections = new List<MenuSection>();
         var placements = new List<Placement>();
@@ -134,6 +217,53 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
         return new MenuDraft(header, version, sections, placements);
     }
 
+    /// <summary>
+    /// The draft as one consistent state for publishing (D5-2, D5-16; doc 04 §4.1): <c>META</c> (v1) →
+    /// header (<c>sourceChangeSeq</c>) → every page of the menu partition (its <c>META</c> item must equal v1) →
+    /// <c>META</c> (v2), all strongly consistent. Every draft edit increments <c>META</c> in its transaction and
+    /// a single <c>GetItem</c> is serializable with transactions, so any edit committed after v1 — between
+    /// query pages, too — makes v2 &gt; v1. v1 = v2 proves one draft state; otherwise it retries, then reports
+    /// <see cref="PublishReadOutcome.Unstable"/>, never a mixed result.
+    /// </summary>
+    public async Task<PublishRead> ReadPublishSourceAsync(Guid menuId, CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= PublishReadAttempts; attempt++)
+        {
+            var v1 = await ReadMetaVersionAsync(menuId, ct).ConfigureAwait(false);
+            if (v1 is null)
+            {
+                return new PublishRead(PublishReadOutcome.NotFound, null, attempt);
+            }
+
+            await readObserver.OnStepAsync(new PublishReadStep(menuId, attempt, PublishReadStepKind.AfterFirstMeta, 0), ct).ConfigureAwait(false);
+            var header = await GetHeaderAsync(menuId, ct).ConfigureAwait(false);
+            if (header is null)
+            {
+                return new PublishRead(PublishReadOutcome.NotFound, null, attempt);
+            }
+
+            await readObserver.OnStepAsync(new PublishReadStep(menuId, attempt, PublishReadStepKind.AfterHeader, 0), ct).ConfigureAwait(false);
+            var items = await QueryAllAsync(MenuPartition(menuId), null, ct, menuId, attempt).ConfigureAwait(false);
+            await readObserver.OnStepAsync(new PublishReadStep(menuId, attempt, PublishReadStepKind.BeforeSecondMeta, 0), ct).ConfigureAwait(false);
+            var v2 = await ReadMetaVersionAsync(menuId, ct).ConfigureAwait(false);
+
+            var draft = ToDraft(header, items);
+            if (v2 == v1 && draft.Version == v1)
+            {
+                return new PublishRead(PublishReadOutcome.Found, draft, attempt);
+            }
+        }
+
+        return new PublishRead(PublishReadOutcome.Unstable, null, PublishReadAttempts);
+    }
+
+    private async Task<long?> ReadMetaVersionAsync(Guid menuId, CancellationToken ct)
+    {
+        var response = await dynamo.GetItemAsync(new GetItemRequest { TableName = TableName, Key = ToKeyMap(MetaKey(menuId)), ConsistentRead = true }, ct)
+            .ConfigureAwait(false);
+        return response.Item is { Count: > 0 } item ? ReadLong(item[DynamoKeys.Version]) : null;
+    }
+
     // ---------------------------------------------------------------- prepared writes
 
     /// <summary>A new menu: header and META (version 1) together.</summary>
@@ -151,14 +281,23 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
     public DynamoWrite BumpMeta(Guid menuId, long expectedVersion, DateTimeOffset now) =>
         writer.Update(MenusTable.Name, MetaKey(menuId), new DynamoUpdate().Set("updatedAt", Time(now)), expectedVersion);
 
-    /// <summary>The header after a draft change: content, <c>draftVersion</c> mirror and <c>hasUnpublishedChanges</c>.</summary>
+    /// <summary>
+    /// The header after a draft change: content, <c>draftVersion</c> mirror, <c>hasUnpublishedChanges = true</c>
+    /// and <c>ADD changeSeq 1</c> (D5-2). The counters (<see cref="CounterAttributes"/>) are never SET from
+    /// <paramref name="header"/>, which is the copy read before the change, and the flag is always set to true
+    /// here: only <see cref="ClearUnpublishedAsync"/> may set it to false.
+    /// </summary>
     public DynamoWrite UpdateHeader(MenuHeader header)
     {
         var update = new DynamoUpdate();
-        foreach (var (name, value) in HeaderAttributes(header).Where(a => a.Key is not ("entity" or "id" or "createdAt" or "createdBy")))
+        foreach (var (name, value) in HeaderAttributes(header)
+            .Where(a => a.Key is not ("entity" or "id" or "createdAt" or "createdBy" or FlagAttribute) && !CounterAttributes.Contains(a.Key)))
         {
             update.Set(name, value);
         }
+
+        update.Set(FlagAttribute, new AttributeValue { BOOL = true });
+        update.Add(ChangeSeqAttribute, Number(1));
 
         if (header.Schedule is null)
         {
@@ -247,10 +386,16 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
         [DynamoKeys.Sk] = new(key.Sk),
     };
 
-    private async Task<List<Dictionary<string, AttributeValue>>> QueryAllAsync(string pk, string? skPrefix, CancellationToken ct)
+    /// <summary>
+    /// All items of a partition, page by page (strongly consistent). With <paramref name="observedMenu"/>, the
+    /// read observer is called after every page except the last (test hook, D5-16).
+    /// </summary>
+    private async Task<List<Dictionary<string, AttributeValue>>> QueryAllAsync(
+        string pk, string? skPrefix, CancellationToken ct, Guid? observedMenu = null, int attempt = 0)
     {
         var items = new List<Dictionary<string, AttributeValue>>();
         Dictionary<string, AttributeValue>? start = null;
+        var pageNumber = 0;
         do
         {
             var names = new Dictionary<string, string>(StringComparer.Ordinal) { ["#pk"] = DynamoKeys.Pk };
@@ -271,9 +416,15 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
                 ExpressionAttributeValues = values,
                 ExclusiveStartKey = start,
                 ConsistentRead = true,
+                Limit = readOptions.Value.QueryPageSize,
             }, ct).ConfigureAwait(false);
             items.AddRange(page.Items ?? []);
             start = page.LastEvaluatedKey is { Count: > 0 } last ? last : null;
+            pageNumber++;
+            if (observedMenu is Guid menuId && start is not null)
+            {
+                await readObserver.OnStepAsync(new PublishReadStep(menuId, attempt, PublishReadStepKind.AfterPage, pageNumber), ct).ConfigureAwait(false);
+            }
         }
         while (start is not null);
 
@@ -292,8 +443,9 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
             ["description"] = Text(h.Description),
             ["status"] = new(h.Status),
             ["locationIds"] = new() { L = [.. h.LocationIds.Select(l => new AttributeValue(l.ToString("D")))] },
-            ["hasUnpublishedChanges"] = new() { BOOL = h.HasUnpublishedChanges },
+            [FlagAttribute] = new() { BOOL = h.HasUnpublishedChanges },
             ["draftVersion"] = Number(h.DraftVersion),
+            [ChangeSeqAttribute] = Number(h.ChangeSeq),
             ["createdAt"] = Time(h.CreatedAt),
             ["updatedAt"] = Time(h.UpdatedAt),
         };
@@ -323,8 +475,11 @@ public sealed class MenuStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, I
         Status = a["status"].S,
         LocationIds = [.. (a.GetValueOrDefault("locationIds")?.L ?? []).Select(v => Guid.Parse(v.S))],
         Schedule = a.TryGetValue("schedule", out var s) ? ReadSchedule(s) : null,
-        HasUnpublishedChanges = a.GetValueOrDefault("hasUnpublishedChanges")?.BOOL ?? false,
+        HasUnpublishedChanges = a.GetValueOrDefault(FlagAttribute)?.BOOL ?? false,
         DraftVersion = a.TryGetValue("draftVersion", out var v) ? ReadLong(v) : 1,
+        ChangeSeq = a.TryGetValue(ChangeSeqAttribute, out var cs) ? ReadLong(cs) : 0,
+        PublishedChangeSeq = a.TryGetValue(PublishedChangeSeqAttribute, out var ps) ? ReadLong(ps) : 0,
+        PublicationRevision = a.TryGetValue(PublicationRevisionAttribute, out var pr) ? ReadLong(pr) : 0,
         CreatedAt = ReadTime(a["createdAt"]),
         CreatedBy = a.GetValueOrDefault("createdBy")?.S is { } cb ? Guid.Parse(cb) : null,
         UpdatedAt = ReadTime(a["updatedAt"]),

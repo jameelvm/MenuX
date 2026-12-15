@@ -10,6 +10,9 @@ public enum MenuOutcome
     Invalid,
     Conflict,
     Forbidden,
+
+    /// <summary>The change kept colliding with concurrent header writes (R1, D5-16); nothing was written. Try again.</summary>
+    Unavailable,
 }
 
 /// <summary>The result of a menu workflow, free of HTTP types; the endpoints map it to status codes (doc 05 §3a).</summary>
@@ -25,6 +28,8 @@ public static class MenuResult
     public static MenuResult<T> NotFound<T>() => new(MenuOutcome.NotFound);
 
     public static MenuResult<T> Forbidden<T>() => new(MenuOutcome.Forbidden);
+
+    public static MenuResult<T> Unavailable<T>() => new(MenuOutcome.Unavailable);
 
     public static MenuResult<T> Invalid<T>(IDictionary<string, string[]> errors) => new(MenuOutcome.Invalid, Errors: errors);
 

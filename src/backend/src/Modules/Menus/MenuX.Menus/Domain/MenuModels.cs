@@ -58,6 +58,18 @@ public sealed record MenuHeader
     /// <summary>Mirror of <c>META.version</c>, the concurrency anchor for the whole menu (FR-MENU-09).</summary>
     public long DraftVersion { get; init; }
 
+    /// <summary>
+    /// Source changes (D5-2): only increases, by <c>ADD 1</c> on every draft edit and every catalog change
+    /// event. Missing = 0. Read-only here: never written from this record (<see cref="Infrastructure.MenuStore.CounterAttributes"/>).
+    /// </summary>
+    public long ChangeSeq { get; init; }
+
+    /// <summary>The <c>changeSeq</c> of the last publish or UNCHANGED that cleared the flag (D5-2). Missing = 0.</summary>
+    public long PublishedChangeSeq { get; init; }
+
+    /// <summary>The highest <c>CURRENT.pointerRevision</c> the Menus module has applied (D5-15). Missing = 0.</summary>
+    public long PublicationRevision { get; init; }
+
     public required DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }

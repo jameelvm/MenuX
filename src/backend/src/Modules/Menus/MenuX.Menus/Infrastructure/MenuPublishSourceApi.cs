@@ -1,0 +1,39 @@
+using MenuX.Menus.Contracts;
+using MenuX.Menus.Domain;
+
+namespace MenuX.Menus.Infrastructure;
+
+/// <summary><see cref="IMenuPublishSourceApi"/> over <see cref="MenuStore.ReadPublishSourceAsync"/> (D5-16).</summary>
+internal sealed class MenuPublishSourceApi(MenuStore store) : IMenuPublishSourceApi
+{
+    public async Task<MenuPublishSourceResult> ReadForPublishAsync(Guid menuId, CancellationToken cancellationToken = default)
+    {
+        var read = await store.ReadPublishSourceAsync(menuId, cancellationToken).ConfigureAwait(false);
+        return read.Outcome switch
+        {
+            PublishReadOutcome.Found => new MenuPublishSourceResult(MenuPublishSourceOutcome.Found, ToContract(read.Draft!)),
+            PublishReadOutcome.NotFound => new MenuPublishSourceResult(MenuPublishSourceOutcome.NotFound, null),
+            _ => new MenuPublishSourceResult(MenuPublishSourceOutcome.Unstable, null),
+        };
+    }
+
+    private static MenuPublishSource ToContract(MenuDraft draft)
+    {
+        var h = draft.Header;
+        return new MenuPublishSource(
+            h.Id, draft.Version, h.ChangeSeq, h.Status, h.Name, h.Description, h.LocationIds,
+            h.Schedule is { } s
+                ? new MenuPublishSchedule(
+                    [.. s.Weekly.Select(w => new MenuPublishWeeklyWindow(w.Day, w.Start, w.End))],
+                    [.. s.DateOverrides.Select(o => new MenuPublishDateOverride(o.From, o.To, o.Closed,
+                        [.. o.Windows.Select(w => new MenuPublishTimeWindow(w.Start, w.End))]))])
+                : null,
+            [.. draft.OrderedSections.Select(x => new MenuPublishSection(x.Id, x.Name, x.Description, x.Hidden, x.Rank))],
+            [.. draft.Placements
+                .OrderBy(p => p.SectionId).ThenBy(p => p.Rank, StringComparer.Ordinal)
+                .Select(p => new MenuPublishPlacement(
+                    p.SectionId, p.ItemId, p.Rank,
+                    p.PriceOverride is { } price ? new MenuPublishPrice(price.Amount, price.Currency) : null,
+                    p.Hidden, p.SoldOut))]);
+    }
+}

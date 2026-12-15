@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -18,7 +19,8 @@ namespace MenuX.IntegrationTests.Menus;
 /// <summary>
 /// Protected test group 7 (doc 10 §12.2; F3 approved 2026-12-06): catalog change events are written only
 /// with a successful item or group write; Menu Authoring flags existing affected menus; duplicate and
-/// out-of-order delivery leave the same result; the handler never creates menu records; events for
+/// out-of-order delivery leave the same result for the editor (each delivery adds 1 to <c>changeSeq</c> since
+/// D5-2); the handler never creates menu records; events for
 /// inactive tenants are dropped. "Never by purges" is covered by the tenant deletion test (the purged
 /// catalog partition holds no OUTBOX item afterwards).
 /// </summary>
@@ -124,7 +126,13 @@ public sealed class CatalogChangeEventsTests(PostgresFixture db, LocalStackFixtu
         await SendAsync(worker, tenant, CatalogEvents.ItemArchived, new ItemArchivedEvent(item, 2, Archived: true), Guid.CreateVersion7());
         await SendAsync(worker, tenant, CatalogEvents.ItemChanged, new ItemChangedEvent(item, 1), Guid.CreateVersion7());
         Assert.True(await worker.DrainAsync(QueueNames.Events) >= 3);
-        Assert.Equal(Snapshot(once), Snapshot(await HeaderAsync(tenant, menu.Id)));
+        var after = await HeaderAsync(tenant, menu.Id);
+
+        // Same result for the editor: flag still true, same draft version, no other header change. Since D5-2 (slice
+        // 5b) every delivery adds 1 to changeSeq, duplicates included: a source change is never lost, and a
+        // publish that captured an older value only fails to clear the flag (the safe side).
+        Assert.Equal(Snapshot(Without(once, "changeSeq")), Snapshot(Without(after, "changeSeq")));
+        Assert.Equal(long.Parse(once["changeSeq"].N, CultureInfo.InvariantCulture) + 3, long.Parse(after["changeSeq"].N, CultureInfo.InvariantCulture));
         Assert.Equal(menu.DraftVersion, (await editor.GetJsonAsync<MenuDraftResponse>($"/api/menus/{menu.Id}", tenant)).DraftVersion);
     }
 
@@ -267,6 +275,9 @@ public sealed class CatalogChangeEventsTests(PostgresFixture db, LocalStackFixtu
         }, Ct);
         return response.Item ?? [];
     }
+
+    private static Dictionary<string, AttributeValue> Without(Dictionary<string, AttributeValue> item, string attribute) =>
+        item.Where(a => a.Key != attribute).ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal);
 
     private static string Snapshot(Dictionary<string, AttributeValue> item) =>
         string.Join("|", item.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}={a.Value.S}{a.Value.N}{a.Value.BOOL}{a.Value.IsBOOLSet}{a.Value.L?.Count}{a.Value.M?.Count}"));

@@ -211,6 +211,12 @@ internal static class TestDb
     internal static readonly Guid EditorRole = Guid.Parse("0193a000-0000-7000-8000-000000000003");
     internal static readonly Guid StaffRole = Guid.Parse("0193a000-0000-7000-8000-000000000004");
 
+    /// <summary>
+    /// One pool for all setup helpers: <see cref="PostgresFixture.App"/> without a name makes a new pool per
+    /// call, and each pool's idle connection stays open, so many setups exhausted the server's connections.
+    /// </summary>
+    private static string SetupConnection(PostgresFixture db) => db.App(applicationName: "menux-test-setup");
+
     /// <summary>Adds a member with one role (and optional location scope); returns the membership ID.</summary>
     public static Task<Guid> AddMemberAsync(PostgresFixture db, Guid tenantId, Guid userId, Guid roleId, Guid? scopedLocation = null) =>
         AddMemberAsync(db, tenantId, userId, roleId, scopedLocation is { } location ? [location] : []);
@@ -221,7 +227,7 @@ internal static class TestDb
         var membershipId = Guid.CreateVersion7();
         var scope = string.Concat(scopedLocations.Select(location =>
             $"INSERT INTO identity.membership_locations (tenant_id, membership_id, location_id) VALUES ('{tenantId}', '{membershipId}', '{location}');"));
-        await ExecAsync(db.App(), tenantId, $"""
+        await ExecAsync(SetupConnection(db), tenantId, $"""
             INSERT INTO identity.memberships (tenant_id, id, user_id, status) VALUES ('{tenantId}', '{membershipId}', '{userId}', 'active');
             INSERT INTO identity.membership_roles (tenant_id, membership_id, role_id) VALUES ('{tenantId}', '{membershipId}', '{roleId}');
             {scope}
@@ -231,7 +237,7 @@ internal static class TestDb
 
     public static async Task<Guid> MembershipIdAsync(PostgresFixture db, Guid tenantId, Guid userId)
     {
-        await using var connection = new NpgsqlConnection(db.App());
+        await using var connection = new NpgsqlConnection(SetupConnection(db));
         await connection.OpenAsync();
         await using var tx = await connection.BeginTransactionAsync();
         await SetTenantAsync(connection, tx, tenantId);
@@ -240,7 +246,7 @@ internal static class TestDb
     }
 
     public static Task SetTenantStatusAsync(PostgresFixture db, Guid tenantId, string status) =>
-        ExecAsync(db.App(), tenantId, $"UPDATE tenancy.tenants SET status = '{status}' WHERE id = '{tenantId}'");
+        ExecAsync(SetupConnection(db), tenantId, $"UPDATE tenancy.tenants SET status = '{status}' WHERE id = '{tenantId}'");
 
     private static async Task ExecAsync(string connectionString, Guid tenantId, string sql)
     {

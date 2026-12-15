@@ -2,7 +2,11 @@ using MenuX.Catalog.Contracts;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Menus.Application;
+using MenuX.Menus.Contracts;
 using MenuX.Menus.Infrastructure;
+using MenuX.Publishing.Contracts;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MenuX.Menus;
@@ -17,15 +21,20 @@ public static class MenusModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddDynamoTable(MenusTable.Definition);
+        services.AddOptions<MenuReadOptions>().BindConfiguration(MenuReadOptions.Section);
+        services.TryAddSingleton<IMenuPublishReadObserver, NoPublishReadObserver>(); // tests may register their own
         services.AddScoped<MenuStore>();
         services.AddScoped<MenuProfileProvider>();
         services.AddScoped<MenuService>();
+        services.AddScoped<IMenuPublishSourceApi, MenuPublishSourceApi>();
         return services;
     }
 
     /// <summary>
-    /// Worker-only: the menus tenant purge through TenantIndex (doc 07 §7.3; ADR-09) and the catalog change
-    /// event handler (F3). No inbox: the handler only sets a flag to true, so duplicates are harmless.
+    /// Worker-only: the menus tenant purge through TenantIndex (doc 07 §7.3; ADR-09), the catalog change event
+    /// handler (F3, D5-2) and the publication event handler (D5-2, D5-10, D5-15). No inbox: a duplicate catalog
+    /// event only adds 1 to <c>changeSeq</c> again (the safe side), and the publication updates are conditional
+    /// and idempotent.
     /// </summary>
     public static IServiceCollection AddMenusWorker(this IServiceCollection services)
     {
@@ -34,6 +43,8 @@ public static class MenusModule
         services.AddMessageHandler<CatalogChangeHandler>(QueueNames.Events, CatalogEvents.ItemChanged);
         services.AddMessageHandler<CatalogChangeHandler>(QueueNames.Events, CatalogEvents.ItemArchived);
         services.AddMessageHandler<CatalogChangeHandler>(QueueNames.Events, CatalogEvents.ModifierGroupChanged);
+        services.AddMessageHandler<PublicationEventsHandler>(QueueNames.Events, PublishingEvents.MenuPublicationCommitted);
+        services.AddMessageHandler<PublicationEventsHandler>(QueueNames.Events, PublishingEvents.MenuPublishUnchanged);
         return services;
     }
 }

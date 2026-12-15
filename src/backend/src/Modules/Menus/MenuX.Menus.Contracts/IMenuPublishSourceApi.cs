@@ -1,0 +1,61 @@
+namespace MenuX.Menus.Contracts;
+
+/// <summary>
+/// The draft of one menu as one consistent state, for the publish build (D5-2, D5-16; doc 04 §4.1). Used by
+/// Publishing; Publishing never reads or writes the Menus table itself.
+/// </summary>
+public interface IMenuPublishSourceApi
+{
+    /// <summary>
+    /// Reads <c>META</c> → header → every page of the menu → <c>META</c>, strongly consistent, for the current
+    /// tenant; retries while the draft changes, at most 3 attempts. <see cref="MenuPublishSourceOutcome.Found"/>
+    /// only for one draft state: never a mix of two. <see cref="MenuPublishSource.SourceChangeSeq"/> is taken
+    /// from the header in this read, so a caller that reads catalog data afterwards captured it first.
+    /// </summary>
+    Task<MenuPublishSourceResult> ReadForPublishAsync(Guid menuId, CancellationToken cancellationToken = default);
+}
+
+public enum MenuPublishSourceOutcome
+{
+    Found,
+    NotFound,
+
+    /// <summary>The draft changed during every attempt; retry later.</summary>
+    Unstable,
+}
+
+public sealed record MenuPublishSourceResult(MenuPublishSourceOutcome Outcome, MenuPublishSource? Source);
+
+/// <summary>One consistent draft state.</summary>
+/// <param name="DraftVersion">The draft's <c>META.version</c>, equal at the start and end of the read.</param>
+/// <param name="SourceChangeSeq">The header's <c>changeSeq</c> from this read (missing = 0), D5-2.</param>
+public sealed record MenuPublishSource(
+    Guid MenuId,
+    long DraftVersion,
+    long SourceChangeSeq,
+    string Status,
+    IReadOnlyDictionary<string, string> Name,
+    IReadOnlyDictionary<string, string> Description,
+    IReadOnlyList<Guid> LocationIds,
+    MenuPublishSchedule? Schedule,
+    IReadOnlyList<MenuPublishSection> Sections,
+    IReadOnlyList<MenuPublishPlacement> Placements);
+
+/// <summary>A section; <see cref="Rank"/> orders sections (ordinal).</summary>
+public sealed record MenuPublishSection(
+    Guid Id, IReadOnlyDictionary<string, string> Name, IReadOnlyDictionary<string, string> Description, bool Hidden, string Rank);
+
+/// <summary>A placed catalog item; <see cref="Rank"/> orders items within their section (ordinal).</summary>
+public sealed record MenuPublishPlacement(
+    Guid SectionId, Guid ItemId, string Rank, MenuPublishPrice? PriceOverride, bool Hidden, bool SoldOut);
+
+public sealed record MenuPublishPrice(long Amount, string Currency);
+
+/// <summary>When the menu is offered (D4-6); times are local to each assigned location. Null schedule = always.</summary>
+public sealed record MenuPublishSchedule(IReadOnlyList<MenuPublishWeeklyWindow> Weekly, IReadOnlyList<MenuPublishDateOverride> DateOverrides);
+
+public sealed record MenuPublishWeeklyWindow(DayOfWeek Day, TimeOnly Start, TimeOnly End);
+
+public sealed record MenuPublishDateOverride(DateOnly From, DateOnly To, bool Closed, IReadOnlyList<MenuPublishTimeWindow> Windows);
+
+public sealed record MenuPublishTimeWindow(TimeOnly Start, TimeOnly End);

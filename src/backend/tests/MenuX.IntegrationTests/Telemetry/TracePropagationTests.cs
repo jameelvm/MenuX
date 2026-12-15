@@ -51,7 +51,7 @@ public sealed partial class TracePropagationTests(PostgresFixture db, LocalStack
             "SELECT trace_parent FROM tenancy.outbox WHERE id = @id", ("id", messageId));
         Assert.StartsWith($"00-{traceId.ToHexString()}-", traceParent, StringComparison.Ordinal);
 
-        await worker.RelayAsync();
+        await RelayUntilSentAsync(worker, "id = @id", ("id", messageId));
 
         // The SQS message carries it as an attribute.
         var url = await worker.QueueUrlAsync(QueueNames.Events);
@@ -95,7 +95,7 @@ public sealed partial class TracePropagationTests(PostgresFixture db, LocalStack
             ("t", doomed));
 
         await worker.RunSupervisorAsync();
-        await worker.RelayAsync();
+        await RelayUntilSentAsync(worker, "tenant_id = @t", ("t", doomed));
         await worker.DrainAsync(QueueNames.Tenancy);
         await worker.RunSupervisorAsync();
 
@@ -106,6 +106,25 @@ public sealed partial class TracePropagationTests(PostgresFixture db, LocalStack
         Assert.Contains(trace, s => s.Name == "purge identity" && s.Tag(MenuXTelemetry.Keys.Module) == "identity");
         Assert.Contains(trace, s => s.Name == "purge catalog" && s.Tag(MenuXTelemetry.Keys.Module) == "catalog");
         Assert.Contains(trace, s => s.Name == "purge menus" && s.Tag(MenuXTelemetry.Keys.Module) == "menus");
+    }
+
+    /// <summary>
+    /// Relays until this test's outbox rows are sent. The outbox is shared: rows other tests leave unsent (every
+    /// new tenant writes one, migration 0005) come first, and one pass sends at most 100 rows.
+    /// </summary>
+    private async Task RelayUntilSentAsync(WorkerHarness worker, string filter, (string Name, object Value) parameter)
+    {
+        for (var pass = 0; pass < 50; pass++)
+        {
+            await worker.RelayAsync();
+            if (await Sql.ScalarAsync<long>(db.AdminConnectionString,
+                $"SELECT count(*) FROM tenancy.outbox WHERE published_at IS NULL AND {filter}", parameter) == 0)
+            {
+                return;
+            }
+        }
+
+        Assert.Fail($"Outbox rows ({filter}) still unsent after 50 relay passes.");
     }
 
     public sealed class ObservedHandlerContext
