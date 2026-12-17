@@ -1,0 +1,239 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MenuX.Catalog.Contracts;
+using MenuX.Media.Contracts;
+using MenuX.Menus.Contracts;
+
+namespace MenuX.Publishing.Domain;
+
+/// <summary>Error codes of a publish job (doc 04 §4.1; D5-18).</summary>
+public static class PublishErrorCodes
+{
+    public const string ItemMissing = "item_missing";
+    public const string ItemArchived = "item_archived";
+    public const string PriceMissing = "price_missing";
+    public const string ImageUnavailable = "image_unavailable";
+    public const string TooManyLocations = "too_many_locations";
+    public const string SnapshotTooLarge = "snapshot_too_large";
+    public const string TenantNotActive = "tenant_not_active";
+    public const string TenantStatusUnverified = "tenant_status_unverified";
+    public const string AttemptsExhausted = "attempts_exhausted";
+}
+
+public sealed record PublishError(string Code, string Message, Guid? ItemId = null, Guid? LocationId = null);
+
+/// <summary>A built snapshot: canonical bytes and their SHA-256 (lowercase hex), or the validation errors.</summary>
+public sealed record SnapshotResult(IReadOnlyList<PublishError> Errors, byte[]? Content, string? Hash)
+{
+    public bool IsValid => Errors.Count == 0;
+}
+
+/// <summary>
+/// Snapshot schema v1 (doc 06 §6.1; D5-18): the menu's content only — no publish number, time, job ID,
+/// locations or schedule — serialized deterministically (ordinal key order, arrays in display order, no
+/// insignificant whitespace, UTF-8), so the same draft and catalog state always give the same bytes and hash.
+/// Pure: all inputs are passed in.
+/// </summary>
+public static class SnapshotBuilder
+{
+    public const int SchemaVersion = 1;
+
+    /// <summary>F4: at most 90 locations per menu.</summary>
+    public const int MaxLocations = 90;
+
+    /// <summary>D5-18: 500 KB of serialized content; larger fails, never truncated.</summary>
+    public const int MaxBytes = 500 * 1024;
+
+    public static SnapshotResult Build(
+        MenuPublishSource source, IReadOnlyCollection<PublishCatalogItem> catalogItems, IReadOnlyCollection<PublishImage> readyImages)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(catalogItems);
+        ArgumentNullException.ThrowIfNull(readyImages);
+        var errors = new List<PublishError>();
+        if (source.LocationIds.Count > MaxLocations)
+        {
+            errors.Add(new(PublishErrorCodes.TooManyLocations, $"A menu can be offered at {MaxLocations} locations at most; this one has {source.LocationIds.Count}."));
+        }
+
+        var items = catalogItems.ToDictionary(i => i.Id);
+        var images = readyImages.ToDictionary(i => i.AssetId);
+        var sections = new JsonArray();
+        foreach (var section in source.Sections.Where(s => !s.Hidden).OrderBy(s => s.Rank, StringComparer.Ordinal))
+        {
+            var placed = new JsonArray();
+            foreach (var placement in source.Placements
+                .Where(p => p.SectionId == section.Id && !p.Hidden)
+                .OrderBy(p => p.Rank, StringComparer.Ordinal))
+            {
+                if (!items.TryGetValue(placement.ItemId, out var item))
+                {
+                    errors.Add(new(PublishErrorCodes.ItemMissing, "An item on this menu no longer exists in the catalog. Remove it from the menu.", placement.ItemId));
+                    continue;
+                }
+
+                if (item.Status != "active")
+                {
+                    errors.Add(new(PublishErrorCodes.ItemArchived, "An item on this menu is archived in the catalog. Restore it or remove it from the menu.", item.Id));
+                }
+
+                var price = placement.PriceOverride is { } o ? new PublishPrice(o.Amount, o.Currency) : item.Price;
+                if (price is null && item.Variants.Count == 0)
+                {
+                    errors.Add(new(PublishErrorCodes.PriceMissing, "An item on this menu has no price. Add a price in the catalog or a menu price.", item.Id));
+                }
+
+                PublishImage? image = null;
+                if (item.ImageAssetId is Guid assetId && !images.TryGetValue(assetId, out image))
+                {
+                    errors.Add(new(PublishErrorCodes.ImageUnavailable,
+                        "An item's image was deleted, rejected or isn't ready. Replace or remove the image.", item.Id));
+                }
+
+                placed.Add(Item(item, price, placement.PriceOverride is not null, placement.SoldOut, image));
+            }
+
+            sections.Add(new JsonObject
+            {
+                ["id"] = section.Id,
+                ["name"] = Text(section.Name),
+                ["description"] = Text(section.Description),
+                ["items"] = placed,
+            });
+        }
+
+        if (errors.Count > 0)
+        {
+            return new SnapshotResult(errors, null, null);
+        }
+
+        var snapshot = new JsonObject
+        {
+            ["schemaVersion"] = SchemaVersion,
+            ["menuId"] = source.MenuId,
+            ["name"] = Text(source.Name),
+            ["description"] = Text(source.Description),
+            ["sections"] = sections,
+        };
+        var content = Canonical(snapshot);
+        if (content.Length > MaxBytes)
+        {
+            return new SnapshotResult(
+                [new(PublishErrorCodes.SnapshotTooLarge, $"The menu is too large to publish ({content.Length / 1024} KB; the limit is {MaxBytes / 1024} KB). Split it into smaller menus.")],
+                null, null);
+        }
+
+        return new SnapshotResult([], content, Convert.ToHexStringLower(SHA256.HashData(content)));
+    }
+
+    /// <summary>Deterministic UTF-8 JSON: object keys in ordinal order, arrays as given, no whitespace.</summary>
+    public static byte[] Canonical(JsonNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false, SkipValidation = false }))
+        {
+            Write(writer, node);
+        }
+
+        return stream.ToArray();
+    }
+
+    private static void Write(Utf8JsonWriter writer, JsonNode? node)
+    {
+        switch (node)
+        {
+            case null:
+                writer.WriteNullValue();
+                break;
+            case JsonObject obj:
+                writer.WriteStartObject();
+                foreach (var (key, value) in obj.OrderBy(p => p.Key, StringComparer.Ordinal))
+                {
+                    writer.WritePropertyName(key);
+                    Write(writer, value);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonArray array:
+                writer.WriteStartArray();
+                foreach (var value in array)
+                {
+                    Write(writer, value);
+                }
+
+                writer.WriteEndArray();
+                break;
+            default:
+                node.WriteTo(writer);
+                break;
+        }
+    }
+
+    private static JsonObject Item(PublishCatalogItem item, PublishPrice? price, bool overridden, bool soldOut, PublishImage? image) => new()
+    {
+        ["id"] = item.Id,
+        ["name"] = Text(item.Name),
+        ["description"] = Text(item.Description),
+        ["price"] = Price(price),
+        ["priceOverridden"] = overridden,
+        ["variants"] = new JsonArray([.. item.Variants.Select(v => (JsonNode)new JsonObject
+        {
+            ["id"] = v.Id,
+            ["name"] = Text(v.Name),
+            ["price"] = Price(v.Price),
+            ["calories"] = v.Calories,
+        })]),
+
+        // [A] Archived modifier groups are left out: a retired group isn't offered to guests (doc 06 §6.1).
+        ["modifierGroups"] = new JsonArray([.. item.ModifierGroups.Where(g => g.Status == "active").Select(g => (JsonNode)new JsonObject
+        {
+            ["id"] = g.Id,
+            ["name"] = Text(g.Name),
+            ["minSelections"] = g.MinSelections,
+            ["maxSelections"] = g.MaxSelections,
+            ["options"] = new JsonArray([.. g.Options.Select(o => (JsonNode)new JsonObject
+            {
+                ["id"] = o.Id,
+                ["name"] = Text(o.Name),
+                ["priceDelta"] = Price(o.PriceDelta),
+            })]),
+        })]),
+        ["allergens"] = Codes(item.Allergens),
+        ["dietary"] = Codes(item.Dietary),
+        ["containsPork"] = item.ContainsPork,
+        ["containsAlcohol"] = item.ContainsAlcohol,
+        ["halalStatus"] = item.HalalStatus,
+        ["calories"] = item.Calories,
+        ["soldOut"] = soldOut,
+        ["image"] = image is null ? null : new JsonObject
+        {
+            ["assetId"] = image.AssetId,
+            ["renditions"] = new JsonArray([.. image.Renditions.OrderBy(r => r.Width).Select(r => (JsonNode)new JsonObject
+            {
+                ["width"] = r.Width,
+                ["height"] = r.Height,
+                ["key"] = r.Key,
+            })]),
+        },
+    };
+
+    private static JsonObject? Price(PublishPrice? price) =>
+        price is null ? null : new JsonObject { ["amount"] = price.Amount, ["currency"] = price.Currency };
+
+    private static JsonObject Text(IReadOnlyDictionary<string, string> text)
+    {
+        var result = new JsonObject();
+        foreach (var (language, value) in text.OrderBy(t => t.Key, StringComparer.Ordinal))
+        {
+            result[language] = value;
+        }
+
+        return result;
+    }
+
+    private static JsonArray Codes(IEnumerable<string> codes) =>
+        new([.. codes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(c => (JsonNode)JsonValue.Create(c))]);
+}

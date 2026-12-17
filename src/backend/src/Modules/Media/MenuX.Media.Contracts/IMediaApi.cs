@@ -13,4 +13,17 @@ public interface IMediaApi
     /// rejected images are unavailable.
     /// </summary>
     Task<IReadOnlyList<Guid>> UnavailableImagesAsync(IReadOnlyCollection<Guid> assetIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Within the current tenant, strongly consistent: the images among <paramref name="assetIds"/> that are
+    /// <c>ready</c>, with their renditions (keys in the media bucket), for the publish build (slice 5c). Every
+    /// other ID (missing, another tenant's, not processed, rejected) is absent. Throws if DynamoDB leaves keys
+    /// unprocessed.
+    /// </summary>
+    Task<IReadOnlyList<PublishImage>> GetReadyImagesAsync(IReadOnlyCollection<Guid> assetIds, CancellationToken cancellationToken = default);
 }
+
+public sealed record PublishRendition(int Width, int Height, string Key);
+
+/// <summary>A ready image; <see cref="Renditions"/> are ordered by width.</summary>
+public sealed record PublishImage(Guid AssetId, IReadOnlyList<PublishRendition> Renditions);
