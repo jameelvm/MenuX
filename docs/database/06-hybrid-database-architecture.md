@@ -203,6 +203,8 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
 
 **[A] Price override with variants:** no business rule defines how a placement's price override combines with an item that has variants. The snapshot keeps both as data (`price` = the override, `variants` with their catalog prices, `priceOverridden = true`); how the guest app displays them is part of the week-7 price-display policy. Not decided here.
 
+**[A] Archived modifier groups:** a group referenced by an item but archived in the catalog is left out of the snapshot (a retired group isn't offered to guests); a referenced group that no longer exists is left out too. Not a validation error. Revisit if archiving a group should block publishing instead.
+
 **[A] Image URLs:** the snapshot holds rendition **keys** in the media bucket, not URLs. How guests fetch them (CloudFront path to processed renditions) is decided with the AWS phase / week-7 public app; the snapshot format doesn't change.
 
 **Open production-readiness gap (D5-18; resolve before the pilot):** deleting an image in Media that a live snapshot uses leaves the live menu pointing at deleted renditions (the catalog keeps an unresolved reference without an event). Options: (a) Media refuses to delete an image used by a live snapshot (needs a Publishing "in use" check); (b) the deletion emits an event → item changed → republish needed (broken image until then); (c) accept a broken image until the next publish. Not implemented in 5c.

@@ -83,8 +83,11 @@ public sealed partial class TakedownReconciler(IServiceScopeFactory scopes, Time
     /// <summary>[A] How long after a status change an active tenant is still checked (doc 04 §4.1 step 5).</summary>
     public static readonly TimeSpan Window = TimeSpan.FromDays(7);
 
-    /// <summary>One sweep; returns the number of locations marked.</summary>
-    public async Task<int> RunOnceAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// One sweep; returns the number of locations marked. <paramref name="includeTenant"/> limits the sweep (tests
+    /// sharing one database); production sweeps every listed tenant.
+    /// </summary>
+    public async Task<int> RunOnceAsync(Func<Guid, bool>? includeTenant = null, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<TenantStatusSnapshot> tenants;
         var listing = scopes.CreateAsyncScope();
@@ -95,13 +98,12 @@ public sealed partial class TakedownReconciler(IServiceScopeFactory scopes, Time
         }
 
         var marked = 0;
-        foreach (var tenant in tenants)
+        foreach (var tenant in tenants.Where(t => includeTenant?.Invoke(t.TenantId) != false))
         {
-            var scope = scopes.CreateAsyncScope();
+            var scope = PlatformTenantScope.Create(scopes, tenant.TenantId); // a tenant ID from the registry, never a payload
             await using (scope.ConfigureAwait(false))
             {
                 var services = scope.ServiceProvider;
-                services.GetRequiredService<ITenantContextSetter>().Apply(new TenantContextValues(tenant.TenantId, null));
                 marked += await SuspensionTakedown.MarkTenantAsync(
                     services.GetRequiredService<PublishingStore>(), services.GetRequiredService<ITenancyApi>(), tenant.TenantId, MarkReason, clock,
                     cancellationToken,

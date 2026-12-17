@@ -117,8 +117,15 @@ public static class PublishingEndpoints
     private static async Task<IResult> JobAsync(Guid menuId, Guid jobId, PublishingStore store, CancellationToken ct) =>
         await store.GetJobAsync(menuId, jobId, ct) is { } job ? Results.Ok(PublishJobResponse.From(job)) : Results.NotFound();
 
-    private static async Task<IResult> VersionsAsync(Guid menuId, string? cursor, PublishingStore store, CancellationToken ct)
+    private static async Task<IResult> VersionsAsync(Guid menuId, string? cursor, IMenuPublishSourceApi menus, PublishingStore store, CancellationToken ct)
     {
+        // Like the publication read: an unknown (or another tenant's) menu is 404, not an empty list.
+        if ((await menus.ReadHeaderForPublishAsync(menuId, ct)).Outcome == MenuPublishSourceOutcome.NotFound
+            && await store.GetCurrentAsync(menuId, ct) is null)
+        {
+            return Results.NotFound();
+        }
+
         long? before = null;
         if (cursor is not null)
         {
