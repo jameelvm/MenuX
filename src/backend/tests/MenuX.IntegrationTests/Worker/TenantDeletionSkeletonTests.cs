@@ -59,7 +59,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         Assert.Equal(7L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'pending'", ("j", jobId)));
 
-        await worker.RelayAsync();
+        await worker.RelayUntilSentAsync(doomed);
         Assert.True(await worker.DrainAsync(QueueNames.Tenancy) >= 7); // shared queue: the status rows below are the proof
         Assert.Equal(7L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'done' AND lease_owner IS NULL", ("j", jobId)));
@@ -221,7 +221,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         await RequestDeletionAsync(doomed, DateTimeOffset.UtcNow.AddDays(-31));
 
         await worker.RunSupervisorAsync();
-        await worker.RelayAsync();
+        await worker.RelayUntilSentAsync(doomed);
         var outboxBefore = await TenantOutboxCountAsync(doomed);
 
         // Capture one task and deliver it again after the purge has finished (at-least-once delivery).
@@ -264,7 +264,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         await Sql.ExecuteAsync(Admin,
             "UPDATE tenancy.tenant_deletion_module_status SET status = 'running', lease_owner = 'crashed', lease_until = now() + interval '10 minutes', attempts = 1 WHERE job_id = @j AND module = 'identity'",
             ("j", jobId));
-        await worker.RelayAsync();
+        await worker.RelayUntilSentAsync(doomed);
         await worker.DrainAsync(QueueNames.Tenancy);
         Assert.Equal("running", await ModuleStatusAsync(jobId, "identity"));
         Assert.True(await CountAsync("identity.memberships", doomed) > 0);
@@ -375,6 +375,6 @@ internal static class PurgeTaskExtensions
             await transaction.CommitAsync();
         }
 
-        await worker.RelayAsync();
+        await worker.RelayUntilSentAsync(tenant);
     }
 }
