@@ -147,11 +147,65 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
   data/qr/{code}.json                                         # projection of the QR item: tenantId, locationId, slugs, manifest path, status
   data/routes/{tenantSlug}/{locationSlug}.json                # projection of the ROUTE item: tenantId, locationId, manifest path (or redirect after a slug rename)
 ```
-- Snapshot JSON is fully denormalized: sections, items, resolved overrides, image rendition URLs, allergens, all languages (or one file per language if large).
-- Size guidance: keep < 500 KB uncompressed; split per language beyond that.
+- Snapshot JSON is fully denormalized: sections, items, resolved overrides, image renditions, allergens, all languages. Schema v1: §6.1.
+- Size limit (D5-18): 500 KB of serialized content; a larger snapshot fails the publish job (`snapshot_too_large`), never truncated. Splitting per language is not built.
 - **Why tenantId, not slug, in the data paths:** slugs can change; IDs don't. Public URLs use slugs, which are resolved through the route projection files.
 - QR and route files are outside the tenant prefix because they're looked up by code or slug. Tenant deletion removes them by an explicit key list (doc 07 §7.3).
-- Snapshot retention: snapshots not referenced by any retained `VER#` item are deleted by a cleanup job (the last 50 versions per menu are retained; unreferenced snapshots are deleted after a 7-day grace period, longer than any cache TTL).
+- Snapshot retention: D5-5 (doc 13 §1h, doc 04 §4.1): keep the version in `CURRENT`, the latest 10 versions and every version under 12 months; cleanup deletes only unreferenced snapshot objects after a 7-day grace period. Implementation deferred to a later slice.
+
+### 6.1 Snapshot schema v1 (slice 5c; D5-18, approved 2026-12-17)
+
+**Hash and storage [D].** The snapshot is the menu's **content only**. Serialization is deterministic: object keys sorted ordinally, arrays in display order, numbers as integers (prices in minor units), no insignificant whitespace, UTF-8, culture-invariant. `hash = SHA-256` (lowercase hex) of those bytes; key `data/t/{tenantId}/snapshots/{hash}.json` in the public-data bucket, written with `If-None-Match: *` (`412` = already stored = success), `Content-Type: application/json`, `Cache-Control: max-age=31536000, immutable`. Same draft and catalog state → same bytes → same key. Size limit 500 KB of serialized content → otherwise FAILED `snapshot_too_large` (never truncated).
+
+**Not in the snapshot:** `publishNumber`, timestamps, job ID (they would change the hash and make UNCHANGED impossible); **locations and schedule** (held in `CURRENT` / `VER#` and compared separately, D5-10); anything in the right-hand column of the table below marked *manifest*.
+
+```
+{
+  "schemaVersion": 1,
+  "menuId": "…",
+  "name": { "en-US": "…", "ar-AE": "…" },          // every language present on the draft
+  "description": { … },
+  "sections": [                                       // visible sections, rank order
+    { "id": "…", "name": { … }, "description": { … },
+      "items": [                                      // visible placements, rank order
+        { "id": "<catalog item id>",
+          "name": { … }, "description": { … },
+          "price": { "amount": 1250, "currency": "USD" } | null,   // menu override if set, else catalog base price
+          "priceOverridden": true | false,
+          "variants": [ { "id": "…", "name": { … }, "price": { … }, "calories": 650 | null } ],
+          "modifierGroups": [ { "id": "…", "name": { … }, "minSelections": 0, "maxSelections": 1,
+                                "options": [ { "id": "…", "name": { … }, "priceDelta": { … } } ] } ],
+          "allergens": [ "milk", … ],                 // canonical codes, sorted
+          "dietary": [ … ],                           // codes, sorted
+          "containsPork": true | false | null, "containsAlcohol": … , "halalStatus": "…" | null,
+          "calories": 650 | null,
+          "soldOut": true | false,
+          "image": { "assetId": "…", "renditions": [ { "width": 320, "height": 240, "key": "t/{t}/processed/{asset}/320.webp" } ] } | null
+        } ] } ]
+}
+```
+
+**Where every guest-visible input is represented (closes the D5-16 open point):**
+
+| Guest-visible input | Represented in | Change signal (what makes the menu show it) |
+|---|---|---|
+| Menu name, description, sections, order, hidden sections/items | Snapshot | Draft edit → `changeSeq` (5b) → republish |
+| Item text, variants, modifier groups, allergens, dietary, pork/alcohol/halal, calories | Snapshot (copied from the catalog at build time) | F3 catalog events → `changeSeq` → republish |
+| **Currency** | Snapshot: every price carries its own `currency` (catalog prices, variants, modifier deltas and overrides; U10 price object). The tenant's default currency only fills in a missing currency at input time; changing it later does not change stored prices | Item or override edit → tracked |
+| Price override | Snapshot (`price` + `priceOverridden`) | Draft edit → tracked |
+| Sold out | Snapshot (`soldOut`, sold-out via publish, P15/U6) | Draft edit → tracked |
+| **Languages** | Snapshot holds the text in every language present; **which languages are offered and the default** come from the tenant profile (`DefaultLanguage`, `SupportedLanguages`) in the **manifest** | Read fresh by the 5d builder |
+| **Market pack / allergen behaviour** | Snapshot holds canonical allergen and dietary **codes**; labels, icons and the market's scheme come from the market pack named in the **manifest** and the guest app's dictionaries (ADR-19) | Read fresh by the 5d builder |
+| **Schedules** | Not in the snapshot: `CURRENT.schedule` / `VER#n.schedule`, compared separately (D5-10); the **manifest** carries each live menu's schedule and the **location time zone** in which it is evaluated (D4-6) | Draft edit → tracked; time zone read fresh by the 5d builder |
+| Location assignment | Not in the snapshot: `CURRENT.locationIds` / `PUB#` items | Draft edit → tracked |
+| Tenant and location status ("unavailable") | **Manifest** only | Takedown (D5-13, D5-17) and location deactivation (week 6) |
+| Images | Snapshot (`assetId` + rendition keys and sizes) | Image change on the item → F3 → tracked. Publishing fails with `image_unavailable` unless the image is `ready`; only ready images can be attached, so processing completion is not a change signal |
+
+**[A] Price override with variants:** no business rule defines how a placement's price override combines with an item that has variants. The snapshot keeps both as data (`price` = the override, `variants` with their catalog prices, `priceOverridden = true`); how the guest app displays them is part of the week-7 price-display policy. Not decided here.
+
+**[A] Image URLs:** the snapshot holds rendition **keys** in the media bucket, not URLs. How guests fetch them (CloudFront path to processed renditions) is decided with the AWS phase / week-7 public app; the snapshot format doesn't change.
+
+**Open production-readiness gap (D5-18; resolve before the pilot):** deleting an image in Media that a live snapshot uses leaves the live menu pointing at deleted renditions (the catalog keeps an unresolved reference without an event). Options: (a) Media refuses to delete an image used by a live snapshot (needs a Publishing "in use" check); (b) the deletion emits an event → item changed → republish needed (broken image until then); (c) accept a broken image until the next publish. Not implemented in 5c.
 
 ## 7. Backup, restore and DR
 | Store | Backup | Restore test |
