@@ -83,9 +83,15 @@ public sealed class ApiClient(HttpClient http, Guid userId) : IDisposable
         _antiforgery = Uri.UnescapeDataString(header[(AntiforgeryValidation.RequestTokenCookie.Length + 1)..header.IndexOf(';', StringComparison.Ordinal)]);
     }
 
-    public Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, Guid? tenantId = null, object? body = null, bool antiforgery = true)
+    public Task<HttpResponseMessage> SendAsync(
+        HttpMethod method, string url, Guid? tenantId = null, object? body = null, bool antiforgery = true, IReadOnlyDictionary<string, string>? headers = null)
     {
         var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative));
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+        {
+            request.Headers.Add(name, value);
+        }
+
         if (tenantId is not null)
         {
             request.Headers.Add(TenantResolutionMiddleware.TenantHeader, tenantId.ToString());

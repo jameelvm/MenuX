@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MenuX.Menus.Endpoints;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -39,10 +40,19 @@ internal static partial class MenuChangeRoutes
     };
 
     /// <summary>Every non-GET route under <c>/api/menus/{menuId}</c> that the app registers.</summary>
-    public static HashSet<string> RegisteredChangeRoutes(IServiceProvider services) =>
+    /// <summary>
+    /// Non-GET routes under <c>/api/menus/{menuId}</c> that change the draft. Publishing routes (tag
+    /// <c>Publishing</c>) are not draft changes: they are listed and scope-tested by
+    /// <see cref="Publishing.PublishRequestTests.PublishingWriteRoutes"/> instead.
+    /// </summary>
+    public static HashSet<string> RegisteredChangeRoutes(IServiceProvider services) => WriteRoutes(services, publishing: false);
+
+    /// <summary>Non-GET routes under <c>/api/menus/{menuId}</c> with (or without) the <c>Publishing</c> tag.</summary>
+    public static HashSet<string> WriteRoutes(IServiceProvider services, bool publishing) =>
         services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText?.StartsWith("/api/menus/{menuId", StringComparison.Ordinal) == true)
+            .Where(e => (e.Metadata.GetMetadata<ITagsMetadata>()?.Tags.Contains("Publishing") == true) == publishing)
             .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
                 .Where(m => m != "GET")
                 .Select(m => $"{m} {e.RoutePattern.RawText}"))

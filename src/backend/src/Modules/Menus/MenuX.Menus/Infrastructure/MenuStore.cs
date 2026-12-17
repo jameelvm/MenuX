@@ -257,6 +257,30 @@ public sealed class MenuStore(
         return new PublishRead(PublishReadOutcome.Unstable, null, PublishReadAttempts);
     }
 
+    /// <summary>
+    /// <c>META</c> (v1) → header → <c>META</c> (v2), strongly consistent: v1 = v2 proves the header belongs to
+    /// draft version v1 (every draft edit bumps <c>META</c> in its transaction). Retried; then Unstable.
+    /// </summary>
+    public async Task<(PublishReadOutcome Outcome, long Version, MenuHeader? Header)> ReadPublishHeaderAsync(Guid menuId, CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= PublishReadAttempts; attempt++)
+        {
+            var v1 = await ReadMetaVersionAsync(menuId, ct).ConfigureAwait(false);
+            var header = v1 is null ? null : await GetHeaderAsync(menuId, ct).ConfigureAwait(false);
+            if (v1 is null || header is null)
+            {
+                return (PublishReadOutcome.NotFound, 0, null);
+            }
+
+            if (await ReadMetaVersionAsync(menuId, ct).ConfigureAwait(false) == v1)
+            {
+                return (PublishReadOutcome.Found, v1.Value, header);
+            }
+        }
+
+        return (PublishReadOutcome.Unstable, 0, null);
+    }
+
     private async Task<long?> ReadMetaVersionAsync(Guid menuId, CancellationToken ct)
     {
         var response = await dynamo.GetItemAsync(new GetItemRequest { TableName = TableName, Key = ToKeyMap(MetaKey(menuId)), ConsistentRead = true }, ct)

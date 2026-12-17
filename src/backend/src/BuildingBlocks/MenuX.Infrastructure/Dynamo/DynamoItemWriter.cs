@@ -17,6 +17,12 @@ public enum IntentionalUpsert
 
     /// <summary>Counters created on first increment.</summary>
     Counter,
+
+    /// <summary>
+    /// Publish idempotency key (Publishing, D5-11): put with <c>attribute_not_exists(PK) OR expiresAt &lt; :now</c>,
+    /// so an expired key is replaced without depending on TTL deletion.
+    /// </summary>
+    IdempotencyKey,
 }
 
 /// <summary>

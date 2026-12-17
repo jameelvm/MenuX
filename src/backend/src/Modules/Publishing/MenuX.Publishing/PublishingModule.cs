@@ -2,6 +2,7 @@ using MenuX.Infrastructure.Dynamo;
 using MenuX.Publishing.Application;
 using MenuX.Publishing.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace MenuX.Publishing;
 
@@ -16,6 +17,9 @@ public static class PublishingModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddDynamoTable(PublishingTable.Definition);
         services.AddScoped<TenantFencedCommit>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<PublishingStore>();
+        services.AddScoped<PublishRequestService>();
         return services;
     }
 
