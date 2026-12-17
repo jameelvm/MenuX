@@ -69,14 +69,15 @@ public static class MenuEndpoints
                 (Guid menuId, Guid sectionId, Guid itemId, SoldOutRequest r, MenuService s, CancellationToken ct) => Run(s.SetSoldOutAsync(menuId, sectionId, itemId, r, ct)))
             .RequirePermission(Permissions.ItemSoldOut)
             .WithName("SetMenuItemSoldOut").WithSummary("Mark an item sold out or available again (visible after the next publish)")
-            .Produces<MenuDraftResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status403Forbidden);
+            .Produces<MenuDraftResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return api;
     }
 
     private static void Change(RouteHandlerBuilder route, string name, string summary) =>
         route.RequirePermission(Permissions.MenuEdit).WithName(name).WithSummary(summary)
             .Produces<MenuDraftResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<IResult> ListAsync(string? status, MenuService menus, CancellationToken ct)
     {
@@ -121,13 +122,16 @@ public static class MenuEndpoints
 
     private static async Task<IResult> Run(Task<MenuResult<MenuDraft>> work) => ToHttp(await work);
 
-    /// <summary>Maps a workflow result to HTTP: 200, 400 (field errors), 403, 404, 409 with <c>code</c> and <c>currentVersion</c>.</summary>
+    /// <summary>Maps a workflow result to HTTP: 200, 400 (field errors), 403, 404, 409 with <c>code</c> and <c>currentVersion</c>, 503.</summary>
     private static IResult ToHttp(MenuResult<MenuDraft> result) => result.Outcome switch
     {
         MenuOutcome.Ok => Results.Ok(MenuDraftResponse.From(result.Value!)),
         MenuOutcome.NotFound => Results.NotFound(),
         MenuOutcome.Forbidden => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "This menu is assigned to locations outside your access."),
         MenuOutcome.Invalid => Results.ValidationProblem(result.Errors!),
+        MenuOutcome.Unavailable => Results.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "The menu is busy. Nothing was saved; please try again."),
         MenuOutcome.Conflict => Results.Problem(
             statusCode: StatusCodes.Status409Conflict,
             title: "This menu was changed by someone else since you opened it. Reload to see the latest version; your unsaved changes stay visible.",

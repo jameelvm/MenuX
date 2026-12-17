@@ -88,7 +88,9 @@ public sealed class WorkerHarness : IAsyncDisposable
 {
     private readonly ServiceProvider _provider;
 
-    private WorkerHarness(ServiceProvider provider) => _provider = provider;
+    private readonly string _admin;
+
+    private WorkerHarness(ServiceProvider provider, string adminConnectionString) => (_provider, _admin) = (provider, adminConnectionString);
 
     public IServiceProvider Services => _provider;
 
@@ -131,12 +133,33 @@ public sealed class WorkerHarness : IAsyncDisposable
         // As the host would: build the telemetry providers so spans and metrics are recorded.
         _ = provider.GetService<OpenTelemetry.Trace.TracerProvider>();
         _ = provider.GetService<OpenTelemetry.Metrics.MeterProvider>();
-        var harness = new WorkerHarness(provider);
+        var harness = new WorkerHarness(provider, db.AdminConnectionString);
         await SqsQueueProvisioner.EnsureQueuesAsync(harness.Sqs, harness.SqsOptions);
         return harness;
     }
 
     public Task<int> RelayAsync() => _provider.GetRequiredService<OutboxRelay>().RelayOnceAsync();
+
+    /// <summary>
+    /// Relays the PostgreSQL outbox until <paramref name="tenantId"/> has no unsent rows; returns the rows sent.
+    /// The outbox is shared: rows other tests leave unsent (every new tenant writes one, migration 0005) come
+    /// first, and one pass sends at most 100 rows, so a single pass may not reach this test's rows.
+    /// </summary>
+    public async Task<int> RelayUntilSentAsync(Guid tenantId)
+    {
+        var sent = 0;
+        for (var pass = 0; pass < 50; pass++)
+        {
+            sent += await RelayAsync();
+            if (await Sql.ScalarAsync<long>(_admin,
+                "SELECT count(*) FROM tenancy.outbox WHERE published_at IS NULL AND tenant_id = @t", ("t", tenantId)) == 0)
+            {
+                return sent;
+            }
+        }
+
+        throw new InvalidOperationException($"Outbox rows of tenant {tenantId} still unsent after 50 relay passes.");
+    }
 
     /// <summary>One pass of the DynamoDB outbox relay (OUTBOX items → SQS).</summary>
     public Task<int> RelayDynamoAsync() => _provider.GetRequiredService<DynamoOutboxRelay>().RelayOnceAsync();

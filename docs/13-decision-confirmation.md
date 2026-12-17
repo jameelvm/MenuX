@@ -183,6 +183,23 @@ For MVP-1, snapshot files of a suspended tenant stay reachable by anyone who alr
 - **Not suitable for immediate legal or content takedowns.** Making content unreachable immediately would need a separate security decision (e.g. CloudFront authorization of snapshot requests or deletion of snapshot objects), which is not part of MVP-1.
 - **Not implemented for MVP-1:** no additional CloudFront authorization and no snapshot deletion on suspension.
 
+**D5-15 — Publication-order fencing for clearing "unpublished changes" → Approved (product owner, 2026-12-15)**
+Reason (found while planning slice 5b): a delayed PUBLISH or UNCHANGED event from before a ROLLBACK or UNPUBLISH could still clear `hasUnpublishedChanges` (its `changeSeq` condition holds) although the live content no longer equals the draft — an error on the unsafe side, which D5-2 rules out. D5-2 only said that ROLLBACK and UNPUBLISH never clear the flag. `CURRENT.pointerRevision` already orders every publication of a menu (each commit sets `pointerRevision + 1` under `pointerRevision = :expectedRevision`), so it is used as the fence; `changeSeq` keeps its D5-2 meaning.
+- `MenuPublicationCommitted` and `MenuPublishUnchanged` carry `pointerRevision`: the commit's new `CURRENT.pointerRevision` (`expectedRevision + 1`), or for UNCHANGED the revision its `ConditionCheck` verified.
+- The menu header keeps **`publicationRevision`**: the highest `pointerRevision` the Menus module has applied (missing = 0; only increases; written only by the Menus handler for publication events).
+- **PUBLISH and UNCHANGED** clear the flag only if `changeSeq = sourceChangeSeq` **and** `publicationRevision ≤ pointerRevision` (one path: `SET hasUnpublishedChanges = false, publishedChangeSeq = :s, publicationRevision = :rev`).
+- **ROLLBACK and UNPUBLISH** set the flag to `true` and raise `publicationRevision`, only if theirs is newer (`publicationRevision < pointerRevision`). They never clear the flag and never change `changeSeq`, `publishedChangeSeq`, `META` or `draftVersion`.
+- **`changeSeq` counts source changes only** (draft edits, catalog change events); publication order is `pointerRevision`. Stale publication events after a newer one are ignored, so the result is exact in every order, not only on the safe side.
+- **Protected tests:** handler-level cases in slice 5b; the slice-5e every-ordering test is **extended** with ROLLBACK/UNPUBLISH commits and their events at every position (those runs execute once week 6 delivers rollback and unpublish). No coverage is reduced.
+
+**D5-16 — Slice 5b implementation decisions → Approved (product owner, 2026-12-15)**
+- **Editor conflicts (R1):** in draft edits, only a failed `META` version condition returns `409`. A `TransactionConflict` (a concurrent header write by the catalog or publication handler) is retried with a fresh read, at most 3 attempts, then `503`.
+- **D5-10 in 5b:** the `MenuPublishUnchanged` contract and its handling are built in 5b through the same single clearing path; there is no other way to clear the flag.
+- **Consistent read contract** (`IMenuPublishSourceApi`, Menus contracts): Menus owns the read sequence — `META` (v1) → header (`sourceChangeSeq` taken here) → every page of the menu-partition query (its `META` item must equal v1) → `META` (v2); v1 = v2 → found; otherwise retry, at most 3 attempts, then "unstable", never a mixed result.
+- `changeSeq = 0` on creation; `MarkUnpublishedAsync` renamed `MarkCatalogChangedAsync`; internal test hooks (query page size, read observer) that are no-ops by default and registered only by tests.
+- **Deferred:** `lastPublishedInfo` (slice 5c/5f; the event payloads carry the publish number and job ID).
+- **Open points for slice 5c:** snapshot inputs `changeSeq` doesn't track yet — tenant profile (currency, languages, market pack), location time zone, image processing completion. 5c writes the complete snapshot input inventory; each input is either tracked (its owner emits an event; Menus adds 1 to `changeSeq` on affected menus) or resolved outside the snapshot; checked as a production-readiness gate before the pilot environment.
+
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
 ### 1g. Week-4 gate decisions (product owner, 2026-12-06)

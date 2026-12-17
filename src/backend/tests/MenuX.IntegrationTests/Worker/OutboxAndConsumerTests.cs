@@ -92,7 +92,7 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
         var first = await worker.EnqueueAsync(tenant, Event(tenant));
         var second = await worker.EnqueueAsync(tenant, Event(tenant));
 
-        Assert.True(await worker.RelayAsync() >= 2);
+        Assert.True(await worker.RelayUntilSentAsync(tenant) >= 2);
         Assert.Equal(0L, await Sql.ScalarAsync<long>(db.AdminConnectionString,
             "SELECT count(*) FROM tenancy.outbox WHERE tenant_id = @t AND published_at IS NULL", ("t", tenant)));
 
@@ -172,7 +172,7 @@ public sealed class OutboxAndConsumerTests(PostgresFixture db, LocalStackFixture
         await using var worker = await WorkerHarness.CreateAsync(db, localStack, s => AddTestHandlers(s, log));
         var tenant = await Sql.CreateTenantAsync(db.AdminConnectionString);
         var messageId = await worker.EnqueueAsync(tenant, new OutboundMessage(QueueNames.Publishing, FailingJob, tenant, new { attempt = 1 }));
-        await worker.RelayAsync();
+        await worker.RelayUntilSentAsync(tenant);
 
         for (var i = 0; i < 10; i++)
         {

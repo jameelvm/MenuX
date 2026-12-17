@@ -51,7 +51,7 @@ public sealed partial class TracePropagationTests(PostgresFixture db, LocalStack
             "SELECT trace_parent FROM tenancy.outbox WHERE id = @id", ("id", messageId));
         Assert.StartsWith($"00-{traceId.ToHexString()}-", traceParent, StringComparison.Ordinal);
 
-        await worker.RelayAsync();
+        await worker.RelayUntilSentAsync(tenant);
 
         // The SQS message carries it as an attribute.
         var url = await worker.QueueUrlAsync(QueueNames.Events);
@@ -95,7 +95,7 @@ public sealed partial class TracePropagationTests(PostgresFixture db, LocalStack
             ("t", doomed));
 
         await worker.RunSupervisorAsync();
-        await worker.RelayAsync();
+        await worker.RelayUntilSentAsync(doomed);
         await worker.DrainAsync(QueueNames.Tenancy);
         await worker.RunSupervisorAsync();
 

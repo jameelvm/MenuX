@@ -368,6 +368,28 @@ public sealed class MenuService(
         Guid menuId, long? draftVersion, string auditAction, Func<MenuDraft, MenuValidator, TenantProfile, Task<Change?>> plan, CancellationToken ct,
         bool allowArchived = false, Func<bool>? authorize = null)
     {
+        // R1 (D5-16): a transient transaction conflict (the catalog or publication handler writing the header at
+        // the same moment) is not an editor conflict. Retry the whole change with a fresh read; then 503.
+        for (var attempt = 1; attempt <= MaxCommitAttempts; attempt++)
+        {
+            var result = await TryChangeAsync(menuId, draftVersion, auditAction, plan, allowArchived, authorize, ct).ConfigureAwait(false);
+            if (result is not null)
+            {
+                return result;
+            }
+        }
+
+        return MenuResult.Unavailable<MenuDraft>();
+    }
+
+    /// <summary>Attempts of a draft change before it reports <see cref="MenuOutcome.Unavailable"/> (R1, D5-16).</summary>
+    internal const int MaxCommitAttempts = 3;
+
+    /// <summary>One attempt of <see cref="ChangeAsync"/>; null = transient conflict, try again with a fresh read.</summary>
+    private async Task<MenuResult<MenuDraft>?> TryChangeAsync(
+        Guid menuId, long? draftVersion, string auditAction, Func<MenuDraft, MenuValidator, TenantProfile, Task<Change?>> plan,
+        bool allowArchived, Func<bool>? authorize, CancellationToken ct)
+    {
         var draft = await store.GetDraftAsync(menuId, ct).ConfigureAwait(false);
         if (draft is null)
         {
@@ -420,12 +442,32 @@ public sealed class MenuService(
         {
             await store.CommitAsync([store.BumpMeta(menuId, draft.Version, now), store.UpdateHeader(header), .. change.Writes], ct).ConfigureAwait(false);
         }
-        catch (TransactionCanceledException)
+        catch (TransactionCanceledException e)
         {
-            // Someone changed the menu between our read and our write (META moved on), or it's gone.
-            return await store.GetDraftAsync(menuId, ct).ConfigureAwait(false) is { } current
-                ? MenuResult.Conflict<MenuDraft>(current.Version)
-                : MenuResult.NotFound<MenuDraft>();
+            var reasons = e.CancellationReasons ?? [];
+            if (reasons.Any(r => r.Code == "ConditionalCheckFailed"))
+            {
+                // Only a real META mismatch is an editor conflict (409); a menu that's gone is 404.
+                var current = await store.GetDraftAsync(menuId, ct).ConfigureAwait(false);
+                if (current is null)
+                {
+                    return MenuResult.NotFound<MenuDraft>();
+                }
+
+                if (current.Version != draft.Version)
+                {
+                    return MenuResult.Conflict<MenuDraft>(current.Version);
+                }
+
+                return null; // META unchanged: nothing to report to the editor; retry with a fresh read
+            }
+
+            if (reasons.Any(r => r.Code == "TransactionConflict"))
+            {
+                return null;
+            }
+
+            throw;
         }
 
         await audit.RecordAsync(new AuditEntry(auditAction, "menu", menuId.ToString()), ct).ConfigureAwait(false);

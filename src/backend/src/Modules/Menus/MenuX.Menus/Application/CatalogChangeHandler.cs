@@ -7,14 +7,16 @@ namespace MenuX.Menus.Application;
 
 /// <summary>
 /// Consumes the catalog change events (F3, approved 2026-12-06): every existing menu that places an
-/// affected item gets <c>hasUnpublishedChanges = true</c>. For <c>ModifierGroupChanged</c> the affected
-/// items are the ones that reference the group now (<see cref="ICatalogApi"/>).
+/// affected item gets <c>hasUnpublishedChanges = true</c> and <c>ADD changeSeq 1</c> (D5-2). For
+/// <c>ModifierGroupChanged</c> the affected items are the ones that reference the group now (<see cref="ICatalogApi"/>).
 /// <list type="bullet">
-/// <item>Duplicate- and order-safe: it only ever sets a flag to true and reads current state, so no inbox is needed.</item>
+/// <item>Order-safe and duplicate-tolerant without an inbox: it sets the flag to true and reads current state;
+/// a duplicate (or a retry after a partial failure) adds 1 to <c>changeSeq</c> again, which only makes a
+/// later clear fail — the safe side.</item>
 /// <item>Never creates menu records: the header update requires the header to exist.</item>
 /// <item>Events for non-active tenants are dropped by the consumer before this runs (ADR-18 §8).</item>
-/// <item>Published menus never change: the flag only tells editors to republish. Clearing it at publish
-/// without losing a concurrent change is week 5 (ADR-10; doc 10 §12.2 item 4).</item>
+/// <item>Never touches <c>META</c> or <c>draftVersion</c>: a catalog change never causes an editor <c>409</c>.
+/// Published menus never change; the flag is cleared only by <see cref="PublicationEventsHandler"/> (D5-2).</item>
 /// </list>
 /// </summary>
 public sealed partial class CatalogChangeHandler(MenuStore store, ICatalogApi catalog, ILogger<CatalogChangeHandler> logger) : IMessageHandler
@@ -35,7 +37,7 @@ public sealed partial class CatalogChangeHandler(MenuStore store, ICatalogApi ca
         var flagged = 0;
         foreach (var menuId in menus)
         {
-            if (await store.MarkUnpublishedAsync(menuId, cancellationToken).ConfigureAwait(false))
+            if (await store.MarkCatalogChangedAsync(menuId, cancellationToken).ConfigureAwait(false))
             {
                 flagged++;
             }
