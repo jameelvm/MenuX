@@ -5,6 +5,7 @@ using Amazon.DynamoDBv2.Model;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Tenancy;
+using MenuX.Publishing.Contracts;
 using MenuX.Publishing.Domain;
 using Microsoft.Extensions.Options;
 
@@ -12,6 +13,17 @@ namespace MenuX.Publishing.Infrastructure;
 
 /// <summary>The job message on the <c>publishing</c> queue (identifiers only, ADR-18 §4).</summary>
 public sealed record PublishJobRequestedMessage(Guid MenuId, Guid JobId);
+
+/// <summary>The manifest job message on the <c>publishing</c> queue (identifiers only).</summary>
+public sealed record ManifestDirtyMessage(Guid LocationId);
+
+/// <summary>A location's <c>MANIFEST</c> state (P10).</summary>
+public sealed record ManifestState(Guid LocationId, long DirtyVersion, long? BuiltVersion, long? BuiltStatusVersion, bool Dirty);
+
+/// <summary>What a PUBLISH commit writes (P9).</summary>
+public sealed record PublishCommit(
+    long ExpectedRevision, long PublishNumber, string SnapshotKey, string Checksum, long SourceChangeSeq,
+    IReadOnlyList<Guid> LocationIds, IReadOnlyList<Guid> PreviousLocationIds, string? Schedule, int ItemCount, DateTimeOffset Now);
 
 /// <summary>
 /// Publishing persistence (doc 07 §3.3, patterns P4, P5, P8, P9). Keys always come from
@@ -145,6 +157,349 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             new Dictionary<string, string>(StringComparer.Ordinal) { ["#ipk"] = DynamoKeys.Pk, ["#iexp"] = "expiresAt" },
             new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":inow"] = Number(now.ToUnixTimeMilliseconds()) }));
     }
+
+    // ---------------------------------------------------------------- the worker (doc 04 §4.1 steps 3–5; D5-18)
+
+    /// <summary>
+    /// Claim: <c>status = REQUESTED</c>, or <c>BUILDING</c> with an expired lease, and fewer than
+    /// <paramref name="maxAttempts"/> attempts → BUILDING with a new <paramref name="leaseToken"/> (D5-18),
+    /// <c>attempt + 1</c> and <c>expectedRevision</c>. False if the condition failed.
+    /// </summary>
+    public async Task<bool> TryClaimAsync(
+        PublishJob job, string leaseOwner, string leaseToken, DateTimeOffset now, DateTimeOffset leaseUntil, long expectedRevision, int maxAttempts, CancellationToken ct)
+    {
+        try
+        {
+            await writer.ExecuteAsync(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id), new DynamoUpdate()
+                .Set("status", new(JobStatuses.Building))
+                .Set("leaseOwner", new(leaseOwner))
+                .Set("leaseToken", new(leaseToken))
+                .Set("leaseUntil", Number(leaseUntil.ToUnixTimeMilliseconds()))
+                .Set("expectedRevision", Number(expectedRevision))
+                .Set("updatedAt", Iso(now))
+                .Set(DynamoKeys.Gsi2Pk, new(JobWorkPrefix + JobStatuses.Building))
+                .Set(DynamoKeys.Gsi2Sk, new($"{Iso(now).S}#{job.Id:D}"))
+                .Add("attempt", Number(1)),
+                condition: Claimable(now, "#att < :max", maxAttempts)), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A claimable job that already used every attempt → FAILED <c>attempts_exhausted</c> and the lock released,
+    /// guarded by the claim condition. False if the condition failed.
+    /// </summary>
+    public async Task<bool> TryFailExhaustedAsync(PublishJob job, DateTimeOffset now, int maxAttempts, CancellationToken ct)
+    {
+        try
+        {
+            await writer.TransactAsync(
+            [
+                writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id),
+                    Terminal(JobStatuses.Failed, [new(PublishErrorCodes.AttemptsExhausted, "Publishing failed after several attempts. Please try again.")], now),
+                    condition: Claimable(now, "#att >= :max", maxAttempts)),
+                ReleaseLock(job),
+            ], cancellationToken: ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (TransactionCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Heartbeat: extends the lease only while this claim still holds it (<c>leaseToken = :mine AND leaseUntil &gt; :now</c>).</summary>
+    public Task RenewLeaseAsync(PublishJob job, string leaseToken, DateTimeOffset now, DateTimeOffset leaseUntil, CancellationToken ct) =>
+        writer.ExecuteAsync(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id), new DynamoUpdate()
+            .Set("leaseUntil", Number(leaseUntil.ToUnixTimeMilliseconds()))
+            .Set("updatedAt", Iso(now)),
+            condition: Mine(leaseToken, now)), ct);
+
+    /// <summary>Gives the lease back after a transient failure, so the retry can claim at once (only while still mine).</summary>
+    public async Task ReleaseLeaseAsync(PublishJob job, string leaseToken, CancellationToken ct)
+    {
+        try
+        {
+            await writer.ExecuteAsync(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id), new DynamoUpdate()
+                .Set("leaseUntil", Number(0)),
+                condition: Mine(leaseToken)), ct).ConfigureAwait(false);
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            // Taken over or finished meanwhile: nothing to give back.
+        }
+    }
+
+    /// <summary>D5-2: the header's <c>changeSeq</c> of this build attempt, stored before any catalog read.</summary>
+    public Task SetSourceChangeSeqAsync(PublishJob job, string leaseToken, long sourceChangeSeq, DateTimeOffset now, CancellationToken ct) =>
+        writer.ExecuteAsync(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id), new DynamoUpdate()
+            .Set("sourceChangeSeq", Number(sourceChangeSeq))
+            .Set("updatedAt", Iso(now)),
+            condition: Mine(leaseToken, now)), ct);
+
+    /// <summary>The job ends (SUPERSEDED or FAILED) and the lock is released, only while this claim holds it.</summary>
+    public Task FinishAsync(PublishJob job, string leaseToken, string status, IReadOnlyList<PublishError> errors, DateTimeOffset now, CancellationToken ct) =>
+        writer.TransactAsync(
+        [
+            writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id), Terminal(status, errors, now), condition: Mine(leaseToken)),
+            ReleaseLock(job),
+        ], cancellationToken: ct);
+
+    /// <summary>
+    /// UNCHANGED (D5-10): job → UNCHANGED, lock released, <c>MenuPublishUnchanged</c> in the outbox, and a
+    /// <c>ConditionCheck</c> that <c>CURRENT.pointerRevision</c> is still the compared one. No new version.
+    /// </summary>
+    public Task CompleteUnchangedAsync(PublishJob job, string leaseToken, PublicationPointer current, long sourceChangeSeq, DateTimeOffset now, CancellationToken ct) =>
+        writer.TransactAsync(
+        [
+            writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id), Terminal(JobStatuses.Unchanged, [], now)
+                .Set("publishNumber", Number(current.PublishNumber)), condition: Mine(leaseToken)),
+            ReleaseLock(job),
+            DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(QueueNames.Events, PublishingEvents.MenuPublishUnchanged, TenantId,
+                new MenuPublishUnchangedEvent(job.MenuId, job.Id, current.PublishNumber, current.PointerRevision, sourceChangeSeq))),
+            writer.ConditionCheck(PublishingTable.Name, CurrentKey(job.MenuId), new DynamoCondition(
+                "#rev = :rev",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["#rev"] = "pointerRevision" },
+                new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":rev"] = Number(current.PointerRevision) })),
+        ], cancellationToken: ct);
+
+    /// <summary>
+    /// The commit transaction (P9), executed by the caller inside the tenant fence: <c>CURRENT</c> (created when
+    /// <paramref name="expectedRevision"/> is 0, else conditional on it), <c>VER#n</c> (new), <c>PUB#</c> per
+    /// location (new, kept, removed), job → COMMITTED (<c>status = BUILDING AND leaseToken = :mine</c>),
+    /// <c>ACTIVEJOB</c> deleted (<c>jobId = :job</c>), <c>MenuPublicationCommitted</c> in the outbox.
+    /// </summary>
+    public IReadOnlyList<DynamoWrite> CommitWrites(PublishJob job, string leaseToken, PublishCommit commit)
+    {
+        ArgumentNullException.ThrowIfNull(commit);
+        var pointer = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        {
+            ["status"] = new(PointerStatuses.Live),
+            ["publishNumber"] = Number(commit.PublishNumber),
+            ["pointerRevision"] = Number(commit.ExpectedRevision + 1),
+            ["snapshotKey"] = new(commit.SnapshotKey),
+            ["checksum"] = new(commit.Checksum),
+            ["sourceDraftVersion"] = Number(job.DraftVersion!.Value),
+            ["sourceChangeSeq"] = Number(commit.SourceChangeSeq),
+            ["liveDraftVersion"] = Number(job.DraftVersion!.Value),
+            ["locationIds"] = GuidList(commit.LocationIds),
+            ["publishedAt"] = Iso(commit.Now),
+            ["publishedBy"] = new(job.RequestedBy.ToString("D")),
+            ["jobId"] = new(job.Id.ToString("D")),
+        };
+        if (commit.Schedule is not null)
+        {
+            pointer["schedule"] = new(commit.Schedule);
+        }
+
+        var writes = new List<DynamoWrite>();
+        if (commit.ExpectedRevision == 0)
+        {
+            pointer["entity"] = new("CURRENT");
+            pointer["menuId"] = new(job.MenuId.ToString("D"));
+            writes.Add(writer.Create(PublishingTable.Name, CurrentKey(job.MenuId), pointer));
+        }
+        else
+        {
+            var update = new DynamoUpdate();
+            foreach (var (name, value) in pointer)
+            {
+                update.Set(name, value);
+            }
+
+            if (commit.Schedule is null)
+            {
+                update.Remove("schedule");
+            }
+
+            writes.Add(writer.Update(PublishingTable.Name, CurrentKey(job.MenuId), update, condition: new DynamoCondition(
+                "#rev = :expected",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["#rev"] = "pointerRevision" },
+                new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":expected"] = Number(commit.ExpectedRevision) })));
+        }
+
+        var version = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        {
+            ["entity"] = new("VER"),
+            ["publishNumber"] = Number(commit.PublishNumber),
+            ["snapshotKey"] = new(commit.SnapshotKey),
+            ["checksum"] = new(commit.Checksum),
+            ["sourceDraftVersion"] = Number(job.DraftVersion!.Value),
+            ["sourceChangeSeq"] = Number(commit.SourceChangeSeq),
+            ["locationIds"] = GuidList(commit.LocationIds),
+            ["itemCount"] = Number(commit.ItemCount),
+            ["publishedAt"] = Iso(commit.Now),
+            ["publishedBy"] = new(job.RequestedBy.ToString("D")),
+            ["jobId"] = new(job.Id.ToString("D")),
+        };
+        if (commit.Schedule is not null)
+        {
+            version["schedule"] = new(commit.Schedule);
+        }
+
+        writes.Add(writer.Create(PublishingTable.Name, VersionKey(job.MenuId, commit.PublishNumber), version));
+
+        var index = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        {
+            ["publishNumber"] = Number(commit.PublishNumber),
+            ["pointerRevision"] = Number(commit.ExpectedRevision + 1),
+        };
+        foreach (var location in commit.LocationIds.Distinct())
+        {
+            if (commit.PreviousLocationIds.Contains(location))
+            {
+                var update = new DynamoUpdate();
+                foreach (var (name, value) in index)
+                {
+                    update.Set(name, value);
+                }
+
+                writes.Add(writer.Update(PublishingTable.Name, PubKey(location, job.MenuId), update));
+            }
+            else
+            {
+                writes.Add(writer.Create(PublishingTable.Name, PubKey(location, job.MenuId), new Dictionary<string, AttributeValue>(index, StringComparer.Ordinal)
+                {
+                    ["entity"] = new("PUB"),
+                    ["menuId"] = new(job.MenuId.ToString("D")),
+                    ["locationId"] = new(location.ToString("D")),
+                }));
+            }
+        }
+
+        foreach (var removed in commit.PreviousLocationIds.Except(commit.LocationIds))
+        {
+            writes.Add(writer.Delete(PublishingTable.Name, PubKey(removed, job.MenuId)));
+        }
+
+        writes.Add(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id), Terminal(JobStatuses.Committed, [], commit.Now, keepWorkFor: job.Id)
+            .Set("publishNumber", Number(commit.PublishNumber))
+            .Set("affectedLocations", GuidList(commit.LocationIds.Union(commit.PreviousLocationIds))),
+            condition: Mine(leaseToken, status: JobStatuses.Building)));
+        writes.Add(ReleaseLock(job));
+        writes.Add(DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(QueueNames.Events, PublishingEvents.MenuPublicationCommitted, TenantId,
+            new MenuPublicationCommittedEvent(job.MenuId, job.Id, PublicationTypes.Publish, commit.PublishNumber, commit.ExpectedRevision + 1, commit.SourceChangeSeq))));
+        return writes;
+    }
+
+    /// <summary>Items of <see cref="CommitWrites"/> besides the <c>PUB#</c> ones.</summary>
+    public const int CommitFixedItems = 5;
+
+    /// <summary>
+    /// After a commit whose lock was lost and whose status re-check couldn't be written: marks the committed job,
+    /// so a redelivery retries the re-check (doc 04 §4.1 takedown step 6). Only while this claim's token is on it.
+    /// </summary>
+    public Task SetRecheckPendingAsync(PublishJob job, string leaseToken, bool pending, CancellationToken ct) =>
+        writer.ExecuteAsync(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id),
+            pending ? new DynamoUpdate().Set("recheckPending", new AttributeValue { BOOL = true }) : new DynamoUpdate().Remove("recheckPending"),
+            condition: Mine(leaseToken, status: JobStatuses.Committed)), ct);
+
+    public async Task<bool> IsRecheckPendingAsync(PublishJob job, CancellationToken ct) =>
+        await GetAsync(JobKey(job.MenuId, job.Id), ct).ConfigureAwait(false) is { } item
+        && item.TryGetValue("recheckPending", out var pending) && pending.BOOL == true;
+
+    // ---------------------------------------------------------------- manifests (P10; takedown D5-13 steps 2 and 5)
+
+    /// <summary>The location's <c>MANIFEST</c> state, or null if it was never marked.</summary>
+    public async Task<ManifestState?> GetManifestAsync(Guid locationId, CancellationToken ct) =>
+        await GetAsync(ManifestKey(locationId), ct).ConfigureAwait(false) is { } item
+            ? new ManifestState(
+                locationId, Long(item["dirtyVersion"]), OptionalLong(item, "builtVersion"), OptionalLong(item, "builtStatusVersion"),
+                item.TryGetValue("dirty", out var dirty) && dirty.BOOL == true)
+            : null;
+
+    /// <summary>
+    /// P10 mark: <c>ADD dirtyVersion 1, SET dirty = true</c> and the WorkIndex attributes (an intended upsert:
+    /// the first marking creates the item), with a <c>ManifestDirty</c> job message, in one transaction.
+    /// </summary>
+    public Task MarkManifestDirtyAsync(Guid locationId, string reason, DateTimeOffset now, CancellationToken ct) =>
+        writer.TransactAsync(
+        [
+            writer.UpsertUpdate(PublishingTable.Name, ManifestKey(locationId), new DynamoUpdate()
+                .Add("dirtyVersion", Number(1))
+                .Set("entity", new("MANIFEST"))
+                .Set("locationId", new(locationId.ToString("D")))
+                .Set("dirty", new AttributeValue { BOOL = true })
+                .Set("lastMarkReason", new(reason))
+                .Set(DynamoKeys.Gsi2Pk, new(ManifestWorkPartition))
+                .Set(DynamoKeys.Gsi2Sk, new($"{Iso(now).S}#{locationId:D}")), IntentionalUpsert.Manifest),
+            DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(
+                QueueNames.Publishing, MessageManifestDirty, TenantId, new ManifestDirtyMessage(locationId))),
+        ], cancellationToken: ct);
+
+    /// <summary>Message type of the manifest job message on the <c>publishing</c> queue (handled by the builder, slice 5d).</summary>
+    public const string MessageManifestDirty = "publishing.manifest_dirty";
+
+    private const string ManifestWorkPartition = "WORK#MANIFEST";
+
+    // ---------------------------------------------------------------- conditions and updates
+
+    /// <summary>REQUESTED, or BUILDING with an expired lease, with an extra attempt condition.</summary>
+    private static DynamoCondition Claimable(DateTimeOffset now, string attempts, int maxAttempts) => new(
+        $"(#st = :req OR (#st = :bld AND #lu < :now)) AND {attempts}",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["#st"] = "status", ["#lu"] = "leaseUntil", ["#att"] = "attempt" },
+        new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        {
+            [":req"] = new(JobStatuses.Requested),
+            [":bld"] = new(JobStatuses.Building),
+            [":now"] = Number(now.ToUnixTimeMilliseconds()),
+            [":max"] = Number(maxAttempts),
+        });
+
+    /// <summary>
+    /// D5-18: this claim still owns the job — <c>leaseToken = :mine</c> and BUILDING (and, for renewals and
+    /// progress writes, an unexpired lease).
+    /// </summary>
+    private static DynamoCondition Mine(string leaseToken, DateTimeOffset? now = null, string status = JobStatuses.Building)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal) { ["#tok"] = "leaseToken", ["#st"] = "status" };
+        var values = new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":mine"] = new(leaseToken), [":bld"] = new(status) };
+        var expression = "#tok = :mine AND #st = :bld";
+        if (now is { } at)
+        {
+            names["#lu"] = "leaseUntil";
+            values[":now"] = Number(at.ToUnixTimeMilliseconds());
+            expression += " AND #lu > :now";
+        }
+
+        return new DynamoCondition(expression, names, values);
+    }
+
+    /// <summary>A terminal status (or COMMITTED, which keeps the WorkIndex entry until LIVE in slice 5d).</summary>
+    private static DynamoUpdate Terminal(string status, IReadOnlyList<PublishError> errors, DateTimeOffset now, Guid? keepWorkFor = null)
+    {
+        var update = new DynamoUpdate()
+            .Set("status", new(status))
+            .Set("updatedAt", Iso(now));
+        if (errors.Count > 0)
+        {
+            update.Set("errors", new(JsonSerializer.Serialize(errors, Json)));
+        }
+
+        if (keepWorkFor is Guid jobId)
+        {
+            update.Set(DynamoKeys.Gsi2Pk, new(JobWorkPrefix + status)).Set(DynamoKeys.Gsi2Sk, new($"{Iso(now).S}#{jobId:D}"));
+        }
+        else
+        {
+            update.Remove(DynamoKeys.Gsi2Pk).Remove(DynamoKeys.Gsi2Sk).Set("ttl", Number((now + JobRetention).ToUnixTimeSeconds()));
+        }
+
+        return update;
+    }
+
+    /// <summary>Terminal jobs are removed by TTL 90 days after they ended (doc 07 §3.3).</summary>
+    private static readonly TimeSpan JobRetention = TimeSpan.FromDays(90);
+
+    private DynamoWrite ReleaseLock(PublishJob job) =>
+        writer.Delete(PublishingTable.Name, ActiveJobKey(job.MenuId), new DynamoCondition(
+            "#job = :job",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["#job"] = "jobId" },
+            new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":job"] = new(job.Id.ToString("D")) }));
 
     // ---------------------------------------------------------------- attributes
 

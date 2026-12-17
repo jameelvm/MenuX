@@ -1,0 +1,514 @@
+using System.Data.Common;
+using System.Security.Cryptography;
+using Amazon.DynamoDBv2.Model;
+using Amazon.Runtime;
+using MenuX.Catalog.Contracts;
+using MenuX.Infrastructure.Dynamo;
+using MenuX.Infrastructure.Messaging;
+using MenuX.Infrastructure.Tenancy;
+using MenuX.Media.Contracts;
+using MenuX.Menus.Contracts;
+using MenuX.Publishing.Domain;
+using MenuX.Publishing.Infrastructure;
+using MenuX.Tenancy.Contracts;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace MenuX.Publishing.Application;
+
+/// <summary>Worker settings for publish jobs (section <c>Publishing:Worker</c>).</summary>
+public sealed class PublishWorkerOptions
+{
+    public const string Section = "Publishing:Worker";
+
+    /// <summary>Lease per claim (doc 04 §4.1: 5 min, equal to the queue's visibility timeout).</summary>
+    public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Claims before the job is FAILED (doc 04 §4.1; equal to the queue's maxReceiveCount).</summary>
+    public int MaxAttempts { get; set; } = 5;
+}
+
+/// <summary>Points in a publish job where tests pause, inspect or simulate a crash.</summary>
+public enum PublishJobStep
+{
+    AfterClaim,
+    AfterSourceRead,
+    BeforeSnapshotPut,
+    BeforeCommit,
+    AfterCommit,
+}
+
+/// <summary>Test hook (no-op in production): called at each <see cref="PublishJobStep"/>.</summary>
+public interface IPublishJobObserver
+{
+    Task OnStepAsync(PublishJobStep publishStep, Guid jobId, CancellationToken cancellationToken);
+}
+
+internal sealed class NoPublishJobObserver : IPublishJobObserver
+{
+    public Task OnStepAsync(PublishJobStep publishStep, Guid jobId, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>A transient condition: the job keeps its state and the message is retried.</summary>
+public sealed class PublishRetryException : Exception
+{
+    public PublishRetryException()
+    {
+    }
+
+    public PublishRetryException(string message)
+        : base(message)
+    {
+    }
+
+    public PublishRetryException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    /// <summary>The error code if this is still unresolved after the last attempt (default <c>attempts_exhausted</c>).</summary>
+    public string? FinalCode { get; init; }
+}
+
+/// <summary>
+/// The PUBLISH job (doc 04 §4.1 steps 3–6; ADR-10; D5-2, D5-10, D5-11, D5-13, D5-18). Idempotent through conditional
+/// transitions (no inbox): claim with a new <c>leaseToken</c>; every later job write is conditional on it, so a worker
+/// whose lease expired and was taken over can't change or commit the job. Runs for any tenant status, so a job of a
+/// tenant that isn't active ends FAILED <c>tenant_not_active</c> instead of keeping the menu locked.
+/// <list type="bullet">
+/// <item>A known transient fault gives the lease back and lets SQS retry; after the last attempt the job is FAILED.</item>
+/// <item>Anything else (a crash) keeps the lease: the message returns after the visibility timeout (= lease) and the
+/// next claim takes over.</item>
+/// <item>A valid lease held by another claim: retried later, never dropped (the job's only message).</item>
+/// </list>
+/// </summary>
+internal sealed partial class PublishJobHandler(
+    PublishingStore store,
+    IMenuPublishSourceApi menus,
+    ICatalogApi catalog,
+    IMediaApi media,
+    ITenancyApi tenancy,
+    TenantFencedCommit fence,
+    SnapshotStorage snapshots,
+    PublishCommitDynamo commitDynamo,
+    DynamoTableRegistry tables,
+    IOptions<DynamoOptions> dynamoOptions,
+    ITenantContext tenant,
+    TimeProvider clock,
+    IOptions<PublishWorkerOptions> workerOptions,
+    IPublishJobObserver observer,
+    ILogger<PublishJobHandler> logger) : IMessageHandler
+{
+    private static readonly string WorkerName = $"{Environment.MachineName}:{Environment.ProcessId}";
+
+    private PublishWorkerOptions Options => workerOptions.Value;
+
+    public async Task HandleAsync(InboundMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var request = message.Read<PublishJobRequestedMessage>();
+        var job = await store.GetJobAsync(request.MenuId, request.JobId, cancellationToken).ConfigureAwait(false);
+        if (job is null)
+        {
+            LogJobMissing(logger, request.JobId);
+            return;
+        }
+
+        if (job.Status == JobStatuses.Committed && await store.IsRecheckPendingAsync(job, cancellationToken).ConfigureAwait(false))
+        {
+            await RetryRecheckAsync(job, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (JobStatuses.IsDoneForWorker(job.Status))
+        {
+            LogAlreadyDone(logger, job.Id, job.Status);
+            return; // redelivery of a finished job: acknowledged and ignored
+        }
+
+        var now = clock.GetUtcNow();
+        if (job.Status == JobStatuses.Building && job.LeaseUntil > now)
+        {
+            throw new PublishRetryException($"Job {job.Id} is held by a valid lease until {job.LeaseUntil:O}.");
+        }
+
+        if (job.Attempt >= Options.MaxAttempts)
+        {
+            if (await store.TryFailExhaustedAsync(job, now, Options.MaxAttempts, cancellationToken).ConfigureAwait(false))
+            {
+                LogFailed(logger, job.Id, PublishErrorCodes.AttemptsExhausted);
+                return;
+            }
+
+            throw new PublishRetryException($"Job {job.Id} changed while being failed; re-evaluating.");
+        }
+
+        var current = await store.GetCurrentAsync(job.MenuId, cancellationToken).ConfigureAwait(false);
+        var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        var leaseUntil = now + Options.LeaseDuration;
+        var expectedRevision = current?.PointerRevision ?? 0;
+        if (!await store.TryClaimAsync(job, WorkerName, token, now, leaseUntil, expectedRevision, Options.MaxAttempts, cancellationToken).ConfigureAwait(false))
+        {
+            var latest = await store.GetJobAsync(job.MenuId, job.Id, cancellationToken).ConfigureAwait(false);
+            if (latest is null || JobStatuses.IsDoneForWorker(latest.Status))
+            {
+                return;
+            }
+
+            throw new PublishRetryException($"Job {job.Id} could not be claimed; another claim holds it.");
+        }
+
+        var claimed = job with
+        {
+            Status = JobStatuses.Building, LeaseToken = token, LeaseUntil = leaseUntil, Attempt = job.Attempt + 1, ExpectedRevision = expectedRevision,
+        };
+        var lease = new Lease(token, leaseUntil);
+        try
+        {
+            await RunAsync(claimed, lease, current, cancellationToken).ConfigureAwait(false);
+        }
+        catch (LeaseLostException)
+        {
+            LogLeaseLost(logger, claimed.Id);
+        }
+        catch (Exception e) when (IsTransient(e))
+        {
+            if (claimed.Attempt >= Options.MaxAttempts)
+            {
+                var code = (e as PublishRetryException)?.FinalCode ?? PublishErrorCodes.AttemptsExhausted;
+                await TryFinishAsync(claimed, lease, JobStatuses.Failed, [new(code, FinalMessage(code))], cancellationToken).ConfigureAwait(false);
+                LogFailed(logger, claimed.Id, code);
+                return;
+            }
+
+            await store.ReleaseLeaseAsync(claimed, token, cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // ---------------------------------------------------------------- the build and the commit
+
+    private async Task RunAsync(PublishJob job, Lease lease, PublicationPointer? current, CancellationToken ct)
+    {
+        await observer.OnStepAsync(PublishJobStep.AfterClaim, job.Id, ct).ConfigureAwait(false);
+        var tenantId = store.TenantId;
+
+        // Fail early for a tenant that isn't active (the commit fence checks again under the lock).
+        var status = await tenancy.GetTenantStatusAsync(tenantId, ct).ConfigureAwait(false);
+        if (status?.Status != TenantStatuses.Active)
+        {
+            await FinishAsync(job, lease, JobStatuses.Failed, [new(PublishErrorCodes.TenantNotActive, FinalMessage(PublishErrorCodes.TenantNotActive))], ct)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        // D5-2/D5-16: one consistent draft state; sourceChangeSeq stored before any catalog read.
+        var read = await menus.ReadForPublishAsync(job.MenuId, ct).ConfigureAwait(false);
+        if (read.Outcome == MenuPublishSourceOutcome.Unstable)
+        {
+            throw new PublishRetryException("The draft kept changing during the read.");
+        }
+
+        if (read.Outcome == MenuPublishSourceOutcome.NotFound || read.Source!.DraftVersion != job.DraftVersion)
+        {
+            await FinishAsync(job, lease, JobStatuses.Superseded, [], ct).ConfigureAwait(false);
+            return;
+        }
+
+        var source = read.Source;
+        await Guarded(store.SetSourceChangeSeqAsync(job, lease.Token, source.SourceChangeSeq, clock.GetUtcNow(), ct)).ConfigureAwait(false);
+        await observer.OnStepAsync(PublishJobStep.AfterSourceRead, job.Id, ct).ConfigureAwait(false);
+
+        var items = await catalog.GetItemsForPublishAsync([.. source.Placements.Select(p => p.ItemId).Distinct()], ct).ConfigureAwait(false);
+        var images = await media.GetReadyImagesAsync([.. items.Where(i => i.ImageAssetId is not null).Select(i => i.ImageAssetId!.Value).Distinct()], ct)
+            .ConfigureAwait(false);
+        var snapshot = SnapshotBuilder.Build(source, items, images);
+        if (!snapshot.IsValid)
+        {
+            await FinishAsync(job, lease, JobStatuses.Failed, snapshot.Errors, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var schedule = SnapshotBuilder.ScheduleJson(source.Schedule);
+        for (var pass = 1; ; pass++)
+        {
+            var previous = current?.LocationIds ?? [];
+            if (source.LocationIds.Union(previous).Count() + PublishingStore.CommitFixedItems > DynamoItemWriter.MaxTransactionItems)
+            {
+                // [D] F4 limits a menu to 90 locations; a commit also rewrites the locations it leaves (P9).
+                await FinishAsync(job, lease, JobStatuses.Failed,
+                    [new(PublishErrorCodes.TooManyLocations, "Too many locations change at once. Change fewer locations, publish, then change the rest.")], ct)
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            if (current is { Status: PointerStatuses.Live } && current.Checksum == snapshot.Hash && current.Schedule == schedule
+                && current.LocationIds.Order().SequenceEqual(source.LocationIds.Distinct().Order()))
+            {
+                await CompleteUnchangedAsync(job, lease, current, source.SourceChangeSeq, ct).ConfigureAwait(false);
+                return;
+            }
+
+            await RenewIfDueAsync(job, lease, ct).ConfigureAwait(false);
+            await observer.OnStepAsync(PublishJobStep.BeforeSnapshotPut, job.Id, ct).ConfigureAwait(false);
+            var key = await snapshots.PutAsync(tenantId, snapshot.Hash!, snapshot.Content!, ct).ConfigureAwait(false);
+            await observer.OnStepAsync(PublishJobStep.BeforeCommit, job.Id, ct).ConfigureAwait(false);
+            await RenewIfDueAsync(job, lease, ct).ConfigureAwait(false);
+
+            var expected = current?.PointerRevision ?? 0;
+            var commit = new PublishCommit(
+                expected, (current?.PublishNumber ?? 0) + 1, key, snapshot.Hash!, source.SourceChangeSeq,
+                [.. source.LocationIds.Distinct()], previous, schedule, snapshot.ItemCount, clock.GetUtcNow());
+            var outcome = await CommitAsync(job with { ExpectedRevision = expected }, lease, commit, ct).ConfigureAwait(false);
+            if (outcome != CommitAttempt.RevisionChanged)
+            {
+                return;
+            }
+
+            // CURRENT moved since the claim (doc 04 §4.1): compare and commit once more against the new pointer.
+            if (pass == 2)
+            {
+                await FinishAsync(job, lease, JobStatuses.Failed,
+                    [new(PublishErrorCodes.PublicationChanged, FinalMessage(PublishErrorCodes.PublicationChanged))], ct).ConfigureAwait(false);
+                return;
+            }
+
+            current = await store.GetCurrentAsync(job.MenuId, ct).ConfigureAwait(false);
+        }
+    }
+
+    private enum CommitAttempt
+    {
+        Done,
+        RevisionChanged,
+    }
+
+    /// <summary>The fenced commit (D5-7, D5-13) and every outcome of it (D5-11, D5-18).</summary>
+    private async Task<CommitAttempt> CommitAsync(PublishJob job, Lease lease, PublishCommit commit, CancellationToken ct)
+    {
+        var writes = store.CommitWrites(job, lease.Token, commit);
+        var commitWriter = new DynamoItemWriter(commitDynamo.Client, tables, dynamoOptions, tenant);
+        FencedCommitResult<bool> result;
+        try
+        {
+            result = await fence.RunAsync(store.TenantId, async (_, token) =>
+            {
+                await commitWriter.TransactAsync(writes, cancellationToken: token).ConfigureAwait(false);
+                return true;
+            }, ct).ConfigureAwait(false);
+        }
+        catch (FencedCommitUncertainException uncertain)
+        {
+            // The commit threw and the lock was lost: did it take effect?
+            if (!await CommittedByMeAsync(job, lease, ct).ConfigureAwait(false))
+            {
+                throw new PublishRetryException("The commit failed and the tenant status lock was lost.", uncertain);
+            }
+
+            await AfterCommitAsync(job, lease, uncertain.RecheckRequested, ct).ConfigureAwait(false);
+            return CommitAttempt.Done;
+        }
+        catch (TransactionCanceledException rejected)
+        {
+            var reasons = rejected.CancellationReasons ?? [];
+            if (Failed(reasons, writes.Count - 3))
+            {
+                throw new LeaseLostException(); // the job is no longer BUILDING with my token
+            }
+
+            if (Failed(reasons, 0) || Failed(reasons, 1))
+            {
+                return CommitAttempt.RevisionChanged;
+            }
+
+            throw new PublishRetryException("The commit transaction was cancelled.", rejected);
+        }
+        catch (Exception e) when (IsTransient(e))
+        {
+            // The lock held, but the call failed (timeout, throttling): the transaction may still have applied.
+            if (!await CommittedByMeAsync(job, lease, ct).ConfigureAwait(false))
+            {
+                throw;
+            }
+
+            await AfterCommitAsync(job, lease, recheckRequested: true, ct).ConfigureAwait(false);
+            return CommitAttempt.Done;
+        }
+
+        switch (result.Outcome)
+        {
+            case FencedCommitOutcome.Committed:
+                await AfterCommitAsync(job, lease, recheckRequested: true, ct).ConfigureAwait(false);
+                return CommitAttempt.Done;
+            case FencedCommitOutcome.CommittedLockLost:
+                await AfterCommitAsync(job, lease, result.RecheckRequested, ct).ConfigureAwait(false);
+                return CommitAttempt.Done;
+            case FencedCommitOutcome.TenantNotActive:
+                await FinishAsync(job, lease, JobStatuses.Failed, [new(PublishErrorCodes.TenantNotActive, FinalMessage(PublishErrorCodes.TenantNotActive))], ct)
+                    .ConfigureAwait(false);
+                return CommitAttempt.Done;
+            case FencedCommitOutcome.TenantStatusUnverified:
+                throw new PublishRetryException($"The tenant status could not be verified ({result.Reason}).")
+                {
+                    FinalCode = PublishErrorCodes.TenantStatusUnverified,
+                };
+            default:
+                throw new InvalidOperationException($"Unexpected fence outcome {result.Outcome}.");
+        }
+    }
+
+    /// <summary>
+    /// After a commit that took effect. If the lock was lost and the status re-check couldn't be written, the job
+    /// is marked so a redelivery retries the re-check (takedown step 6); the reconciler is the last line.
+    /// </summary>
+    private async Task AfterCommitAsync(PublishJob job, Lease lease, bool recheckRequested, CancellationToken ct)
+    {
+        LogCommitted(logger, job.Id, job.MenuId);
+        if (!recheckRequested)
+        {
+            await store.SetRecheckPendingAsync(job, lease.Token, pending: true, ct).ConfigureAwait(false);
+            throw new PublishRetryException("Committed, but the tenant status re-check could not be written; retrying it.");
+        }
+
+        await observer.OnStepAsync(PublishJobStep.AfterCommit, job.Id, ct).ConfigureAwait(false);
+    }
+
+    private async Task RetryRecheckAsync(PublishJob job, CancellationToken ct)
+    {
+        await tenancy.RequestTenantStatusRecheckAsync(store.TenantId, TenantFencedCommit.RecheckReason, ct).ConfigureAwait(false);
+        await store.SetRecheckPendingAsync(job, job.LeaseToken!, pending: false, ct).ConfigureAwait(false);
+        LogRecheckRetried(logger, job.Id);
+    }
+
+    /// <summary>D5-11 "uncertain commit outcome": a consistent re-read; COMMITTED with my token = success.</summary>
+    private async Task<bool> CommittedByMeAsync(PublishJob job, Lease lease, CancellationToken ct) =>
+        await store.GetJobAsync(job.MenuId, job.Id, ct).ConfigureAwait(false) is { Status: JobStatuses.Committed } latest
+        && latest.LeaseToken == lease.Token;
+
+    private async Task CompleteUnchangedAsync(PublishJob job, Lease lease, PublicationPointer current, long sourceChangeSeq, CancellationToken ct)
+    {
+        try
+        {
+            await store.CompleteUnchangedAsync(job, lease.Token, current, sourceChangeSeq, clock.GetUtcNow(), ct).ConfigureAwait(false);
+        }
+        catch (TransactionCanceledException rejected)
+        {
+            var reasons = rejected.CancellationReasons ?? [];
+            if (Failed(reasons, 0))
+            {
+                throw new LeaseLostException();
+            }
+
+            throw new PublishRetryException("CURRENT changed while completing UNCHANGED.", rejected);
+        }
+
+        LogUnchanged(logger, job.Id, current.PublishNumber);
+    }
+
+    // ---------------------------------------------------------------- lease helpers
+
+    private sealed class Lease(string token, DateTimeOffset until)
+    {
+        public string Token { get; } = token;
+
+        public DateTimeOffset Until { get; set; } = until;
+    }
+
+    private sealed class LeaseLostException : Exception
+    {
+    }
+
+    /// <summary>Heartbeat: extends the lease once more than half of it has passed (doc 04 §4.1 step 3).</summary>
+    private async Task RenewIfDueAsync(PublishJob job, Lease lease, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (lease.Until - now > Options.LeaseDuration / 2)
+        {
+            return;
+        }
+
+        var until = now + Options.LeaseDuration;
+        await Guarded(store.RenewLeaseAsync(job, lease.Token, now, until, ct)).ConfigureAwait(false);
+        lease.Until = until;
+    }
+
+    /// <summary>A conditional single write on the job: a failed condition means this claim lost the job.</summary>
+    private static async Task Guarded(Task write)
+    {
+        try
+        {
+            await write.ConfigureAwait(false);
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            throw new LeaseLostException();
+        }
+    }
+
+    private async Task FinishAsync(PublishJob job, Lease lease, string status, IReadOnlyList<PublishError> errors, CancellationToken ct)
+    {
+        try
+        {
+            await store.FinishAsync(job, lease.Token, status, errors, clock.GetUtcNow(), ct).ConfigureAwait(false);
+        }
+        catch (TransactionCanceledException rejected) when (Failed(rejected.CancellationReasons ?? [], 0))
+        {
+            throw new LeaseLostException();
+        }
+
+        var codes = string.Join(',', errors.Select(e => e.Code));
+        LogFinished(logger, job.Id, status, codes);
+    }
+
+    private async Task TryFinishAsync(PublishJob job, Lease lease, string status, IReadOnlyList<PublishError> errors, CancellationToken ct)
+    {
+        try
+        {
+            await FinishAsync(job, lease, status, errors, ct).ConfigureAwait(false);
+        }
+        catch (LeaseLostException)
+        {
+            LogLeaseLost(logger, job.Id);
+        }
+    }
+
+    private static bool Failed(List<CancellationReason> reasons, int index) =>
+        index >= 0 && index < reasons.Count && reasons[index].Code == "ConditionalCheckFailed";
+
+    /// <summary>Faults worth a retry. Anything else (a defect, a crash) keeps the lease and lets it expire.</summary>
+    private static bool IsTransient(Exception e) =>
+        e is PublishRetryException or AmazonServiceException or AmazonClientException or DbException or TimeoutException
+            or HttpRequestException or IOException or FencedCommitUncertainException;
+
+    private static string FinalMessage(string code) => code switch
+    {
+        PublishErrorCodes.TenantNotActive => "This business isn't active, so the menu wasn't published.",
+        PublishErrorCodes.TenantStatusUnverified => "Publishing couldn't confirm that this business is active. Please try again.",
+        PublishErrorCodes.PublicationChanged => "The menu's publication changed while publishing. Please try again.",
+        _ => "Publishing failed after several attempts. Please try again.",
+    };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Publish job {JobId} not found; acknowledged")]
+    private static partial void LogJobMissing(ILogger logger, Guid jobId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId} is already {Status}; redelivery acknowledged")]
+    private static partial void LogAlreadyDone(ILogger logger, Guid jobId, string status);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Publish job {JobId} lost its lease to another claim; stopping")]
+    private static partial void LogLeaseLost(ILogger logger, Guid jobId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId} committed for menu {MenuId}")]
+    private static partial void LogCommitted(ILogger logger, Guid jobId, Guid menuId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId} unchanged (live version {PublishNumber})")]
+    private static partial void LogUnchanged(ILogger logger, Guid jobId, long publishNumber);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId} ended {Status} {Codes}")]
+    private static partial void LogFinished(ILogger logger, Guid jobId, string status, string codes);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Publish job {JobId} failed: {Code}")]
+    private static partial void LogFailed(ILogger logger, Guid jobId, string code);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId}: pending tenant status re-check written")]
+    private static partial void LogRecheckRetried(ILogger logger, Guid jobId);
+}

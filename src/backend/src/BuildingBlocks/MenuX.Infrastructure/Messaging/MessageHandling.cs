@@ -27,7 +27,11 @@ public enum TenantRequirement
     /// <summary>Default: messages for non-active tenants are acknowledged and dropped (logged).</summary>
     ActiveTenant,
 
-    /// <summary>Runs whatever the tenant status (tenant deletion tasks only).</summary>
+    /// <summary>
+    /// Runs whatever the tenant status: tenant deletion tasks, and handlers that must act on non-active tenants
+    /// (the publish job ends FAILED <c>tenant_not_active</c>; the suspension takedown, D5-13). Such a handler checks
+    /// the status itself.
+    /// </summary>
     AnyStatus,
 }
 

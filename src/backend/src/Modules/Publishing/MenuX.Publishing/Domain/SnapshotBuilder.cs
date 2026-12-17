@@ -19,12 +19,15 @@ public static class PublishErrorCodes
     public const string TenantNotActive = "tenant_not_active";
     public const string TenantStatusUnverified = "tenant_status_unverified";
     public const string AttemptsExhausted = "attempts_exhausted";
+
+    /// <summary>[D] <c>CURRENT</c> moved during the job, twice (doc 04 §4.1: retry the commit once, then FAILED).</summary>
+    public const string PublicationChanged = "publication_changed";
 }
 
 public sealed record PublishError(string Code, string Message, Guid? ItemId = null, Guid? LocationId = null);
 
-/// <summary>A built snapshot: canonical bytes and their SHA-256 (lowercase hex), or the validation errors.</summary>
-public sealed record SnapshotResult(IReadOnlyList<PublishError> Errors, byte[]? Content, string? Hash)
+/// <summary>A built snapshot: canonical bytes, their SHA-256 (lowercase hex) and the number of published items, or the validation errors.</summary>
+public sealed record SnapshotResult(IReadOnlyList<PublishError> Errors, byte[]? Content, string? Hash, int ItemCount = 0)
 {
     public bool IsValid => Errors.Count == 0;
 }
@@ -60,6 +63,7 @@ public static class SnapshotBuilder
         var items = catalogItems.ToDictionary(i => i.Id);
         var images = readyImages.ToDictionary(i => i.AssetId);
         var sections = new JsonArray();
+        var itemCount = 0;
         foreach (var section in source.Sections.Where(s => !s.Hidden).OrderBy(s => s.Rank, StringComparer.Ordinal))
         {
             var placed = new JsonArray();
@@ -92,6 +96,7 @@ public static class SnapshotBuilder
                 }
 
                 placed.Add(Item(item, price, placement.PriceOverride is not null, placement.SoldOut, image));
+                itemCount++;
             }
 
             sections.Add(new JsonObject
@@ -124,7 +129,38 @@ public static class SnapshotBuilder
                 null, null);
         }
 
-        return new SnapshotResult([], content, Convert.ToHexStringLower(SHA256.HashData(content)));
+        return new SnapshotResult([], content, Convert.ToHexStringLower(SHA256.HashData(content)), itemCount);
+    }
+
+    /// <summary>
+    /// The schedule as canonical JSON (null = no schedule, always available; D4-6), stored on <c>CURRENT</c> and
+    /// <c>VER#</c> and compared as a string for UNCHANGED (D5-10). Windows sorted by day and start, overrides by date.
+    /// </summary>
+    public static string? ScheduleJson(MenuPublishSchedule? schedule)
+    {
+        if (schedule is null)
+        {
+            return null;
+        }
+
+        static string Time(TimeOnly t) => t.ToString("HH\\:mm", System.Globalization.CultureInfo.InvariantCulture);
+        static JsonObject Window(TimeOnly start, TimeOnly end) => new() { ["start"] = Time(start), ["end"] = Time(end) };
+        var json = new JsonObject
+        {
+            ["weekly"] = new JsonArray([.. schedule.Weekly
+                .OrderBy(w => w.Day).ThenBy(w => w.Start).ThenBy(w => w.End)
+                .Select(w => (JsonNode)new JsonObject { ["day"] = (int)w.Day, ["start"] = Time(w.Start), ["end"] = Time(w.End) })]),
+            ["dateOverrides"] = new JsonArray([.. schedule.DateOverrides
+                .OrderBy(o => o.From).ThenBy(o => o.To)
+                .Select(o => (JsonNode)new JsonObject
+                {
+                    ["from"] = o.From.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    ["to"] = o.To.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    ["closed"] = o.Closed,
+                    ["windows"] = new JsonArray([.. o.Windows.OrderBy(w => w.Start).Select(w => (JsonNode)Window(w.Start, w.End))]),
+                })]),
+        };
+        return System.Text.Encoding.UTF8.GetString(Canonical(json));
     }
 
     /// <summary>Deterministic UTF-8 JSON: object keys in ordinal order, arrays as given, no whitespace.</summary>
