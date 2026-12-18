@@ -15,11 +15,11 @@ using static MenuX.IntegrationTests.Publishing.Publish;
 namespace MenuX.IntegrationTests.Publishing;
 
 /// <summary>
-/// Suspension takedown, the slice 5c part (doc 04 §4.1; D5-13, D5-17). Protected tests (doc 10 §12.2 item 8):
-/// (1) a DynamoDB publish commit completing after PostgreSQL lock loss and after the suspension; (3) a delayed or
-/// duplicate suspension event; (5) reconciler recovery when the takedown event is missed. Tests (2) and (4) — the
-/// builder's "unavailable" output — come with the generation-fenced manifest builder in slice 5d; until then
-/// nothing here writes a public manifest, and no production publishing is enabled before all five pass.
+/// Suspension takedown (doc 04 §4.1; D5-13, D5-17). The five protected tests (doc 10 §12.2 item 8): (1) a DynamoDB
+/// publish commit completing after PostgreSQL lock loss and after the suspension; (2) a delayed commit not leaving a
+/// suspended menu publicly available; (3) a delayed or duplicate suspension event; (4) the builder writing
+/// "unavailable"; (5) reconciler recovery when the takedown event is missed. All five must pass before production
+/// publishing may be enabled, which stays the product owner's decision.
 /// </summary>
 [Collection(WorkerTestGroup.Name)]
 public sealed class SuspensionTakedownTests(PostgresFixture db, PublishingHost host) : IClassFixture<PublishingHost>
@@ -64,13 +64,91 @@ public sealed class SuspensionTakedownTests(PostgresFixture db, PublishingHost h
             Assert.Equal("WORK#MANIFEST", manifest["GSI2PK"].S);
         }
 
-        // Nothing public besides the content-addressed snapshot: no manifest writer exists before slice 5d.
+        // Nothing public besides the content-addressed snapshot: no manifest was built yet (test 2 goes on from here).
         var objects = (await LocalStackFixture.Current.S3.ListObjectsV2Async(new ListObjectsV2Request
         {
             BucketName = LocalStackFixture.S3Options.BucketName(PublishingTable.PublicDataBucket),
             Prefix = SnapshotStorage.TenantPrefix(w.Tenant),
         }, Ct)).S3Objects ?? [];
         Assert.All(objects, o => Assert.StartsWith(SnapshotStorage.TenantPrefix(w.Tenant) + "snapshots/", o.Key, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task T2_a_delayed_commit_does_not_leave_the_menu_of_a_suspended_business_publicly_available(bool takenDownBeforeTheCommit)
+    {
+        host.Reset();
+        var w = await WorldAsync(db, host.Api);
+        var menu = await MenuAsync(w, w.Downtown, w.Airport);
+        await RequestAsync(w, menu.Id);
+        await SettleAsync(Worker, w.Tenant);
+        Assert.Equal("available", (await ManifestLab.FileAsync(w.Tenant, w.Downtown))!.Status); // publish 1 is public
+
+        AssertStatus(System.Net.HttpStatusCode.OK, await w.Owner.SendAsync(HttpMethod.Put, $"/api/menus/{menu.Id}/sections/{menu.Section1}/items/{menu.Item1}/sold-out",
+            w.Tenant, new { soldOut = true, draftVersion = await DraftVersionAsync(w, menu.Id) }));
+        var job = await RequestAsync(w, menu.Id);
+        host.Commit.BeforeApply = async () =>
+        {
+            await SuspendAfterKillingTheFenceSessionAsync(w.Tenant);
+            if (takenDownBeforeTheCommit)
+            {
+                // The worst case for the takedown: it has completely finished when the delayed commit lands.
+                await DeliverStatusEventAsync(w.Tenant, new TenantStatusChangedEvent(w.Tenant, TenantStatuses.Suspended, 2));
+                var lab = new ManifestLab(Worker, db);
+                foreach (var location in new[] { w.Downtown, w.Airport })
+                {
+                    Assert.Null(await lab.Builder(w.Tenant, location, new ManualClock()).FinishAsync());
+                    Assert.Equal("unavailable", (await ManifestLab.FileAsync(w.Tenant, location))!.Status);
+                }
+            }
+        };
+        await RunJobAsync(Worker, w.Tenant, menu.Id, job.JobId);
+        Assert.Equal("2", (await ItemAsync(MenuPk(w.Tenant, menu.Id), "CURRENT"))!["publishNumber"].N); // it did commit, while suspended
+
+        await SettleAsync(Worker, w.Tenant);
+
+        foreach (var location in new[] { w.Downtown, w.Airport })
+        {
+            await AssertUnavailableAsync(w.Tenant, location);
+        }
+
+        // LIVE means "the manifests are up to date", not "guests can see the menu" (D5-19). Read from the item: the
+        // API refuses a suspended tenant's members.
+        Assert.Equal(JobStatuses.Live, (await ItemAsync(MenuPk(w.Tenant, menu.Id), $"JOB#{job.JobId:D}"))!["status"].S);
+    }
+
+    [Fact]
+    public async Task T4_the_builder_writes_unavailable_for_a_suspended_tenant_and_the_menus_again_after_reactivation()
+    {
+        host.Reset();
+        var w = await WorldAsync(db, host.Api);
+        var other = await WorldAsync(db, host.Api);
+        var menu = await MenuAsync(w, w.Downtown, w.Airport);
+        var otherMenu = await MenuAsync(other, other.Downtown);
+        await RequestAsync(w, menu.Id);
+        await RequestAsync(other, otherMenu.Id);
+        await SettleAsync(Worker, w.Tenant);
+        await SettleAsync(Worker, other.Tenant);
+        Assert.Equal((menu.Id, 1L), (await ManifestLab.FileAsync(w.Tenant, w.Airport))!.Menus.Single());
+        var otherFile = (await ManifestLab.FileAsync(other.Tenant, other.Downtown))!;
+        Assert.Equal("available", otherFile.Status);
+
+        await TestDb.SetTenantStatusAsync(db, w.Tenant, TenantStatuses.Suspended);
+        await SettleAsync(Worker, w.Tenant);
+        foreach (var location in new[] { w.Downtown, w.Airport })
+        {
+            await AssertUnavailableAsync(w.Tenant, location);
+        }
+
+        // The other business is untouched, and nothing published was changed.
+        Assert.Equal(otherFile.ETag, (await ManifestLab.FileAsync(other.Tenant, other.Downtown))!.ETag);
+        Assert.Equal("LIVE", (await ItemAsync(MenuPk(w.Tenant, menu.Id), "CURRENT"))!["status"].S);
+        Assert.Equal(0, await Worker.Services.GetRequiredService<TakedownReconciler>().RunOnceAsync(t => t == w.Tenant, Ct));
+
+        await TestDb.SetTenantStatusAsync(db, w.Tenant, TenantStatuses.Active);
+        await SettleAsync(Worker, w.Tenant);
+        Assert.Equal((menu.Id, 1L), (await ManifestLab.FileAsync(w.Tenant, w.Downtown))!.Menus.Single());
     }
 
     [Fact]
@@ -103,7 +181,7 @@ public sealed class SuspensionTakedownTests(PostgresFixture db, PublishingHost h
 
         Assert.Equal(publication, PublicationState(await ItemsAsync(w.Tenant), w.Tenant));
         var dirtyMessages = (await ItemsAsync(w.Tenant)).Values.Count(i => i.TryGetValue("type", out var t) && t.S == PublishingStore.MessageManifestDirty);
-        Assert.Equal(6, dirtyMessages); // one ManifestDirty per marking, for the builder (5d)
+        Assert.Equal(6, dirtyMessages); // one ManifestDirty per marking, for the builder
 
         // A tenant being deleted is never marked (a marking must not re-create items after the purge).
         await TestDb.SetTenantStatusAsync(db, w.Tenant, TenantStatuses.PendingDeletion);
@@ -166,13 +244,24 @@ public sealed class SuspensionTakedownTests(PostgresFixture db, PublishingHost h
 
     // ---- helpers ----------------------------------------------------------------------------------------
 
+    /// <summary>The public file says only "unavailable" — no menu, no reason — and was built for the current status.</summary>
+    private async Task AssertUnavailableAsync(Guid tenant, Guid location)
+    {
+        var file = (await ManifestLab.FileAsync(tenant, location))!;
+        Assert.Equal("unavailable", file.Status);
+        Assert.Equal(["generation", "schemaVersion", "status"], file.Json.Select(p => p.Key).Order(StringComparer.Ordinal));
+        var manifest = (await ItemAsync(LocationPk(tenant, location), "MANIFEST"))!;
+        Assert.False(manifest["dirty"].BOOL);
+        Assert.Equal((await StatusAsync(tenant)).Version.ToString(System.Globalization.CultureInfo.InvariantCulture), manifest["builtStatusVersion"].N);
+    }
+
     private ITenancyApi Tenancy() => Worker.Services.CreateScope().ServiceProvider.GetRequiredService<ITenancyApi>();
 
     private async Task<(string Status, long Version)> StatusAsync(Guid tenant) =>
         (await Sql.ScalarAsync<string>(db.AdminConnectionString, "SELECT status FROM tenancy.tenants WHERE id = @t", ("t", tenant)),
          await Sql.ScalarAsync<long>(db.AdminConnectionString, "SELECT status_version FROM tenancy.tenants WHERE id = @t", ("t", tenant)));
 
-    /// <summary>As the 5d builder will at its clear: built for <paramref name="statusVersion"/>, not dirty (raw test write).</summary>
+    /// <summary>As the builder does at its clear: built for <paramref name="statusVersion"/>, not dirty (raw test write).</summary>
     private static async Task BuiltAsync(Guid tenant, Guid location, long statusVersion)
     {
         await SetAsync(LocationPk(tenant, location), "MANIFEST", "dirty", new AttributeValue { BOOL = false });
