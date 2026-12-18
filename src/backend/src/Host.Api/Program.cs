@@ -19,6 +19,7 @@ using MenuX.Infrastructure.Storage;
 using MenuX.Notifications;
 using MenuX.Audit;
 using MenuX.Menus.Endpoints;
+using MenuX.Publishing.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -79,6 +80,7 @@ api.MapIdentityEndpoints();
 api.MapAuditEndpoints();
 api.MapCatalogEndpoints();
 api.MapMenuEndpoints();
+api.MapPublishingEndpoints();
 api.MapMediaEndpoints();
 
 app.Run();

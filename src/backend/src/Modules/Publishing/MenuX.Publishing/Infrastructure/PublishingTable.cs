@@ -15,6 +15,12 @@ public static class PublishingTable
 {
     public const string Name = "publishing";
 
+    /// <summary>
+    /// The public data bucket (logical name; doc 06 §6.1): snapshots at <c>data/t/{tenantId}/snapshots/{sha256}.json</c>,
+    /// manifests from slice 5d. Served through CloudFront in the AWS phase.
+    /// </summary>
+    public const string PublicDataBucket = "public-data";
+
     public static DynamoTableDefinition Definition { get; } =
         new(Name, HasGsi1: true, HasOutbox: true);
 }

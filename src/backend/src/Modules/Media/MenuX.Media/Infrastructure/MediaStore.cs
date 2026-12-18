@@ -149,7 +149,7 @@ public sealed class MediaStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, 
     }
 
     /// <summary>Within the tenant: which of these assets exist (any status).</summary>
-    public async Task<IReadOnlyDictionary<Guid, MediaAsset>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<Guid, MediaAsset>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct, bool strict = false)
     {
         var found = new Dictionary<Guid, MediaAsset>();
         foreach (var chunk in ids.Distinct().Chunk(100))
@@ -171,6 +171,12 @@ public sealed class MediaStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, 
                 }
 
                 pending = response.UnprocessedKeys is { Count: > 0 } unprocessed ? unprocessed : [];
+            }
+
+            if (strict && pending.Count > 0)
+            {
+                // Publish build: a throttled read must never look like a missing image.
+                throw new InvalidOperationException("Media batch read left keys unprocessed after 8 attempts.");
             }
         }
 

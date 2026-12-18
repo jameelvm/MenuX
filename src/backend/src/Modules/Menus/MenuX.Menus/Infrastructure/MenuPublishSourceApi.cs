@@ -17,6 +17,18 @@ internal sealed class MenuPublishSourceApi(MenuStore store) : IMenuPublishSource
         };
     }
 
+    public async Task<MenuPublishHeaderResult> ReadHeaderForPublishAsync(Guid menuId, CancellationToken cancellationToken = default)
+    {
+        var (outcome, version, header) = await store.ReadPublishHeaderAsync(menuId, cancellationToken).ConfigureAwait(false);
+        return outcome switch
+        {
+            PublishReadOutcome.Found => new MenuPublishHeaderResult(
+                MenuPublishSourceOutcome.Found, new MenuPublishHeader(header!.Id, version, header.Status, header.LocationIds)),
+            PublishReadOutcome.NotFound => new MenuPublishHeaderResult(MenuPublishSourceOutcome.NotFound, null),
+            _ => new MenuPublishHeaderResult(MenuPublishSourceOutcome.Unstable, null),
+        };
+    }
+
     private static MenuPublishSource ToContract(MenuDraft draft)
     {
         var h = draft.Header;

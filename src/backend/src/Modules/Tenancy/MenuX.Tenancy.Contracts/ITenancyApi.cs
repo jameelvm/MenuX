@@ -146,6 +146,19 @@ public interface ITenancyApi
 
     /// <summary>Within the current unit of work: the selected tenant's profile, or null if there is none.</summary>
     Task<TenantProfile?> GetCurrentTenantProfileAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every location of <paramref name="tenantId"/> (active or not), read fresh under that tenant's row-level
+    /// security, whatever the tenant's status. Used by the suspension takedown (D5-13) to mark manifests.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListTenantLocationIdsAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Worker only (platform role; throws where it isn't configured): tenants the takedown reconciler must
+    /// check (D5-13 step 5) — every tenant that isn't active, plus those whose status changed at or after
+    /// <paramref name="changedSince"/> — except tenants being or already deleted, whose data the purge removes.
+    /// </summary>
+    Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForTakedownAsync(DateTimeOffset changedSince, CancellationToken cancellationToken = default);
 }
 
 public enum TenantOperation

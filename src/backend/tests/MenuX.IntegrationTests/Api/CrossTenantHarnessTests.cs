@@ -47,6 +47,10 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var sectionA = draftA!.Sections[0].Id;
         Assert.Equal(HttpStatusCode.OK, (await ownerA.SendAsync(HttpMethod.Post, $"/api/menus/{menuA}/sections/{sectionA}/items", tenantA, new { itemId = itemA, draftVersion = 2 })).StatusCode);
 
+        var jobA = (await (await ownerA.SendAsync(HttpMethod.Post, $"/api/menus/{menuA}/publish", tenantA, new { expectedDraftVersion = 3 },
+                headers: new Dictionary<string, string> { ["Idempotency-Key"] = "harness-job-a" }))
+            .Content.ReadFromJsonAsync<MenuX.Publishing.Endpoints.PublishJobResponse>(TestContext.Current.CancellationToken))!.JobId;
+
         // Tenant A's resources, by route parameter name.
         var samples = new Dictionary<string, Guid>(StringComparer.Ordinal)
         {
@@ -57,6 +61,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["assetId"] = assetA,
             ["menuId"] = menuA,
             ["sectionId"] = sectionA,
+            ["jobId"] = jobA,
         };
 
         // Minimal valid bodies, so a 404 can't be masked by a 400.
@@ -88,6 +93,13 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["PUT /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}"] = new { hidden = true, draftVersion = 3 },
             ["POST /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}/move"] = new { draftVersion = 3 },
             ["PUT /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}/sold-out"] = new { soldOut = true, draftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/publish"] = new { expectedDraftVersion = 3 },
+        };
+
+        // Required headers, for the same reason (a missing Idempotency-Key is 400 before 404 by D5-18).
+        var headers = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+        {
+            ["POST /api/menus/{menuId:guid}/publish"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
         };
 
         var endpoints = _api.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -116,9 +128,10 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
 
             var url = parameters.Aggregate(route, (u, p) => System.Text.RegularExpressions.Regex.Replace(u, "[{]" + p + "(:[^}]*)?[}]", samples[p].ToString()));
             bodies.TryGetValue(key, out var body);
+            headers.TryGetValue(key, out var header);
 
             // 1. Outsider selects tenant A.
-            var asOutsider = await ownerB.SendAsync(new HttpMethod(method), url, tenantA, body);
+            var asOutsider = await ownerB.SendAsync(new HttpMethod(method), url, tenantA, body, headers: header);
             if (asOutsider.StatusCode != HttpStatusCode.NotFound)
             {
                 failures.Add($"{key} with X-Tenant-Id of another tenant: {(int)asOutsider.StatusCode} (expected 404)");
@@ -127,7 +140,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             // 2. Own tenant B, tenant A's IDs.
             if (parameters.Count > 0)
             {
-                var withForeignIds = await ownerB.SendAsync(new HttpMethod(method), url, tenantB, body);
+                var withForeignIds = await ownerB.SendAsync(new HttpMethod(method), url, tenantB, body, headers: header);
                 if (withForeignIds.StatusCode != HttpStatusCode.NotFound)
                 {
                     failures.Add($"{key} with another tenant's IDs: {(int)withForeignIds.StatusCode} (expected 404)");

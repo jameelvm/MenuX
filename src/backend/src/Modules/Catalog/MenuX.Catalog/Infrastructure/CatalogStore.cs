@@ -202,6 +202,44 @@ public sealed class CatalogStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer
         return itemIds.Distinct().Where(i => found.ContainsKey(ItemKey(i).Sk)).ToDictionary(i => i, i => found[ItemKey(i).Sk]);
     }
 
+    /// <summary>
+    /// Items that exist in this tenant's catalog (any status), strongly consistent; missing IDs are absent.
+    /// Throws if keys stay unprocessed, so throttling is never mistaken for a missing item (publish build).
+    /// </summary>
+    public async Task<IReadOnlyList<CatalogItem>> GetItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken ct) =>
+        [.. (await BatchGetAllAsync(itemIds.Distinct().Select(ItemKey), ct).ConfigureAwait(false)).Select(ToItem)];
+
+    /// <summary>Modifier groups that exist in this tenant's catalog (any status), strongly consistent; strict like <see cref="GetItemsAsync"/>.</summary>
+    public async Task<IReadOnlyList<ModifierGroup>> GetGroupsAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken ct) =>
+        [.. (await BatchGetAllAsync(groupIds.Distinct().Select(GroupKey), ct).ConfigureAwait(false)).Select(ToGroup)];
+
+    private async Task<List<Dictionary<string, AttributeValue>>> BatchGetAllAsync(IEnumerable<DynamoItemKey> keys, CancellationToken ct)
+    {
+        var found = new List<Dictionary<string, AttributeValue>>();
+        foreach (var chunk in keys.Select(ToKeyMap).Chunk(100))
+        {
+            var pending = new Dictionary<string, KeysAndAttributes> { [TableName] = new() { Keys = [.. chunk], ConsistentRead = true } };
+            for (var attempt = 0; pending.Count > 0; attempt++)
+            {
+                if (attempt == 8)
+                {
+                    throw new InvalidOperationException("Catalog batch read left keys unprocessed after 8 attempts.");
+                }
+
+                if (attempt > 0)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(50 * (1 << attempt)), ct).ConfigureAwait(false);
+                }
+
+                var response = await dynamo.BatchGetItemAsync(new BatchGetItemRequest { RequestItems = pending }, ct).ConfigureAwait(false);
+                found.AddRange(response.Responses?.GetValueOrDefault(TableName) ?? []);
+                pending = response.UnprocessedKeys is { Count: > 0 } unprocessed ? unprocessed : [];
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>Strongly consistent batch read of sort key and status, keyed by sort key.</summary>
     private async Task<Dictionary<string, string>> BatchGetStatusesAsync(IEnumerable<DynamoItemKey> keys, CancellationToken ct)
     {

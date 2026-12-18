@@ -13,7 +13,25 @@ public interface IMenuPublishSourceApi
     /// from the header in this read, so a caller that reads catalog data afterwards captured it first.
     /// </summary>
     Task<MenuPublishSourceResult> ReadForPublishAsync(Guid menuId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The publish request's checks (D5-18): <c>META</c> → header → <c>META</c>, strongly consistent, for the
+    /// current tenant; draft version, status and locations of one state (retried like
+    /// <see cref="ReadForPublishAsync"/>, at most 3 attempts).
+    /// </summary>
+    Task<MenuPublishHeaderResult> ReadHeaderForPublishAsync(Guid menuId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Status values of <see cref="MenuPublishHeader.Status"/> and <see cref="MenuPublishSource.Status"/>.</summary>
+public static class MenuPublishStatuses
+{
+    public const string Draft = "draft";
+    public const string Archived = "archived";
+}
+
+public sealed record MenuPublishHeader(Guid MenuId, long DraftVersion, string Status, IReadOnlyList<Guid> LocationIds);
+
+public sealed record MenuPublishHeaderResult(MenuPublishSourceOutcome Outcome, MenuPublishHeader? Header);
 
 public enum MenuPublishSourceOutcome
 {

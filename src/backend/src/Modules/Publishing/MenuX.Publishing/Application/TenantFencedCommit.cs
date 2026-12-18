@@ -57,7 +57,7 @@ public sealed class FencedCommitUncertainException : Exception
 
     public string? Reason { get; }
 
-    /// <summary>False if the re-check couldn't be written; the job must stay non-terminal and retry it.</summary>
+    /// <summary>False if the re-check couldn't be written; if the commit took effect, the caller retries it through a new message.</summary>
     public bool RecheckRequested { get; }
 }
 
@@ -67,8 +67,8 @@ public sealed class FencedCommitUncertainException : Exception
 /// the commit ran, requests a tenant status re-check so the suspension takedown re-evaluates the tenant.
 /// <list type="bullet">
 /// <item>A lost lock never means "not committed": the commit may have succeeded, possibly after a suspension.</item>
-/// <item>If the re-check can't be written (PostgreSQL down), <c>RecheckRequested</c> is false: the caller keeps
-/// the job non-terminal and retries; the takedown reconciler is the last line (slice 5c).</item>
+/// <item>If the re-check can't be written (PostgreSQL down), <c>RecheckRequested</c> is false: the caller
+/// retries it through a new message (<c>recheckPending</c>); the takedown reconciler is the last line (slice 5c).</item>
 /// </list>
 /// </summary>
 public sealed partial class TenantFencedCommit(ITenancyApi tenancy, ILogger<TenantFencedCommit> logger)
@@ -114,7 +114,7 @@ public sealed partial class TenantFencedCommit(ITenancyApi tenancy, ILogger<Tena
             // Not cancellable: once the lock is lost, the re-check is what makes the outcome safe.
             return await tenancy.RequestTenantStatusRecheckAsync(tenantId, RecheckReason, CancellationToken.None).ConfigureAwait(false) is not null;
         }
-#pragma warning disable CA1031 // Any failure means "not requested"; the caller keeps the job open and retries.
+#pragma warning disable CA1031 // Any failure means "not requested"; the caller retries it.
         catch (Exception ex)
 #pragma warning restore CA1031
         {

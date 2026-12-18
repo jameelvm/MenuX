@@ -70,7 +70,10 @@ public sealed class DynamoTableRegistry
 
 public static class DynamoClientFactory
 {
-    public static IAmazonDynamoDB Create(DynamoOptions options)
+    public static IAmazonDynamoDB Create(DynamoOptions options) => Create(options, configure: null);
+
+    /// <summary>A client with extra settings, e.g. a bounded timeout and retry count for a call made while a lock is held.</summary>
+    public static IAmazonDynamoDB Create(DynamoOptions options, Action<AmazonDynamoDBConfig>? configure)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (string.IsNullOrWhiteSpace(options.ServiceUrl))
@@ -81,6 +84,7 @@ public static class DynamoClientFactory
         }
 
         var config = new AmazonDynamoDBConfig { ServiceURL = options.ServiceUrl, AuthenticationRegion = options.Region };
+        configure?.Invoke(config);
         return new AmazonDynamoDBClient(new BasicAWSCredentials(options.AccessKey, options.SecretKey), config);
     }
 }

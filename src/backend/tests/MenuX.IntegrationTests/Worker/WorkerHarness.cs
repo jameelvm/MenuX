@@ -60,6 +60,7 @@ public sealed class LocalStackFixture : IAsyncLifetime
         S3 = S3ClientFactory.Create(S3Options);
         var registry = new S3BucketRegistry();
         registry.Add(MenuX.Media.Infrastructure.MediaTable.Bucket);
+        registry.Add(MenuX.Publishing.Infrastructure.PublishingTable.PublicDataBucket);
         await S3BucketProvisioner.EnsureBucketsAsync(S3, S3Options, registry);
     }
 

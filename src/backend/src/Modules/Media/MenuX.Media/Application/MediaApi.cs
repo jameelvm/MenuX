@@ -19,4 +19,18 @@ internal sealed class MediaApi(MediaStore store) : IMediaApi
         var found = await store.GetManyAsync(assetIds, cancellationToken).ConfigureAwait(false);
         return [.. assetIds.Distinct().Where(id => !found.TryGetValue(id, out var a) || a.Status != MediaStatus.Ready)];
     }
+
+    public async Task<IReadOnlyList<PublishImage>> GetReadyImagesAsync(IReadOnlyCollection<Guid> assetIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(assetIds);
+        if (assetIds.Count == 0)
+        {
+            return [];
+        }
+
+        var found = await store.GetManyAsync(assetIds, cancellationToken, strict: true).ConfigureAwait(false);
+        return [.. found.Values
+            .Where(a => a.Status == MediaStatus.Ready && a.Renditions.Count > 0)
+            .Select(a => new PublishImage(a.Id, [.. a.Renditions.OrderBy(r => r.Width).Select(r => new PublishRendition(r.Width, r.Height, r.Key))]))];
+    }
 }
