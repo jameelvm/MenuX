@@ -176,8 +176,11 @@ internal sealed partial class PublishJobHandler(
             if (claimed.Attempt >= Options.MaxAttempts)
             {
                 var code = (e as PublishRetryException)?.FinalCode ?? PublishErrorCodes.AttemptsExhausted;
-                await TryFinishAsync(claimed, lease, JobStatuses.Failed, [new(code, FinalMessage(code))], cancellationToken).ConfigureAwait(false);
-                LogFailed(logger, claimed.Id, code);
+                if (await TryFinishAsync(claimed, lease, JobStatuses.Failed, [new(code, FinalMessage(code))], cancellationToken).ConfigureAwait(false))
+                {
+                    LogFailed(logger, claimed.Id, code);
+                }
+
                 return;
             }
 
@@ -359,15 +362,17 @@ internal sealed partial class PublishJobHandler(
 
     /// <summary>
     /// After a commit that took effect. If the lock was lost and the status re-check couldn't be written, the job
-    /// is marked so a redelivery retries the re-check (takedown step 6); the reconciler is the last line.
+    /// is marked and a new message retries the re-check (takedown step 6), whatever the attempt: the publish itself
+    /// succeeded, so this message is acknowledged. The reconciler is the last line.
     /// </summary>
     private async Task AfterCommitAsync(PublishJob job, Lease lease, bool recheckRequested, CancellationToken ct)
     {
         LogCommitted(logger, job.Id, job.MenuId);
         if (!recheckRequested)
         {
-            await store.SetRecheckPendingAsync(job, lease.Token, pending: true, ct).ConfigureAwait(false);
-            throw new PublishRetryException("Committed, but the tenant status re-check could not be written; retrying it.");
+            await store.RequestRecheckRetryAsync(job, lease.Token, ct).ConfigureAwait(false);
+            LogRecheckPending(logger, job.Id);
+            return;
         }
 
         await observer.OnStepAsync(PublishJobStep.AfterCommit, job.Id, ct).ConfigureAwait(false);
@@ -376,7 +381,7 @@ internal sealed partial class PublishJobHandler(
     private async Task RetryRecheckAsync(PublishJob job, CancellationToken ct)
     {
         await tenancy.RequestTenantStatusRecheckAsync(store.TenantId, TenantFencedCommit.RecheckReason, ct).ConfigureAwait(false);
-        await store.SetRecheckPendingAsync(job, job.LeaseToken!, pending: false, ct).ConfigureAwait(false);
+        await store.ClearRecheckPendingAsync(job, job.LeaseToken!, ct).ConfigureAwait(false);
         LogRecheckRetried(logger, job.Id);
     }
 
@@ -460,15 +465,18 @@ internal sealed partial class PublishJobHandler(
         LogFinished(logger, job.Id, status, codes);
     }
 
-    private async Task TryFinishAsync(PublishJob job, Lease lease, string status, IReadOnlyList<PublishError> errors, CancellationToken ct)
+    /// <summary>False if this claim no longer holds the job (taken over, or already committed): nothing was changed.</summary>
+    private async Task<bool> TryFinishAsync(PublishJob job, Lease lease, string status, IReadOnlyList<PublishError> errors, CancellationToken ct)
     {
         try
         {
             await FinishAsync(job, lease, status, errors, ct).ConfigureAwait(false);
+            return true;
         }
         catch (LeaseLostException)
         {
             LogLeaseLost(logger, job.Id);
+            return false;
         }
     }
 
@@ -508,6 +516,9 @@ internal sealed partial class PublishJobHandler(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Publish job {JobId} failed: {Code}")]
     private static partial void LogFailed(ILogger logger, Guid jobId, string code);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Publish job {JobId} committed, but the tenant status re-check could not be written; a new message retries it")]
+    private static partial void LogRecheckPending(ILogger logger, Guid jobId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId}: pending tenant status re-check written")]
     private static partial void LogRecheckRetried(ILogger logger, Guid jobId);

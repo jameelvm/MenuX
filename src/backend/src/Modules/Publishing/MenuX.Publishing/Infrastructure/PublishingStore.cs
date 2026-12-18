@@ -390,12 +390,25 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
     public const int CommitFixedItems = 5;
 
     /// <summary>
-    /// After a commit whose lock was lost and whose status re-check couldn't be written: marks the committed job,
-    /// so a redelivery retries the re-check (doc 04 §4.1 takedown step 6). Only while this claim's token is on it.
+    /// After a commit whose lock was lost and whose status re-check couldn't be written: marks the committed job and
+    /// enqueues a new job message in one transaction (doc 04 §4.1 takedown step 6). The new message has its own receive
+    /// count, so the re-check is retried even when the commit happened on the job's last attempt. Only while this
+    /// claim's token is on the job.
     /// </summary>
-    public Task SetRecheckPendingAsync(PublishJob job, string leaseToken, bool pending, CancellationToken ct) =>
+    public Task RequestRecheckRetryAsync(PublishJob job, string leaseToken, CancellationToken ct) =>
+        writer.TransactAsync(
+        [
+            writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id),
+                new DynamoUpdate().Set("recheckPending", new AttributeValue { BOOL = true }),
+                condition: Mine(leaseToken, status: JobStatuses.Committed)),
+            DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(
+                QueueNames.Publishing, MessagePublishJobRequested, TenantId, new PublishJobRequestedMessage(job.MenuId, job.Id))),
+        ], cancellationToken: ct);
+
+    /// <summary>The pending re-check was written: removes the mark (only while the claim's token is on the job).</summary>
+    public Task ClearRecheckPendingAsync(PublishJob job, string leaseToken, CancellationToken ct) =>
         writer.ExecuteAsync(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id),
-            pending ? new DynamoUpdate().Set("recheckPending", new AttributeValue { BOOL = true }) : new DynamoUpdate().Remove("recheckPending"),
+            new DynamoUpdate().Remove("recheckPending"),
             condition: Mine(leaseToken, status: JobStatuses.Committed)), ct);
 
     public async Task<bool> IsRecheckPendingAsync(PublishJob job, CancellationToken ct) =>

@@ -496,16 +496,31 @@ public sealed class PublishWorkerTests(PostgresFixture db, PublishingHost host) 
         Assert.Equal(0, host.Commit.Calls);
     }
 
-    [Fact]
-    public async Task A_lost_lock_with_an_unwritable_re_check_keeps_retrying_the_re_check_after_the_commit()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)] // the last attempt: the original message is spent, the new one still retries the re-check
+    public async Task A_lost_lock_with_an_unwritable_re_check_keeps_retrying_the_re_check_after_the_commit(int committingAttempt)
     {
         var (w, menu) = await SetUpAsync();
         var job = await RequestAsync(w, menu.Id);
+        await RelayDynamoUntilSentAsync(Worker, w.Tenant); // the original message leaves the outbox
+        host.Tenancy.FenceUnverified = true;
+        for (var attempt = 1; attempt < committingAttempt; attempt++)
+        {
+            await Assert.ThrowsAsync<PublishRetryException>(() => RunJobAsync(Worker, w.Tenant, menu.Id, job.JobId));
+        }
+
+        host.Tenancy.FenceUnverified = false;
         host.Tenancy.FenceLosesLock = true;
         host.Tenancy.RecheckFailures = 2;
 
-        // The commit took effect; the re-check couldn't be written: the message is retried.
-        await Assert.ThrowsAsync<PublishRetryException>(() => RunJobAsync(Worker, w.Tenant, menu.Id, job.JobId));
+        // The commit took effect; the re-check couldn't be written: acknowledged, with a new message for the re-check.
+        await RunJobAsync(Worker, w.Tenant, menu.Id, job.JobId);
+        Assert.Equal(committingAttempt.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            (await ItemAsync(MenuPk(w.Tenant, menu.Id), $"JOB#{job.JobId:D}"))!["attempt"].N);
+        var retry = Assert.Single((await ItemsAsync(w.Tenant)).Values, i => i.ContainsKey("GSI2PK")
+            && i["SK"].S.StartsWith("EVT#", StringComparison.Ordinal) && i["type"].S == PublishingStore.MessagePublishJobRequested);
+        Assert.Contains(job.JobId.ToString("D"), retry["payload"].S, StringComparison.Ordinal);
         var item = (await ItemAsync(MenuPk(w.Tenant, menu.Id), $"JOB#{job.JobId:D}"))!;
         Assert.Equal((JobStatuses.Committed, true), (item["status"].S, item["recheckPending"].BOOL == true));
 
