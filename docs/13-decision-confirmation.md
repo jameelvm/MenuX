@@ -215,6 +215,30 @@ Reason (found while planning slice 5c): takedown tests (2) "the delayed commit d
 - **Idempotency key for a joined job:** when a request with a new key is answered `200` with an existing active job (same type and draft version), the new key is stored with that job's ID in the same conditional way, so a later retry with that key returns the same job, even after it finished.
 - **Reconciler:** the takedown reconciliation logic and its on-demand tests are built in 5c; the five-minute scheduled sweep must be delivered and verified **before the production pilot**.
 
+**D5-19 — Slice 5d: manifest builder, LIVE and tenant deletion → Approved (product owner, 2026-12-18)**
+
+*Approved as proposed in the 5d plan:*
+- **(1) How a job becomes LIVE.** Marking a location for a committed job also stores the waiting job on its `MANIFEST`. The builder's clear removes the waiting jobs and enqueues a LIVE check in the same transaction, so the clear is a transaction instead of a single update; its conditions (D5-9) are unchanged.
+- **(2) LIVE for a suspended business.** LIVE means "the manifests are up to date", not "guests can see the menu". A commit that lands after a suspension is rebuilt as "unavailable" and its job still becomes LIVE. The admin screen (5f) shows the suspension separately.
+- **(3) Manifest format v1** (doc 06 §6.2). An unavailable manifest says only that, with no reason. No live menus = `available` with an empty list.
+- **(4) Menu order.** Menus are sorted by `menuId` for stable output only. The order guests see is an **open week-7 question**.
+- **(5) Location edits.** Changing a location's time zone or status does not trigger a rebuild in 5d; the trigger comes in week 6 with location deactivation. **Pre-pilot gap** until then: such a manifest stays as it was until the next publish or tenant status event.
+
+*Requirements added by the product owner with the approval:*
+- **Several jobs per location.** `MANIFEST.waitingJobs` is a set; one job never overwrites another.
+- **Safe tenant deletion.** A job whose manifests will never be built, because its tenant is being deleted, must not stay COMMITTED; a late worker must never re-create purged manifests.
+- **All D5-9 protections stay:** conditional S3 writes, generation checks, a unique lease owner value per claim, stale-worker protection, and the atomic clear + LIVE check.
+
+*[D] Implementation decisions made within this approval (doc 04 §4.1):*
+- The awaited version is the **exact** generation each marking produced (marking conditional on the generation read before it), stored once on the job. The handler of the commit event runs one LIVE check itself after storing it, for builds that finished earlier.
+- COMMITTED → FAILED with the new code **`tenant_deleted`** for a tenant in `deleting`/`deleted`. It only updates the existing job item: no event, nothing created after the purge. The menu itself was committed; the job ends only because no manifest will follow.
+- Marking for a job checks in the same transaction that the job is still COMMITTED; LOST requires the `MANIFEST` item to exist. Neither can create an item after the purge.
+- A builder that **creates** a manifest (`If-None-Match: *`) stops at its own lease end, because that condition can't tell "never existed" from "purged". A builder that still writes after the purge finds no state at its clear and removes the location's files again (all versions).
+- After three failed writes: conflicts → release the lease and enqueue a new message; S3 errors or timeouts → release the lease and let the same message retry, so an outage ends in back-off and the DLQ instead of an endless loop.
+- A message that meets a valid lease is hidden for the remaining lease time (`MessageDeferredException`); this counts as a receive.
+
+**Production publishing stays off.** All five takedown tests pass with 5d, which fulfils the D5-17 condition; enabling it is a separate, explicit decision of the product owner.
+
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
 ### 1g. Week-4 gate decisions (product owner, 2026-12-06)
