@@ -228,6 +228,9 @@ internal sealed class ScriptedTenancy(ITenancyApi inner, TenancyScript script) :
     public Task<IReadOnlyList<Guid>> ListTenantLocationIdsAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
         inner.ListTenantLocationIdsAsync(tenantId, cancellationToken);
 
+    public Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default) =>
+        inner.GetPublicLocationStateAsync(tenantId, locationId, cancellationToken);
+
     public Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForTakedownAsync(DateTimeOffset changedSince, CancellationToken cancellationToken = default) =>
         inner.ListTenantsForTakedownAsync(changedSince, cancellationToken);
 }
@@ -306,6 +309,25 @@ internal static class Publish
         }
 
         throw new InvalidOperationException("The tenant's DynamoDB outbox items were not all sent after 50 relay passes.");
+    }
+
+    /// <summary>
+    /// Runs the outbox relays and the <c>events</c> and <c>publishing</c> consumers until a full round finds nothing:
+    /// what production does in the background.
+    /// </summary>
+    public static async Task SettleAsync(WorkerHarness worker, Guid tenant)
+    {
+        for (var round = 0; round < 15; round++)
+        {
+            await worker.RelayUntilSentAsync(tenant);
+            await RelayDynamoUntilSentAsync(worker, tenant);
+            if (await worker.DrainAsync(QueueNames.Events) + await worker.DrainAsync(QueueNames.Publishing) == 0)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException("The tenant's messages did not settle after 15 rounds.");
     }
 
     private static async Task<bool> HasUnsentDynamoOutboxAsync(Guid tenant)

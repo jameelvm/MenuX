@@ -274,6 +274,9 @@ public sealed class TenantStatusFencingTests(PostgresFixture db, LocalStackFixtu
 
         public Task<IReadOnlyList<Guid>> ListTenantLocationIdsAsync(Guid tenantId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForTakedownAsync(DateTimeOffset changedSince, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

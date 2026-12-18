@@ -22,6 +22,12 @@ public static class PublishErrorCodes
 
     /// <summary>[D] <c>CURRENT</c> moved during the job, twice (doc 04 §4.1: retry the commit once, then FAILED).</summary>
     public const string PublicationChanged = "publication_changed";
+
+    /// <summary>
+    /// [D] The menu was committed, but the tenant is being deleted before its manifests were rebuilt: nothing is written
+    /// for such a tenant, so the job ends instead of waiting for LIVE (D5-19).
+    /// </summary>
+    public const string TenantDeleted = "tenant_deleted";
 }
 
 public sealed record PublishError(string Code, string Message, Guid? ItemId = null, Guid? LocationId = null);

@@ -17,7 +17,7 @@ namespace MenuX.Publishing.Application;
 /// — status changes from the trigger and re-check requests — marks every location's <c>MANIFEST</c> dirty, for any
 /// tenant status (a suspension must be handled for a suspended tenant). No inbox: marking only causes a rebuild, so
 /// delayed, duplicate and out-of-order events are harmless. Reads nothing from the event but the tenant: the
-/// locations come from PostgreSQL (authoritative). The builder (slice 5d) writes the "unavailable" manifest.
+/// locations come from PostgreSQL (authoritative). The builder writes the "unavailable" manifest.
 /// </summary>
 internal sealed partial class TenantStatusChangedHandler(
     PublishingStore store, ITenancyApi tenancy, TimeProvider clock, ILogger<TenantStatusChangedHandler> logger) : IMessageHandler
@@ -47,18 +47,18 @@ internal static class SuspensionTakedown
         PublishingStore store, ITenancyApi tenancy, Guid tenantId, string reason, TimeProvider clock, CancellationToken ct,
         Func<ManifestState?, bool>? only = null)
     {
-        var status = await tenancy.GetTenantStatusAsync(tenantId, ct).ConfigureAwait(false);
-        if (status is null || status.Status is TenantStatuses.Deleting or TenantStatuses.Deleted)
-        {
-            return 0;
-        }
-
         var marked = 0;
         foreach (var location in await tenancy.ListTenantLocationIdsAsync(tenantId, ct).ConfigureAwait(false))
         {
             if (only is not null && !only(await store.GetManifestAsync(location, ct).ConfigureAwait(false)))
             {
                 continue;
+            }
+
+            // Read again for each location: marking creates the item if needed, so it must not outlive the purge.
+            if (await tenancy.GetTenantStatusAsync(tenantId, ct).ConfigureAwait(false) is not { IsDeletingOrDeleted: false })
+            {
+                return marked;
             }
 
             await store.MarkManifestDirtyAsync(location, reason, clock.GetUtcNow(), ct).ConfigureAwait(false);
@@ -121,27 +121,8 @@ public sealed partial class TakedownReconciler(IServiceScopeFactory scopes, Time
 }
 
 /// <summary>
-/// Placeholder until the generation-fenced manifest builder (slice 5d, D5-9, D5-17): acknowledges
-/// <c>ManifestDirty</c> without writing anything public. The <c>MANIFEST</c> item stays dirty and listed in the
-/// WorkIndex (<c>WORK#MANIFEST</c>), so the builder finds it. Never a manifest writer (D5-17).
-/// </summary>
-internal sealed partial class ManifestDirtyPendingBuilderHandler(ILogger<ManifestDirtyPendingBuilderHandler> logger) : IMessageHandler
-{
-    public Task HandleAsync(InboundMessage message, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        var location = message.Read<ManifestDirtyMessage>().LocationId;
-        LogPending(logger, location);
-        return Task.CompletedTask;
-    }
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Manifest of location {LocationId} is dirty; the builder comes with slice 5d")]
-    private static partial void LogPending(ILogger logger, Guid locationId);
-}
-
-/// <summary>
 /// Tenant purge for Publishing (doc 07 §7.3; TI-11): first every object version under <c>data/t/{tenantId}/</c>
-/// in the public data bucket (snapshots), then the table items through TenantIndex. One batch per call.
+/// in the public data bucket (snapshots and manifests), then the table items through TenantIndex. One batch per call.
 /// </summary>
 internal sealed class PublishingTenantPurge(IAmazonS3 s3, IOptions<S3Options> s3Options, IServiceScopeFactory scopes) : ITenantDataPurge
 {

@@ -258,6 +258,32 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
         }
     }
 
+    public async Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default)
+    {
+        var (connection, transaction) = await TenantSession.BeginAsync(
+            dataSource, new TenantContextValues(tenantId, null), cancellationToken).ConfigureAwait(false);
+        await using (connection)
+        await using (transaction)
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT t.status, t.status_version, t.market_pack, t.default_language, t.supported_languages, l.status, l.timezone " +
+                "FROM tenancy.tenants t LEFT JOIN tenancy.locations l ON l.tenant_id = t.id AND l.id = @l WHERE t.id = @t",
+                connection, transaction);
+            command.Parameters.AddWithValue("t", tenantId);
+            command.Parameters.AddWithValue("l", locationId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            return new PublicLocationState(
+                new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1)),
+                reader.GetString(2), reader.GetString(3), reader.GetFieldValue<string[]>(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6));
+        }
+    }
+
     public async Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForTakedownAsync(DateTimeOffset changedSince, CancellationToken cancellationToken = default)
     {
         var platform = (PlatformDataSource?)services.GetService(typeof(PlatformDataSource))
