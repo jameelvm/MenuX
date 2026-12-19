@@ -23,6 +23,7 @@ import {
 import { formatMoney, parseDecimal, toDecimalText } from '../../core/money';
 import { ClientError, MAX_DESCRIPTION, MAX_NAME, emptyText } from '../catalog/item-form';
 import { placeRelative, step } from './menu-order';
+import { PublishPanel } from './publish-panel';
 import {
   OverrideForm,
   ScheduleForm,
@@ -60,7 +61,7 @@ export const MAX_LOCATIONS = 90;
  */
 @Component({
   selector: 'adm-menu-editor',
-  imports: [RouterLink, TranslatePipe],
+  imports: [PublishPanel, RouterLink, TranslatePipe],
   templateUrl: './menu-editor.html',
 })
 export class MenuEditor implements OnInit {
@@ -638,6 +639,38 @@ export class MenuEditor implements OnInit {
     await this.run(
       (v) => this.api.setStatus(this.menuId(), status, v),
       status === 'archived' ? 'menu.archivedDone' : 'menu.restoredDone',
+    );
+  }
+
+  // ------------------------------------------------------------------ publishing
+
+  /** Item names for the publishing panel's list of problems. */
+  protected readonly nameOfItem = (id: string): string => this.itemName(id);
+
+  /** Edits on the other tabs that aren't in the draft yet, so a publish wouldn't include them. */
+  protected hasUnsavedEdits(): boolean {
+    const draft = this.draft();
+    if (!draft || this.readOnly()) {
+      return false;
+    }
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    return !(
+      same([...this.locationSelection].sort(), [...draft.locationIds].sort()) &&
+      same(this.scheduleForm, toScheduleForm(draft.schedule)) &&
+      this.languages().every(
+        (tag) =>
+          (this.details.name[tag] ?? '') === (draft.name[tag] ?? '') &&
+          (this.details.description[tag] ?? '') === (draft.description[tag] ?? ''),
+      )
+    );
+  }
+
+  /** After a publish: takes over only the flag, and only for the version on screen. */
+  protected onDraftRead(read: MenuDraft): void {
+    this.draft.update((draft) =>
+      draft?.draftVersion === read.draftVersion
+        ? { ...draft, hasUnpublishedChanges: read.hasUnpublishedChanges }
+        : draft,
     );
   }
 

@@ -1,0 +1,119 @@
+import { Publication, PublishJob, PublishJobStatus, PublishProblem } from '../../core/publishing';
+
+/** What the publishing panel says. One state at a time, so the person always reads one clear answer. */
+export const PUBLISH_STATES = [
+  'draft',
+  'changes',
+  'publishing',
+  'committed',
+  'live',
+  'unchanged',
+  'superseded',
+  'failed',
+  'offline',
+] as const;
+export type PublishState = (typeof PUBLISH_STATES)[number];
+
+/** The stages a person can follow; they match the job statuses, nothing is estimated. */
+export const PUBLISH_STEPS = ['build', 'locations', 'live'] as const;
+export type PublishStep = (typeof PUBLISH_STEPS)[number];
+export type StepState = 'done' | 'current' | 'waiting';
+
+/** Error codes with their own text; any other code gets a general one. */
+export const PUBLISH_ERROR_CODES: readonly string[] = [
+  'item_missing',
+  'item_archived',
+  'price_missing',
+  'image_unavailable',
+  'too_many_locations',
+  'snapshot_too_large',
+  'tenant_not_active',
+  'tenant_status_unverified',
+  'attempts_exhausted',
+  'publication_changed',
+  'tenant_deleted',
+];
+
+export interface PublishFacts {
+  readonly publication: Publication;
+  /** The job followed on this page, if any. */
+  readonly job: PublishJob | null;
+  readonly draftVersion: number;
+  readonly hasUnpublishedChanges: boolean;
+  /** The job ended, but the menu's "unpublished changes" flag may not have caught up yet. */
+  readonly settling: boolean;
+}
+
+export function isFinished(status: PublishJobStatus): boolean {
+  return status !== 'REQUESTED' && status !== 'BUILDING' && status !== 'COMMITTED';
+}
+
+export function publishState(facts: PublishFacts): PublishState {
+  const { publication, job } = facts;
+  switch (job?.status) {
+    case 'REQUESTED':
+    case 'BUILDING':
+      return 'publishing';
+    case 'COMMITTED':
+      return 'committed';
+    case 'FAILED':
+      return 'failed';
+    case 'SUPERSEDED':
+      return 'superseded';
+    case 'LIVE':
+    case 'UNCHANGED': {
+      // While settling, only an edit made here counts as newer: the old flag would say "unpublished
+      // changes" right after a successful publish.
+      const newer = facts.settling
+        ? job.draftVersion !== facts.draftVersion
+        : facts.hasUnpublishedChanges;
+      if (!newer) {
+        return job.status === 'LIVE' ? 'live' : 'unchanged';
+      }
+      break;
+    }
+  }
+  switch (publication.status) {
+    case 'NOT_PUBLISHED':
+      return 'draft';
+    case 'UNPUBLISHED':
+      return 'offline';
+    default:
+      return facts.hasUnpublishedChanges ? 'changes' : 'live';
+  }
+}
+
+/** The track's stages, or null when there is nothing to follow. */
+export function stepStates(status: PublishJobStatus | undefined): readonly StepState[] | null {
+  switch (status) {
+    case 'REQUESTED':
+    case 'BUILDING':
+      return ['current', 'waiting', 'waiting'];
+    case 'COMMITTED':
+      return ['done', 'current', 'waiting'];
+    case 'LIVE':
+      return ['done', 'done', 'done'];
+    default:
+      return null;
+  }
+}
+
+/** An item placed in two sections is reported twice; the person fixes it once. */
+export function distinctProblems(problems: readonly PublishProblem[]): readonly PublishProblem[] {
+  const byKey = new Map(
+    problems.map((p) => [`${p.code}|${p.itemId ?? ''}|${p.locationId ?? ''}`, p]),
+  );
+  return [...byKey.values()];
+}
+
+export function problemKey(code: string): string {
+  return `publish.error.${PUBLISH_ERROR_CODES.includes(code) ? code : 'other'}`;
+}
+
+/** Quick at first, then calmer: a publish normally takes a few seconds. */
+export function pollDelay(check: number): number {
+  return check < 10 ? 1000 : check < 30 ? 2000 : 5000;
+}
+
+/** Checks (about 30 seconds) after which the panel says that this publish is slow. */
+export const SLOW_AFTER = 20;

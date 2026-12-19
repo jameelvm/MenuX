@@ -28,16 +28,20 @@
             {{ summary(menu) }}
           </p>
         </div>
-        <div class="row">
-          @if (menu.status === 'archived') {
-            <span class="chip chip-warning chip-dot">{{ 'menus.status.archived' | t }}</span>
-          } @else if (menu.hasUnpublishedChanges) {
-            <span class="chip chip-warning chip-dot">{{ 'menus.unpublished' | t }}</span>
-          } @else {
-            <span class="chip chip-success chip-dot">{{ 'menus.upToDate' | t }}</span>
-          }
-        </div>
+        @if (menu.status === 'archived') {
+          <span class="chip chip-warning chip-dot">{{ 'menus.status.archived' | t }}</span>
+        }
       </div>
+
+      <adm-publish-panel
+        [menu]="menu"
+        [saving]="busy()"
+        [unsavedEdits]="hasUnsavedEdits()"
+        [itemName]="nameOfItem"
+        (draftRead)="onDraftRead($event)"
+        (reloadRequested)="reloadLatest()"
+        (locationsRequested)="tab.set('locations')"
+      />
 
       @if (conflict()) {
         <div class="notice notice-warning editor-notice" role="alert">
