@@ -31,6 +31,9 @@ public sealed partial class SqsMessageProcessor(
 {
     private const string ReceiveCountAttribute = "ApproximateReceiveCount";
 
+    /// <summary>The SQS limit for a message's visibility timeout (12 hours).</summary>
+    private const int MaxVisibilitySeconds = 43_200;
+
     /// <summary>One long-poll receive on the queue, then processes what arrived; returns the number received.</summary>
     public async Task<int> PollOnceAsync(string queue, int? waitTimeSeconds = null, CancellationToken cancellationToken = default)
     {
@@ -124,6 +127,13 @@ public sealed partial class SqsMessageProcessor(
         {
             throw;
         }
+        catch (MessageDeferredException e)
+        {
+            outcome = "deferred";
+            var delay = TimeSpan.FromSeconds(Math.Clamp(Math.Ceiling(e.Delay.TotalSeconds), 0, MaxVisibilitySeconds));
+            LogDeferred(logger, queue, message.MessageId, receiveCount, (int)delay.TotalSeconds, e.Message);
+            await TryChangeVisibilityAsync(url, message, delay, cancellationToken).ConfigureAwait(false);
+        }
 #pragma warning disable CA1031 // Any handler failure leaves the message for a retry (and eventually the DLQ).
         catch (Exception e)
 #pragma warning restore CA1031
@@ -187,7 +197,7 @@ public sealed partial class SqsMessageProcessor(
                 await handler.HandleAsync(message, cancellationToken).ConfigureAwait(false);
                 await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not MessageDeferredException)
             {
                 activity.RecordFailure(e);
                 throw;
@@ -251,6 +261,9 @@ public sealed partial class SqsMessageProcessor(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Handling failed on {Queue} for SQS message {SqsMessageId} (receive {ReceiveCount}); retry in {DelaySeconds} s")]
     private static partial void LogHandlerFailed(ILogger logger, Exception exception, string queue, string sqsMessageId, int receiveCount, int delaySeconds);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Deferred SQS message {SqsMessageId} on {Queue} (receive {ReceiveCount}) for {DelaySeconds} s: {Reason}")]
+    private static partial void LogDeferred(ILogger logger, string queue, string sqsMessageId, int receiveCount, int delaySeconds, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not change the visibility of SQS message {SqsMessageId}")]
     private static partial void LogVisibilityChangeFailed(ILogger logger, Exception exception, string sqsMessageId);

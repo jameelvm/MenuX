@@ -13,6 +13,12 @@ public static class PublishingEvents
 
     /// <summary>A PUBLISH ended UNCHANGED (D5-10): its snapshot, locations and schedule equal <c>CURRENT</c>.</summary>
     public const string MenuPublishUnchanged = "publishing.menu_publish_unchanged";
+
+    /// <summary>
+    /// Every location affected by a committed job has a manifest at least as new as the commit (job → LIVE, slice 5d).
+    /// Says nothing about the tenant: a suspended tenant's manifests are up to date and "unavailable" (D5-19).
+    /// </summary>
+    public const string MenuLive = "publishing.menu_live";
 }
 
 /// <summary>Publication types of a commit.</summary>
@@ -37,6 +43,9 @@ public static class PublicationTypes
 /// </param>
 public sealed record MenuPublicationCommittedEvent(
     Guid MenuId, Guid JobId, string PublicationType, long PublishNumber, long PointerRevision, long? SourceChangeSeq);
+
+/// <summary>Payload of <see cref="PublishingEvents.MenuLive"/>, written in the transaction that makes the job LIVE.</summary>
+public sealed record MenuLiveEvent(Guid MenuId, Guid JobId, string PublicationType, long PublishNumber);
 
 /// <summary>
 /// Payload of <see cref="PublishingEvents.MenuPublishUnchanged"/>, written by the UNCHANGED transaction (job →

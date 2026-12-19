@@ -8,7 +8,7 @@ public static class JobTypes
     public const string Unpublish = "UNPUBLISH";
 }
 
-/// <summary>Job statuses (doc 04 §4.1). LIVE needs the manifest builder (slice 5d): in 5c a job ends at COMMITTED.</summary>
+/// <summary>Job statuses (doc 04 §4.1). COMMITTED waits for the manifests of every affected location, then LIVE.</summary>
 public static class JobStatuses
 {
     public const string Requested = "REQUESTED";
@@ -20,8 +20,8 @@ public static class JobStatuses
     public const string Failed = "FAILED";
 
     /// <summary>
-    /// No worker acts on the job again. COMMITTED is not terminal for the job's lifecycle (it waits for LIVE in
-    /// 5d), but the build worker treats it as done: a redelivered message is acknowledged and ignored.
+    /// No worker acts on the job again. COMMITTED is not terminal for the job's lifecycle (it waits for
+    /// LIVE), but the build worker treats it as done: a redelivered message is acknowledged and ignored.
     /// </summary>
     public static bool IsDoneForWorker(string status) => status is Committed or Live or Unchanged or Superseded or Failed;
 }
@@ -34,6 +34,10 @@ public static class PointerStatuses
 }
 
 /// <summary>A publish job (<c>JOB#{id}</c>, doc 07 §3.3).</summary>
+/// <param name="AwaitVersions">
+/// Per affected location, the <c>MANIFEST.dirtyVersion</c> this job's own marking produced; null until every location
+/// was marked. The job is LIVE once each location's <c>builtVersion</c> has reached it (D5-9, D5-19).
+/// </param>
 public sealed record PublishJob(
     Guid Id,
     Guid MenuId,
@@ -48,6 +52,7 @@ public sealed record PublishJob(
     IReadOnlyList<PublishError> Errors,
     long? PublishNumber,
     IReadOnlyList<Guid> AffectedLocations,
+    IReadOnlyDictionary<Guid, long>? AwaitVersions,
     Guid RequestedBy,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);

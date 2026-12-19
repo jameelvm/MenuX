@@ -21,6 +21,33 @@ public interface IMessageHandler
     Task HandleAsync(InboundMessage message, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// A handler can't act yet and knows when it can (e.g. another worker's lease ends): the message becomes visible
+/// again after <see cref="Delay"/> instead of the general back-off. Not a failure, but each receive still counts
+/// towards <see cref="SqsOptions.MaxReceiveCount"/>.
+/// </summary>
+public sealed class MessageDeferredException : Exception
+{
+    public MessageDeferredException()
+    {
+    }
+
+    public MessageDeferredException(string message)
+        : base(message)
+    {
+    }
+
+    public MessageDeferredException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public MessageDeferredException(string message, TimeSpan delay)
+        : base(message) => Delay = delay;
+
+    public TimeSpan Delay { get; }
+}
+
 /// <summary>Which tenants a handler runs for (ADR-18 §8).</summary>
 public enum TenantRequirement
 {

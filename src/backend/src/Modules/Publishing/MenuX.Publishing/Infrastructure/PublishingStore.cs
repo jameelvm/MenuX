@@ -14,12 +14,6 @@ namespace MenuX.Publishing.Infrastructure;
 /// <summary>The job message on the <c>publishing</c> queue (identifiers only, ADR-18 §4).</summary>
 public sealed record PublishJobRequestedMessage(Guid MenuId, Guid JobId);
 
-/// <summary>The manifest job message on the <c>publishing</c> queue (identifiers only).</summary>
-public sealed record ManifestDirtyMessage(Guid LocationId);
-
-/// <summary>A location's <c>MANIFEST</c> state (P10).</summary>
-public sealed record ManifestState(Guid LocationId, long DirtyVersion, long? BuiltVersion, long? BuiltStatusVersion, bool Dirty);
-
 /// <summary>What a PUBLISH commit writes (P9).</summary>
 public sealed record PublishCommit(
     long ExpectedRevision, long PublishNumber, string SnapshotKey, string Checksum, long SourceChangeSeq,
@@ -400,7 +394,7 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         [
             writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id),
                 new DynamoUpdate().Set("recheckPending", new AttributeValue { BOOL = true }),
-                condition: Mine(leaseToken, status: JobStatuses.Committed)),
+                condition: CommittedByMe(leaseToken)),
             DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(
                 QueueNames.Publishing, MessagePublishJobRequested, TenantId, new PublishJobRequestedMessage(job.MenuId, job.Id))),
         ], cancellationToken: ct);
@@ -409,45 +403,11 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
     public Task ClearRecheckPendingAsync(PublishJob job, string leaseToken, CancellationToken ct) =>
         writer.ExecuteAsync(writer.Update(PublishingTable.Name, JobKey(job.MenuId, job.Id),
             new DynamoUpdate().Remove("recheckPending"),
-            condition: Mine(leaseToken, status: JobStatuses.Committed)), ct);
+            condition: CommittedByMe(leaseToken)), ct);
 
     public async Task<bool> IsRecheckPendingAsync(PublishJob job, CancellationToken ct) =>
         await GetAsync(JobKey(job.MenuId, job.Id), ct).ConfigureAwait(false) is { } item
         && item.TryGetValue("recheckPending", out var pending) && pending.BOOL == true;
-
-    // ---------------------------------------------------------------- manifests (P10; takedown D5-13 steps 2 and 5)
-
-    /// <summary>The location's <c>MANIFEST</c> state, or null if it was never marked.</summary>
-    public async Task<ManifestState?> GetManifestAsync(Guid locationId, CancellationToken ct) =>
-        await GetAsync(ManifestKey(locationId), ct).ConfigureAwait(false) is { } item
-            ? new ManifestState(
-                locationId, Long(item["dirtyVersion"]), OptionalLong(item, "builtVersion"), OptionalLong(item, "builtStatusVersion"),
-                item.TryGetValue("dirty", out var dirty) && dirty.BOOL == true)
-            : null;
-
-    /// <summary>
-    /// P10 mark: <c>ADD dirtyVersion 1, SET dirty = true</c> and the WorkIndex attributes (an intended upsert:
-    /// the first marking creates the item), with a <c>ManifestDirty</c> job message, in one transaction.
-    /// </summary>
-    public Task MarkManifestDirtyAsync(Guid locationId, string reason, DateTimeOffset now, CancellationToken ct) =>
-        writer.TransactAsync(
-        [
-            writer.UpsertUpdate(PublishingTable.Name, ManifestKey(locationId), new DynamoUpdate()
-                .Add("dirtyVersion", Number(1))
-                .Set("entity", new("MANIFEST"))
-                .Set("locationId", new(locationId.ToString("D")))
-                .Set("dirty", new AttributeValue { BOOL = true })
-                .Set("lastMarkReason", new(reason))
-                .Set(DynamoKeys.Gsi2Pk, new(ManifestWorkPartition))
-                .Set(DynamoKeys.Gsi2Sk, new($"{Iso(now).S}#{locationId:D}")), IntentionalUpsert.Manifest),
-            DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(
-                QueueNames.Publishing, MessageManifestDirty, TenantId, new ManifestDirtyMessage(locationId))),
-        ], cancellationToken: ct);
-
-    /// <summary>Message type of the manifest job message on the <c>publishing</c> queue (handled by the builder, slice 5d).</summary>
-    public const string MessageManifestDirty = "publishing.manifest_dirty";
-
-    private const string ManifestWorkPartition = "WORK#MANIFEST";
 
     // ---------------------------------------------------------------- conditions and updates
 
@@ -482,7 +442,16 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         return new DynamoCondition(expression, names, values);
     }
 
-    /// <summary>A terminal status (or COMMITTED, which keeps the WorkIndex entry until LIVE in slice 5d).</summary>
+    /// <summary>This claim committed the job; it may have become LIVE since (slice 5d), which must not lose a re-check.</summary>
+    private static DynamoCondition CommittedByMe(string leaseToken) => new(
+        "#tok = :mine AND (#st = :com OR #st = :live)",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["#tok"] = "leaseToken", ["#st"] = "status" },
+        new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        {
+            [":mine"] = new(leaseToken), [":com"] = new(JobStatuses.Committed), [":live"] = new(JobStatuses.Live),
+        });
+
+    /// <summary>A terminal status (or COMMITTED, which keeps the WorkIndex entry until LIVE).</summary>
     private static DynamoUpdate Terminal(string status, IReadOnlyList<PublishError> errors, DateTimeOffset now, Guid? keepWorkFor = null)
     {
         var update = new DynamoUpdate()
@@ -554,6 +523,9 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         a.TryGetValue("errors", out var errors) ? JsonSerializer.Deserialize<List<PublishError>>(errors.S, Json) ?? [] : [],
         OptionalLong(a, "publishNumber"),
         Guids(a, "affectedLocations"),
+        a.TryGetValue("awaitVersions", out var awaited)
+            ? (awaited.M ?? []).ToDictionary(v => Guid.Parse(v.Key), v => Long(v.Value))
+            : null,
         Guid.Parse(a["requestedBy"].S),
         DateTimeOffset.Parse(a["createdAt"].S, CultureInfo.InvariantCulture),
         DateTimeOffset.Parse(a["updatedAt"].S, CultureInfo.InvariantCulture));

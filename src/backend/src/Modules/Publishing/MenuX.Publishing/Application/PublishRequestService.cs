@@ -156,7 +156,7 @@ public sealed partial class PublishRequestService(
             var job = new PublishJob(
                 Guid.CreateVersion7(), menuId, JobTypes.Publish, JobStatuses.Requested, expected,
                 SourceChangeSeq: null, ExpectedRevision: null, LeaseToken: null, LeaseUntil: null, Attempt: 0, Errors: [],
-                PublishNumber: null, AffectedLocations: [], userId, now, now);
+                PublishNumber: null, AffectedLocations: [], AwaitVersions: null, userId, now, now);
             try
             {
                 await store.RequestPublishAsync(job, key, hash, now, ct).ConfigureAwait(false);

@@ -17,7 +17,7 @@ public sealed record PublishRequest(long? ExpectedDraftVersion);
 
 public sealed record PublishErrorResponse(string Code, string Message, Guid? ItemId, Guid? LocationId);
 
-/// <summary>A publish job. In slice 5c a successful job ends at COMMITTED; LIVE comes with the manifest builder (5d).</summary>
+/// <summary>A publish job: COMMITTED once it is the published version, LIVE once every affected location's manifest was rebuilt.</summary>
 public sealed record PublishJobResponse(
     Guid JobId, Guid MenuId, string Type, string Status, long? DraftVersion, long? PublishNumber, int Attempt,
     IReadOnlyList<PublishErrorResponse> Errors, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
@@ -39,7 +39,7 @@ public sealed record PublishedVersionListResponse(IReadOnlyList<PublishedVersion
 
 /// <summary>
 /// Publishing HTTP API (doc 04 §4.1; ADR-10). Requests need <c>menu.publish</c>; reads need a selected tenant
-/// (reads are not restricted by location scope, D5-8). No production publishing before slice 5d (D5-17).
+/// (reads are not restricted by location scope, D5-8). Production publishing stays off until the product owner enables it (D5-17).
 /// </summary>
 public static class PublishingEndpoints
 {

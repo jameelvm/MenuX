@@ -30,6 +30,21 @@ public static class TenantStatuses
 public sealed record TenantStatusSnapshot(Guid TenantId, string Status, long StatusVersion)
 {
     public bool IsActive => Status == TenantStatuses.Active;
+
+    /// <summary>The tenant's data is being, or has been, purged: nothing may be written for it any more (doc 07 §7.3).</summary>
+    public bool IsDeletingOrDeleted => Status is TenantStatuses.Deleting or TenantStatuses.Deleted;
+}
+
+/// <summary>
+/// Everything a location's public manifest takes from Tenancy (D5-18, D5-19), read in one statement.
+/// <see cref="LocationStatus"/> and <see cref="TimeZone"/> are null if the tenant has no such location.
+/// </summary>
+public sealed record PublicLocationState(
+    TenantStatusSnapshot Tenant, string MarketPack, string DefaultLanguage, IReadOnlyList<string> SupportedLanguages,
+    string? LocationStatus, string? TimeZone)
+{
+    /// <summary>Guests may see menus here: the tenant and the location are both active.</summary>
+    public bool IsAvailable => Tenant.IsActive && LocationStatus == "active";
 }
 
 /// <summary>Events written by the Tenancy module (queue <c>events</c>).</summary>
@@ -152,6 +167,12 @@ public interface ITenancyApi
     /// security, whatever the tenant's status. Used by the suspension takedown (D5-13) to mark manifests.
     /// </summary>
     Task<IReadOnlyList<Guid>> ListTenantLocationIdsAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Fresh state for a location's public manifest (slice 5d), outside the request unit of work and whatever the
+    /// tenant's status; null if the tenant doesn't exist. Database errors are thrown.
+    /// </summary>
+    Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Worker only (platform role; throws where it isn't configured): tenants the takedown reconciler must

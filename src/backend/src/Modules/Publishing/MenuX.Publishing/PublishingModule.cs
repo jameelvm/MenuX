@@ -5,6 +5,7 @@ using MenuX.Infrastructure.Storage;
 using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.Options;
 using MenuX.Publishing.Application;
+using MenuX.Publishing.Contracts;
 using MenuX.Publishing.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,10 +31,10 @@ public static class PublishingModule
     }
 
     /// <summary>
-    /// Worker-only (slice 5c): the PUBLISH job handler, the suspension takedown handler and reconciler (D5-13,
-    /// D5-17), the placeholder for <c>ManifestDirty</c> until the builder (5d), and the tenant purge (snapshots in
-    /// the public data bucket, then the table). The job and takedown handlers run for any tenant status: a
-    /// suspended tenant's job must end FAILED and its menus must be taken down.
+    /// Worker-only: the PUBLISH job handler, the projection of commits (marking, manifest builder, LIVE check; slice
+    /// 5d), the suspension takedown handler and reconciler (D5-13, D5-17), and the tenant purge (snapshots and
+    /// manifests in the public data bucket, then the table). All handlers run for any tenant status: a suspended
+    /// tenant's job must end FAILED and its menus must be taken down.
     /// </summary>
     public static IServiceCollection AddPublishingWorker(this IServiceCollection services)
     {
@@ -41,10 +42,15 @@ public static class PublishingModule
         services.AddOptions<PublishWorkerOptions>().BindConfiguration(PublishWorkerOptions.Section);
         services.TryAddSingleton<IPublishJobObserver, NoPublishJobObserver>(); // tests may register their own
         services.TryAddSingleton(sp => PublishCommitDynamo.Create(sp.GetRequiredService<IOptions<DynamoOptions>>().Value));
+        services.TryAddSingleton<IManifestBuildObserver, NoManifestBuildObserver>();
         services.AddScoped<SnapshotStorage>();
+        services.AddScoped<ManifestStorage>();
+        services.AddScoped<PublicationLiveness>();
         services.AddSingleton<TakedownReconciler>();
         services.AddMessageHandler<PublishJobHandler>(QueueNames.Publishing, PublishingStore.MessagePublishJobRequested, TenantRequirement.AnyStatus);
-        services.AddMessageHandler<ManifestDirtyPendingBuilderHandler>(QueueNames.Publishing, PublishingStore.MessageManifestDirty, TenantRequirement.AnyStatus);
+        services.AddMessageHandler<ManifestDirtyHandler>(QueueNames.Publishing, PublishingStore.MessageManifestDirty, TenantRequirement.AnyStatus);
+        services.AddMessageHandler<LiveCheckHandler>(QueueNames.Publishing, PublishingStore.MessageLiveCheck, TenantRequirement.AnyStatus);
+        services.AddMessageHandler<PublicationCommittedHandler>(QueueNames.Events, PublishingEvents.MenuPublicationCommitted, TenantRequirement.AnyStatus);
         services.AddMessageHandler<TenantStatusChangedHandler>(QueueNames.Events, TenancyEvents.TenantStatusChanged, TenantRequirement.AnyStatus);
         services.AddSingleton<ITenantDataPurge, PublishingTenantPurge>();
         return services;

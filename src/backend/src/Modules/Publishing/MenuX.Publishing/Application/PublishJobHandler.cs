@@ -70,6 +70,14 @@ public sealed class PublishRetryException : Exception
     public string? FinalCode { get; init; }
 }
 
+internal static class PublishFaults
+{
+    /// <summary>AWS, database and network faults that a later attempt may not see.</summary>
+    public static bool IsTransient(Exception e) =>
+        e is PublishRetryException or AmazonServiceException or AmazonClientException or DbException or TimeoutException
+            or HttpRequestException or IOException;
+}
+
 /// <summary>
 /// The PUBLISH job (doc 04 §4.1 steps 3–6; ADR-10; D5-2, D5-10, D5-11, D5-13, D5-18). Idempotent through conditional
 /// transitions (no inbox): claim with a new <c>leaseToken</c>; every later job write is conditional on it, so a worker
@@ -114,7 +122,7 @@ internal sealed partial class PublishJobHandler(
             return;
         }
 
-        if (job.Status == JobStatuses.Committed && await store.IsRecheckPendingAsync(job, cancellationToken).ConfigureAwait(false))
+        if (job.Status is JobStatuses.Committed or JobStatuses.Live && await store.IsRecheckPendingAsync(job, cancellationToken).ConfigureAwait(false))
         {
             await RetryRecheckAsync(job, cancellationToken).ConfigureAwait(false);
             return;
@@ -385,9 +393,9 @@ internal sealed partial class PublishJobHandler(
         LogRecheckRetried(logger, job.Id);
     }
 
-    /// <summary>D5-11 "uncertain commit outcome": a consistent re-read; COMMITTED with my token = success.</summary>
+    /// <summary>D5-11 "uncertain commit outcome": a consistent re-read; COMMITTED (or already LIVE) with my token = success.</summary>
     private async Task<bool> CommittedByMeAsync(PublishJob job, Lease lease, CancellationToken ct) =>
-        await store.GetJobAsync(job.MenuId, job.Id, ct).ConfigureAwait(false) is { Status: JobStatuses.Committed } latest
+        await store.GetJobAsync(job.MenuId, job.Id, ct).ConfigureAwait(false) is { Status: JobStatuses.Committed or JobStatuses.Live } latest
         && latest.LeaseToken == lease.Token;
 
     private async Task CompleteUnchangedAsync(PublishJob job, Lease lease, PublicationPointer current, long sourceChangeSeq, CancellationToken ct)
@@ -485,8 +493,7 @@ internal sealed partial class PublishJobHandler(
 
     /// <summary>Faults worth a retry. Anything else (a defect, a crash) keeps the lease and lets it expire.</summary>
     private static bool IsTransient(Exception e) =>
-        e is PublishRetryException or AmazonServiceException or AmazonClientException or DbException or TimeoutException
-            or HttpRequestException or IOException or FencedCommitUncertainException;
+        PublishFaults.IsTransient(e) || e is FencedCommitUncertainException;
 
     private static string FinalMessage(string code) => code switch
     {
