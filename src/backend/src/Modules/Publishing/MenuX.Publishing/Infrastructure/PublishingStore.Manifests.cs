@@ -108,6 +108,40 @@ public sealed partial class PublishingStore
         }
     }
 
+    /// <summary>
+    /// A new <c>ManifestDirty</c> message for a location that has been dirty since before <paramref name="stuckBefore"/>
+    /// with no valid lease: its own message ended in the DLQ (doc 04 §4.1 step 5). One transaction, so a build that
+    /// clears or claims first wins; <c>requeuedAt</c> limits it to one message per period. Adds no generation and
+    /// keeps the mark time, so the age of the problem stays visible. Not an upsert. False if a condition failed.
+    /// </summary>
+    public async Task<bool> TryRequeueStuckManifestAsync(Guid locationId, DateTimeOffset now, DateTimeOffset stuckBefore, CancellationToken ct)
+    {
+        var requeue = writer.Update(PublishingTable.Name, ManifestKey(locationId), new DynamoUpdate()
+            .Set("requeuedAt", Number(now.ToUnixTimeMilliseconds())),
+            condition: new DynamoCondition(
+                "#d = :true AND #since < :before AND (attribute_not_exists(#lu) OR #lu < :now) AND (attribute_not_exists(#rq) OR #rq < :beforeMs)",
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["#d"] = "dirty", ["#since"] = DynamoKeys.Gsi2Sk, ["#lu"] = "buildLeaseUntil", ["#rq"] = "requeuedAt",
+                },
+                new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+                {
+                    [":true"] = new AttributeValue { BOOL = true },
+                    [":before"] = Iso(stuckBefore),
+                    [":now"] = Number(now.ToUnixTimeMilliseconds()),
+                    [":beforeMs"] = Number(stuckBefore.ToUnixTimeMilliseconds()),
+                }));
+        try
+        {
+            await writer.TransactAsync([requeue, ManifestDirty(locationId)], cancellationToken: ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (TransactionCanceledException e) when (ConditionFailed(e, 0))
+        {
+            return false;
+        }
+    }
+
     private static DynamoUpdate Mark(Guid locationId, string reason, DateTimeOffset now) => new DynamoUpdate()
         .Add("dirtyVersion", Number(1))
         .Set("entity", new("MANIFEST"))

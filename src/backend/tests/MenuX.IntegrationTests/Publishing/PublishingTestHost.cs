@@ -182,7 +182,10 @@ public sealed class TenancyScript
 
     public int RecheckRequests { get; set; }
 
-    public void Reset() => (FenceUnverified, FenceLosesLock, RecheckFailures, RecheckRequests) = (false, false, 0, 0);
+    /// <summary>Runs once, after a takedown sweep listed its tenants and before it handles them.</summary>
+    public Func<Task>? AfterTakedownListing { get; set; }
+
+    public void Reset() => (FenceUnverified, FenceLosesLock, RecheckFailures, RecheckRequests, AfterTakedownListing) = (false, false, 0, 0, null);
 }
 
 internal sealed class ScriptedTenancy(ITenancyApi inner, TenancyScript script) : ITenancyApi
@@ -231,8 +234,17 @@ internal sealed class ScriptedTenancy(ITenancyApi inner, TenancyScript script) :
     public Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default) =>
         inner.GetPublicLocationStateAsync(tenantId, locationId, cancellationToken);
 
-    public Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForTakedownAsync(DateTimeOffset changedSince, CancellationToken cancellationToken = default) =>
-        inner.ListTenantsForTakedownAsync(changedSince, cancellationToken);
+    public async Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForTakedownAsync(DateTimeOffset changedSince, CancellationToken cancellationToken = default)
+    {
+        var tenants = await inner.ListTenantsForTakedownAsync(changedSince, cancellationToken);
+        if (script.AfterTakedownListing is { } hook)
+        {
+            script.AfterTakedownListing = null;
+            await hook();
+        }
+
+        return tenants;
+    }
 }
 
 /// <summary>A tenant with two locations, two catalog items and members (owner, admin, downtown-only admin).</summary>

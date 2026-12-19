@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Amazon.DynamoDBv2.Model;
+using Amazon.S3;
 using Amazon.S3.Model;
 using MenuX.Infrastructure.Messaging;
+using MenuX.Infrastructure.Storage;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.IntegrationTests.Api;
 using MenuX.IntegrationTests.Worker;
@@ -10,6 +12,7 @@ using MenuX.Publishing.Domain;
 using MenuX.Publishing.Infrastructure;
 using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using static MenuX.IntegrationTests.Publishing.Publish;
 
 namespace MenuX.IntegrationTests.Publishing;
@@ -18,7 +21,7 @@ namespace MenuX.IntegrationTests.Publishing;
 /// Suspension takedown (doc 04 §4.1; D5-13, D5-17). The five protected tests (doc 10 §12.2 item 8): (1) a DynamoDB
 /// publish commit completing after PostgreSQL lock loss and after the suspension; (2) a delayed commit not leaving a
 /// suspended menu publicly available; (3) a delayed or duplicate suspension event; (4) the builder writing
-/// "unavailable"; (5) reconciler recovery when the takedown event is missed. All five must pass before production
+/// "unavailable"; (5) reconciler recovery when the takedown event is missed or its messages ended in the DLQ. All five must pass before production
 /// publishing may be enabled, which stays the product owner's decision.
 /// </summary>
 [Collection(WorkerTestGroup.Name)]
@@ -226,6 +229,121 @@ public sealed class SuspensionTakedownTests(PostgresFixture db, PublishingHost h
         await BuiltAsync(w.Tenant, w.Downtown, 0);
         Assert.DoesNotContain(w.Tenant, (await Tenancy().ListTenantsForTakedownAsync(host.Clock.GetUtcNow() - TakedownReconciler.Window, Ct)).Select(t => t.TenantId));
         Assert.Equal(0, await reconciler.RunOnceAsync(mine, Ct));
+    }
+
+    /// <summary>
+    /// Test 5, second half: the event arrived and the locations were marked, but S3 failed until their messages ended
+    /// in the DLQ. They stay dirty, so the "missing or older" rule skips them; the reconciler must retry them.
+    /// </summary>
+    [Fact]
+    public async Task T5_the_reconciler_retries_a_takedown_whose_messages_ended_in_the_DLQ()
+    {
+        host.Reset();
+        var puts = new PutFaults();
+        var clock = new TestClock();
+        await using var worker = await WorkerHarness.CreateAsync(db, LocalStackFixture.Current, services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddScoped(sp => new ManifestStorage(S3PutProxy.Wrap(sp.GetRequiredService<IAmazonS3>(), puts), sp.GetRequiredService<IOptions<S3Options>>()));
+        });
+        var w = await WorldAsync(db, host.Api);
+        var menu = await MenuAsync(w, w.Downtown, w.Airport);
+        await RequestAsync(w, menu.Id);
+        await SettleAsync(worker, w.Tenant);
+        var locations = new[] { w.Downtown, w.Airport };
+        var reconciler = worker.Services.GetRequiredService<TakedownReconciler>();
+        var mine = (Guid t) => t == w.Tenant;
+
+        var outage = new AmazonS3Exception("S3 is down.") { StatusCode = System.Net.HttpStatusCode.ServiceUnavailable };
+        puts.Refuse = (outage, int.MaxValue);
+        await TestDb.SetTenantStatusAsync(db, w.Tenant, TenantStatuses.Suspended);
+        await SettleAsync(worker, w.Tenant);
+        await AssertStuckAsync(expectedMessages: 1);
+        var generations = await GenerationsAsync();
+
+        // Not stuck for 15 minutes yet: the message's own retries come first.
+        clock.Advance(TakedownReconciler.StuckAfter - TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await reconciler.RunOnceAsync(mine, Ct));
+
+        // Still down after 15 minutes: one new message per location, which ends in the DLQ as well. The next sweeps
+        // add none until another 15 minutes have passed.
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(2, await reconciler.RunOnceAsync(mine, Ct));
+        Assert.Equal(0, await reconciler.RunOnceAsync(mine, Ct));
+        await SettleAsync(worker, w.Tenant);
+        await AssertStuckAsync(expectedMessages: 2);
+        Assert.Equal(0, await reconciler.RunOnceAsync(mine, Ct));
+
+        // S3 is back. A location with a working builder is left alone until that lease has ended.
+        puts.Refuse = null;
+        clock.Advance(TakedownReconciler.StuckAfter + TimeSpan.FromMinutes(1));
+        await SetAsync(LocationPk(w.Tenant, w.Airport), "MANIFEST", "buildLeaseOwner", new AttributeValue("another-builder"));
+        await SetAsync(LocationPk(w.Tenant, w.Airport), "MANIFEST", "buildLeaseUntil", N(clock.GetUtcNow().AddSeconds(60).ToUnixTimeMilliseconds()));
+        Assert.Equal(1, await reconciler.RunOnceAsync(mine, Ct));
+        clock.Advance(TimeSpan.FromSeconds(61));
+        Assert.Equal(1, await reconciler.RunOnceAsync(mine, Ct));
+        Assert.Equal(generations, await GenerationsAsync()); // only retried: no new generation, the mark time is kept
+
+        await SettleAsync(worker, w.Tenant);
+        foreach (var location in locations)
+        {
+            await AssertUnavailableAsync(w.Tenant, location);
+        }
+
+        clock.Advance(TakedownReconciler.StuckAfter * 2);
+        Assert.Equal(0, await reconciler.RunOnceAsync(mine, Ct));
+
+        // The old menu is still public, the location is dirty without a lease, and every message is in the DLQ.
+        async Task AssertStuckAsync(int expectedMessages)
+        {
+            var deadLetters = await worker.DeadLetterUrlAsync(QueueNames.Publishing);
+            var dead = await worker.CountAsync(deadLetters);
+            Assert.Equal(expectedMessages * locations.Length, dead.Visible + dead.InFlight); // this worker has its own queues
+            foreach (var location in locations)
+            {
+                Assert.Equal("available", (await ManifestLab.FileAsync(w.Tenant, location))!.Status);
+                var manifest = (await ItemAsync(LocationPk(w.Tenant, location), "MANIFEST"))!;
+                Assert.True(manifest["dirty"].BOOL);
+                Assert.False(manifest.ContainsKey("buildLeaseOwner"));
+            }
+        }
+
+        async Task<List<string>> GenerationsAsync()
+        {
+            var found = new List<string>();
+            foreach (var location in locations)
+            {
+                var manifest = (await ItemAsync(LocationPk(w.Tenant, location), "MANIFEST"))!;
+                found.Add($"{manifest["dirtyVersion"].N} {manifest["GSI2SK"].S}");
+            }
+
+            return found;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the deletion starts after the sweep listed the tenant: only the re-read of the status stops it
+    public async Task The_reconciler_does_not_retry_stuck_locations_of_a_business_being_deleted(bool startsDuringTheSweep)
+    {
+        host.Reset();
+        var w = await WorldAsync(db, host.Api);
+        await DeliverStatusEventAsync(w.Tenant, new TenantStatusChangedEvent(w.Tenant, TenantStatuses.Active, 1)); // both locations dirty
+        await TestDb.SetTenantStatusAsync(db, w.Tenant, TenantStatuses.PendingDeletion);
+        host.Clock.Advance(TakedownReconciler.StuckAfter * 2);
+        var startDeletion = () => Sql.ExecuteAsync(db.PlatformConnectionString, "UPDATE tenancy.tenants SET status = 'deleting' WHERE id = @t", ("t", w.Tenant));
+        if (startsDuringTheSweep)
+        {
+            host.Tenancy.AfterTakedownListing = startDeletion;
+        }
+        else
+        {
+            await startDeletion();
+        }
+
+        Assert.Equal(0, await Worker.Services.GetRequiredService<TakedownReconciler>().RunOnceAsync(t => t == w.Tenant, Ct));
+
+        Assert.Single(await ManifestLab.MessagesAsync(w.Tenant, w.Downtown)); // only the marking's own message
     }
 
     [Fact]

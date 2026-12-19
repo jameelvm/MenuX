@@ -67,13 +67,47 @@ internal static class SuspensionTakedown
 
         return marked;
     }
+
+    /// <summary>
+    /// Enqueues a new build message for every location of the tenant that is stuck (see
+    /// <see cref="PublishingStore.TryRequeueStuckManifestAsync"/>); nothing for a tenant being or already deleted.
+    /// Returns the number of locations retried.
+    /// </summary>
+    public static async Task<int> RetryStuckAsync(
+        PublishingStore store, ITenancyApi tenancy, Guid tenantId, TimeSpan stuckAfter, TimeProvider clock, CancellationToken ct)
+    {
+        var retried = 0;
+        foreach (var location in await tenancy.ListTenantLocationIdsAsync(tenantId, ct).ConfigureAwait(false))
+        {
+            if (await store.GetManifestAsync(location, ct).ConfigureAwait(false) is not { Dirty: true })
+            {
+                continue;
+            }
+
+            // Read again for each location, as above: no new outbox record once the purge may run.
+            if (await tenancy.GetTenantStatusAsync(tenantId, ct).ConfigureAwait(false) is not { IsDeletingOrDeleted: false })
+            {
+                return retried;
+            }
+
+            var now = clock.GetUtcNow();
+            if (await store.TryRequeueStuckManifestAsync(location, now, now - stuckAfter, ct).ConfigureAwait(false))
+            {
+                retried++;
+            }
+        }
+
+        return retried;
+    }
 }
 
 /// <summary>
-/// Suspension takedown, step 5 — the reconciler for missed events (doc 04 §4.1; D5-18). For every tenant that isn't
-/// active or whose status changed in the last <see cref="Window"/>, marks each location whose
+/// Suspension takedown, step 5 — the reconciler (doc 04 §4.1; D5-18). For every tenant that isn't active or whose
+/// status changed in the last <see cref="Window"/>: a <b>missed event</b> — marks each location whose
 /// <c>MANIFEST.builtStatusVersion</c> is missing or older than the tenant's <c>status_version</c>, unless it is
-/// already dirty. Idempotent; it only marks. Run on demand in slice 5c; the five-minute scheduled sweep must be
+/// already dirty; and a <b>failed build</b> — enqueues a new message for each location dirty for longer than
+/// <see cref="StuckAfter"/> without a working builder (its message ended in the DLQ). Idempotent; it never writes a
+/// manifest itself. Run on demand in slice 5c; the five-minute scheduled sweep must be
 /// delivered and verified before the production pilot (D5-18).
 /// </summary>
 public sealed partial class TakedownReconciler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<TakedownReconciler> logger)
@@ -84,7 +118,13 @@ public sealed partial class TakedownReconciler(IServiceScopeFactory scopes, Time
     public static readonly TimeSpan Window = TimeSpan.FromDays(7);
 
     /// <summary>
-    /// One sweep; returns the number of locations marked. <paramref name="includeTenant"/> limits the sweep (tests
+    /// [A] How long a location may stay dirty without a working builder before it is retried (doc 04 §4.1 step 5):
+    /// longer than the normal SQS retries, after which its message is in the DLQ.
+    /// </summary>
+    public static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// One sweep; returns the number of locations marked or retried. <paramref name="includeTenant"/> limits the sweep (tests
     /// sharing one database); production sweeps every listed tenant.
     /// </summary>
     public async Task<int> RunOnceAsync(Func<Guid, bool>? includeTenant = null, CancellationToken cancellationToken = default)
@@ -98,26 +138,29 @@ public sealed partial class TakedownReconciler(IServiceScopeFactory scopes, Time
         }
 
         var marked = 0;
+        var retried = 0;
         foreach (var tenant in tenants.Where(t => includeTenant?.Invoke(t.TenantId) != false))
         {
             var scope = PlatformTenantScope.Create(scopes, tenant.TenantId); // a tenant ID from the registry, never a payload
             await using (scope.ConfigureAwait(false))
             {
                 var services = scope.ServiceProvider;
+                var store = services.GetRequiredService<PublishingStore>();
+                var tenancy = services.GetRequiredService<ITenancyApi>();
+                retried += await SuspensionTakedown.RetryStuckAsync(store, tenancy, tenant.TenantId, StuckAfter, clock, cancellationToken).ConfigureAwait(false);
                 marked += await SuspensionTakedown.MarkTenantAsync(
-                    services.GetRequiredService<PublishingStore>(), services.GetRequiredService<ITenancyApi>(), tenant.TenantId, MarkReason, clock,
-                    cancellationToken,
+                    store, tenancy, tenant.TenantId, MarkReason, clock, cancellationToken,
                     only: manifest => manifest is null || (!manifest.Dirty && (manifest.BuiltStatusVersion is null || manifest.BuiltStatusVersion < tenant.StatusVersion)))
                     .ConfigureAwait(false);
             }
         }
 
-        LogSwept(logger, tenants.Count, marked);
-        return marked;
+        LogSwept(logger, tenants.Count, marked, retried);
+        return marked + retried;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Takedown reconciler: {Tenants} tenant(s) checked, {Marked} manifest(s) marked dirty")]
-    private static partial void LogSwept(ILogger logger, int tenants, int marked);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Takedown reconciler: {Tenants} tenant(s) checked, {Marked} manifest(s) marked dirty, {Retried} stuck build(s) retried")]
+    private static partial void LogSwept(ILogger logger, int tenants, int marked, int retried);
 }
 
 /// <summary>
