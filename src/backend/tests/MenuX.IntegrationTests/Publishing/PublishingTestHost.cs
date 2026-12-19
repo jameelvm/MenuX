@@ -38,12 +38,18 @@ public sealed class PublishingHost(PostgresFixture db, LocalStackFixture localSt
 
     public TenancyScript Tenancy { get; } = new();
 
+    public DynamoScript Dynamo { get; } = new();
+
+    public DelayedMessages Delayed { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
         Worker = await WorkerHarness.CreateAsync(db, localStack, services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IPublishJobObserver>(Observer);
+            DynamoScriptProxy.Install(services, Dynamo);
+            DelayedMessages.Install(services, Delayed);
             services.AddSingleton(sp => new PublishCommitDynamo(CommitProxy.Wrap(
                 DynamoClientFactory.Create(sp.GetRequiredService<IOptions<DynamoOptions>>().Value), Commit)));
             var original = services.Single(d => d.ServiceType == typeof(ITenancyApi));
@@ -59,6 +65,9 @@ public sealed class PublishingHost(PostgresFixture db, LocalStackFixture localSt
         Observer.OnStep = null;
         Commit.Reset();
         Tenancy.Reset();
+        Dynamo.Reset();
+        Delayed.Held.Clear();
+        Delayed.Failures = 0;
     }
 
     public async ValueTask DisposeAsync()

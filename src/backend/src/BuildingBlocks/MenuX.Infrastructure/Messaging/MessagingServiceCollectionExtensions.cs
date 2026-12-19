@@ -45,6 +45,7 @@ public static class MessagingServiceCollectionExtensions
         services.Configure<SqsOptions>(configuration.GetSection(SqsOptions.Section));
         services.AddSingleton(sp => SqsClientFactory.Create(sp.GetRequiredService<IOptions<SqsOptions>>().Value));
         services.AddSingleton<SqsQueueDirectory>();
+        services.AddSingleton<IDelayedMessageSender, SqsDelayedMessageSender>();
         services.AddSingleton<OutboxRelay>();
         services.AddSingleton<SqsMessageProcessor>();
         GetOrAddSingleton<OutboxSchemas>(services);

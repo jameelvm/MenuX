@@ -71,6 +71,30 @@ public sealed class MenuStore(
     }
 
     /// <summary>
+    /// As <see cref="MarkCatalogChangedAsync"/>, for a menu the index missed (D5-20): only while <c>changeSeq</c> is
+    /// still <paramref name="expectedChangeSeq"/> (missing = 0), so repeating it changes nothing. False if the
+    /// counter moved or the menu doesn't exist.
+    /// </summary>
+    public async Task<bool> MarkMissedCatalogChangeAsync(Guid menuId, long expectedChangeSeq, CancellationToken ct)
+    {
+        var condition = new DynamoCondition(
+            expectedChangeSeq == 0 ? "(attribute_not_exists(#seq) OR #seq = :seq)" : "#seq = :seq",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["#seq"] = ChangeSeqAttribute },
+            new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":seq"] = Number(expectedChangeSeq) });
+        try
+        {
+            await writer.ExecuteAsync(writer.Update(MenusTable.Name, HeaderKey(menuId), new DynamoUpdate()
+                .Set(FlagAttribute, new AttributeValue { BOOL = true })
+                .Add(ChangeSeqAttribute, Number(1)), condition: condition), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The only way to clear the flag (D5-2, D5-10, D5-15): after a PUBLISH commit or an UNCHANGED outcome
     /// whose snapshot started at <paramref name="sourceChangeSeq"/> and whose live revision is
     /// <paramref name="pointerRevision"/>. Clears only if no source change happened since
@@ -131,7 +155,7 @@ public sealed class MenuStore(
 
     /// <summary>
     /// M6: the menus that place any of <paramref name="itemIds"/> (GSI1 on placements, eventually
-    /// consistent: a placement written a moment ago already flagged its menu through M3).
+    /// consistent: a placement written a moment ago may be missing; the coverage check finds it, D5-20).
     /// </summary>
     public async Task<IReadOnlySet<Guid>> MenusUsingItemsAsync(IEnumerable<Guid> itemIds, CancellationToken ct)
     {
@@ -162,6 +186,14 @@ public sealed class MenuStore(
         }
 
         return menus;
+    }
+
+    /// <summary>True if the menu places any of <paramref name="itemIds"/> now (its own partition, strongly consistent; no index).</summary>
+    public async Task<bool> PlacesAnyAsync(Guid menuId, IReadOnlySet<Guid> itemIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        var placements = await QueryAllAsync(MenuPartition(menuId), PlacementPrefix + "#", ct).ConfigureAwait(false);
+        return placements.Any(p => itemIds.Contains(Guid.Parse(p["itemId"].S)));
     }
 
     /// <summary>M1: all menu headers of the tenant (a small set).</summary>
