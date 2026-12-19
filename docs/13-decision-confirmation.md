@@ -239,6 +239,24 @@ Reason (found while planning slice 5c): takedown tests (2) "the delayed commit d
 
 **Production publishing stays off.** All five takedown tests pass with 5d, which fulfils the D5-17 condition; enabling it is a separate, explicit decision of the product owner.
 
+**D5-20 — Slice 5e: publish-race tests and the catalog index lag → Approved (product owner, 2026-12-19)**
+Reason (found while planning slice 5e): the catalog event handler finds the affected menus through GSI1 on the placements (M6), which is **eventually consistent**. A placement the index doesn't show yet means a menu that is not flagged, although its live version is out of date: an error on the unsafe side, which D5-2 rules out. DynamoDB Local updates its indexes at once, so no existing test could show it.
+
+*Approved by the product owner:*
+- **(1) Index lag.** A second lookup 60 seconds after the first. One retry must not silently declare an event processed while index coverage is uncertain: retries are durable and idempotent, and missed menus are eventually flagged.
+- **(2) Rollback and unpublish.** The ordering tests include **simulated** ROLLBACK and UNPUBLISH commits with the real event handlers. **The requirement of D5-15 stays open until week 6 replaces the simulations with the real commits.**
+- **(3) Failure testing.** Crashes at each of the five publish job steps and of the outbox relay in 5e; the full S3 and DynamoDB fault injection stays in week 6.
+
+*[D] Implementation decisions made within this approval (doc 04 §4.1 "Catalog changes the index doesn't show yet"):*
+- **The second lookup doesn't use the index.** It reads the menus' own placements with strongly consistent reads, so a successful check proves that no menu was missed; there is no "still uncertain" result. Anything else is an error and is retried.
+- **What it compares.** Before the first lookup the handler reads every menu header and remembers the `changeSeq` of each menu it doesn't mark. The check only looks at menus whose `changeSeq` is still that value. A menu whose counter moved is already safe: a publish that started earlier can't clear the flag, and a later one reads the new catalog data.
+- **Idempotent.** Marking a missed menu is conditional on that `changeSeq`, so duplicates and retries change nothing and a new item placed and published within the 60 seconds causes no false alarm.
+- **Durable without a table record.** The check is an SQS message with a 60-second delay (`menus.catalog_coverage_check`), sent **before** the catalog event is acknowledged; a crash or failed send brings the event back. This is a deliberate, limited exception to "messages go through the outbox" (ADR-18 §3): there is no state change to keep in step with the message, and the source message persists until the send succeeds. `IDelayedMessageSender` is for message handlers only.
+- **Outages.** Transient faults use the normal SQS back-off; after the fifth receive the check starts again as a new message with a 15-minute delay, at most 96 times (about a day) [A]. After that, and for other errors at once, it goes to the DLQ, where it is visible.
+- **Tenant status.** The check runs for a suspended tenant too (it may be reactivated) and does nothing for one being deleted.
+
+**Open point (found in 5e, not changed): catalog events of a suspended tenant are dropped.** The worker drops messages of tenants that are not active (a protected test requires it for the catalog handler). An event still in flight when a tenant is suspended is therefore lost, and after a reactivation its menu could show no unpublished changes although it has some. To be decided before the pilot.
+
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
 ### 1g. Week-4 gate decisions (product owner, 2026-12-06)

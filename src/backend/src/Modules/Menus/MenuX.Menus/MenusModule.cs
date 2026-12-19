@@ -32,7 +32,7 @@ public static class MenusModule
 
     /// <summary>
     /// Worker-only: the menus tenant purge through TenantIndex (doc 07 §7.3; ADR-09), the catalog change event
-    /// handler (F3, D5-2) and the publication event handler (D5-2, D5-10, D5-15). No inbox: a duplicate catalog
+    /// handler with its coverage check (F3, D5-2, D5-20) and the publication event handler (D5-2, D5-10, D5-15). No inbox: a duplicate catalog
     /// event only adds 1 to <c>changeSeq</c> again (the safe side), and the publication updates are conditional
     /// and idempotent.
     /// </summary>
@@ -40,9 +40,12 @@ public static class MenusModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddDynamoTenantPurge(PurgeModuleKey, MenusTable.Name);
-        services.AddMessageHandler<CatalogChangeHandler>(QueueNames.Events, CatalogEvents.ItemChanged);
-        services.AddMessageHandler<CatalogChangeHandler>(QueueNames.Events, CatalogEvents.ItemArchived);
-        services.AddMessageHandler<CatalogChangeHandler>(QueueNames.Events, CatalogEvents.ModifierGroupChanged);
+        services.AddOptions<CatalogCoverageOptions>().BindConfiguration(CatalogCoverageOptions.Section);
+        services.AddScoped<CatalogChangeHandler>();
+        services.AddMessageHandler<CatalogEventsHandler>(QueueNames.Events, CatalogEvents.ItemChanged);
+        services.AddMessageHandler<CatalogEventsHandler>(QueueNames.Events, CatalogEvents.ItemArchived);
+        services.AddMessageHandler<CatalogEventsHandler>(QueueNames.Events, CatalogEvents.ModifierGroupChanged);
+        services.AddMessageHandler<CatalogCoverageHandler>(QueueNames.Events, CatalogEventsHandler.MessageCoverageCheck, TenantRequirement.AnyStatus);
         services.AddMessageHandler<PublicationEventsHandler>(QueueNames.Events, PublishingEvents.MenuPublicationCommitted);
         services.AddMessageHandler<PublicationEventsHandler>(QueueNames.Events, PublishingEvents.MenuPublishUnchanged);
         return services;

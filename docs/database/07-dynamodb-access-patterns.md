@@ -126,7 +126,8 @@ Pattern mapping:
 - M3 `TransactWriteItems`: [ConditionCheck/Update `META` version = expected, increment] + [Put/Update/Delete section or placement] + [Update header `hasUnpublishedChanges=true`]. This gives **menu-level optimistic locking** (FR-MENU-09). **Header edits** (name, locations, schedule) use the same pattern and also increment `META.draftVersion`, so the publish snapshot check covers them (PUB-4). Maximum 90 locations per menu (doc 11 T7; F4 approved 2026-12-06, D4-4).
 - M4 Reorder = update `sortOrder` on the moved item(s) only (fractional rank), in the same transaction pattern.
 - M5 `Query(PK=T#t, SK begins_with LOCMENU#{l}#)`
-- M6 `Query(GSI1, GSI1PK=T#t#I#{i})` → menus/sections where item is placed.
+- M6 `Query(GSI1, GSI1PK=T#t#I#{i})` → menus/sections where item is placed. Eventually consistent: never the only evidence that a menu is *not* affected (D5-20).
+- M6b Coverage check (D5-20): for each menu M6 didn't show, `GetItem` header (consistent) and, if `changeSeq` is unchanged, `Query(PK=T#t#M#m, SK begins_with PLC#)` (consistent) for the changed items; missed → `UpdateItem ADD changeSeq 1 SET hasUnpublishedChanges = :true` with condition `changeSeq = :remembered` (missing = 0).
 - M7 `PutItem/DeleteItem` on AVAIL; then API rewrites the location's `availability.json` (debounced).
 - M8 `Query(PK=T#t#L#l, SK begins_with AVAIL#)`
 

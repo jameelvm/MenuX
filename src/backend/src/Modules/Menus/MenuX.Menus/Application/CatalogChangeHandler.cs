@@ -14,6 +14,8 @@ namespace MenuX.Menus.Application;
 /// a duplicate (or a retry after a partial failure) adds 1 to <c>changeSeq</c> again, which only makes a
 /// later clear fail — the safe side.</item>
 /// <item>Never creates menu records: the header update requires the header to exist.</item>
+/// <item>The index is eventually consistent, so this is only the first lookup: <see cref="CatalogEventsHandler"/> (the
+/// registered consumer) runs it and schedules the check that finds missed menus (D5-20).</item>
 /// <item>Events for non-active tenants are dropped by the consumer before this runs (ADR-18 §8).</item>
 /// <item>Never touches <c>META</c> or <c>draftVersion</c>: a catalog change never causes an editor <c>409</c>.
 /// Published menus never change; the flag is cleared only by <see cref="PublicationEventsHandler"/> (D5-2).</item>
@@ -21,7 +23,10 @@ namespace MenuX.Menus.Application;
 /// </summary>
 public sealed partial class CatalogChangeHandler(MenuStore store, ICatalogApi catalog, ILogger<CatalogChangeHandler> logger) : IMessageHandler
 {
-    public async Task HandleAsync(InboundMessage message, CancellationToken cancellationToken)
+    public Task HandleAsync(InboundMessage message, CancellationToken cancellationToken) => ApplyAsync(message, cancellationToken);
+
+    /// <summary>Marks the menus the index shows; returns the affected items and the menus marked.</summary>
+    internal async Task<(IReadOnlyCollection<Guid> Items, IReadOnlySet<Guid> Marked)> ApplyAsync(InboundMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         IReadOnlyCollection<Guid> items = message.Type switch
@@ -34,16 +39,17 @@ public sealed partial class CatalogChangeHandler(MenuStore store, ICatalogApi ca
         };
 
         var menus = items.Count == 0 ? new HashSet<Guid>() : await store.MenusUsingItemsAsync(items, cancellationToken).ConfigureAwait(false);
-        var flagged = 0;
+        var flagged = new HashSet<Guid>();
         foreach (var menuId in menus)
         {
             if (await store.MarkCatalogChangedAsync(menuId, cancellationToken).ConfigureAwait(false))
             {
-                flagged++;
+                flagged.Add(menuId);
             }
         }
 
-        LogHandled(logger, message.Type, message.MessageId, items.Count, flagged);
+        LogHandled(logger, message.Type, message.MessageId, items.Count, flagged.Count);
+        return (items, flagged);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{MessageType} {MessageId}: {Items} item(s) affected, {Menus} menu(s) flagged as having unpublished changes")]
