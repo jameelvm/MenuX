@@ -13,6 +13,7 @@ export const PUBLISH_STATES = [
   'publishing',
   'committed',
   'live',
+  'restored',
   'unchanged',
   'superseded',
   'failed',
@@ -77,7 +78,7 @@ export function publishState(facts: PublishFacts): PublishState {
         return 'offline';
       }
       if (job.type === 'ROLLBACK') {
-        return 'changes';
+        return 'restored';
       }
       // While settling, only an edit made here counts as newer: the old flag would say "unpublished
       // changes" right after a successful publish.
@@ -96,7 +97,11 @@ export function publishState(facts: PublishFacts): PublishState {
     case 'UNPUBLISHED':
       return 'offline';
     default:
-      return facts.hasUnpublishedChanges ? 'changes' : 'live';
+      if (!facts.hasUnpublishedChanges) {
+        return 'live';
+      }
+      // After a restore the older version is live on purpose: not a reason to publish the draft.
+      return publication.rolledBackTo ? 'restored' : 'changes';
   }
 }
 

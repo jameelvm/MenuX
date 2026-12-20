@@ -159,7 +159,7 @@ export class PublishPanel implements OnInit {
   );
   /** With something to publish it is the page's main action; otherwise it stays available, but quiet. */
   protected readonly primary = computed(
-    () => this.state() !== 'live' && this.state() !== 'unchanged',
+    () => !['live', 'restored', 'unchanged'].includes(this.state() ?? ''),
   );
   protected readonly publishing = computed(() => this.working() && this.type() === 'PUBLISH');
   protected readonly canTakeOffline = computed(
@@ -497,13 +497,11 @@ export class PublishPanel implements OnInit {
           change ? `publish.detail.${change}.committed` : 'publish.detail.committed',
           { number },
         );
-      case 'changes':
-        return publication?.rolledBackTo
-          ? this.i18n.t('publish.detail.restored', {
-              number,
-              from: String(publication.rolledBackTo),
-            })
-          : this.i18n.t('publish.detail.changes', { number });
+      case 'restored':
+        return this.i18n.t('publish.detail.restored', {
+          number,
+          from: String(publication?.rolledBackTo ?? ''),
+        });
       default:
         return this.i18n.t(`publish.detail.${state}`, { number });
     }

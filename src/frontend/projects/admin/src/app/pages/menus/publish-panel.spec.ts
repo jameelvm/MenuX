@@ -530,8 +530,12 @@ describe('PublishPanel', () => {
     expect(text()).toContain('Saved as version 3.');
     menuNow = draft({ hasUnpublishedChanges: true });
     await pass(1000);
-    expect(heading()).toBe('Unpublished changes');
-    expect(text()).toContain('Version 3 is live. It restored version 1.');
+    expect(heading()).toBe('Live: restored version');
+    expect(text()).toContain('Guests see version 3, restored from version 1.');
+    // Going back to the draft stays possible, but the page doesn't invite to undo the restore.
+    expect(button().textContent!.trim()).toBe('Publish draft');
+    expect(button().disabled).toBe(false);
+    expect(button().classList).not.toContain('btn-primary');
     expect(fixture.componentInstance.menu().hasUnpublishedChanges).toBe(true);
   });
 
@@ -592,8 +596,7 @@ describe('PublishPanel', () => {
     await show(draft({ hasUnpublishedChanges: false }));
     menuNow = draft({ hasUnpublishedChanges: true });
     await pass(1500);
-    expect(heading()).toBe('Unpublished changes');
-    expect(text()).toContain('It restored version 1.');
+    expect(heading()).toBe('Live: restored version');
   });
 
   it('words refusals for what was asked', async () => {
