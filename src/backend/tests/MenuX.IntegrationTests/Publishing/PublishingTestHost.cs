@@ -244,6 +244,12 @@ internal sealed class ScriptedTenancy(ITenancyApi inner, TenancyScript script) :
     public Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default) =>
         inner.GetPublicLocationStateAsync(tenantId, locationId, cancellationToken);
 
+    public Task<IReadOnlyList<PublicLocationEntry>> ListPublicLocationStatesAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+        inner.ListPublicLocationStatesAsync(tenantId, cancellationToken);
+
+    public Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForReconcilerAsync(CancellationToken cancellationToken = default) =>
+        inner.ListTenantsForReconcilerAsync(cancellationToken);
+
     public async Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForTakedownAsync(DateTimeOffset changedSince, CancellationToken cancellationToken = default)
     {
         var tenants = await inner.ListTenantsForTakedownAsync(changedSince, cancellationToken);

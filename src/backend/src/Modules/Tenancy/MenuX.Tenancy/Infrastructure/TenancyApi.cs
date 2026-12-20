@@ -193,13 +193,13 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
     {
         await using var command = new NpgsqlCommand(
             forShare
-                ? "SELECT status, status_version FROM tenancy.tenants WHERE id = @t FOR SHARE"
-                : "SELECT status, status_version FROM tenancy.tenants WHERE id = @t",
+                ? "SELECT status, status_version, previous_status FROM tenancy.tenants WHERE id = @t FOR SHARE"
+                : "SELECT status, status_version, previous_status FROM tenancy.tenants WHERE id = @t",
             connection, transaction);
         command.Parameters.AddWithValue("t", tenantId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1))
+            ? new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1), reader.IsDBNull(2) ? null : reader.GetString(2))
             : null;
     }
 
@@ -281,6 +281,54 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
                 new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1)),
                 reader.GetString(2), reader.GetString(3), reader.GetFieldValue<string[]>(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6));
+        }
+    }
+
+    public async Task<IReadOnlyList<PublicLocationEntry>> ListPublicLocationStatesAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var (connection, transaction) = await TenantSession.BeginAsync(
+            dataSource, new TenantContextValues(tenantId, null), cancellationToken).ConfigureAwait(false);
+        await using (connection)
+        await using (transaction)
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT t.status, t.status_version, t.market_pack, t.default_language, t.supported_languages, l.id, l.status, l.timezone, t.previous_status " +
+                "FROM tenancy.tenants t JOIN tenancy.locations l ON l.tenant_id = t.id WHERE t.id = @t ORDER BY l.id",
+                connection, transaction);
+            command.Parameters.AddWithValue("t", tenantId);
+            var entries = new List<PublicLocationEntry>();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                entries.Add(new PublicLocationEntry(reader.GetGuid(5), new PublicLocationState(
+                    new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1), reader.IsDBNull(8) ? null : reader.GetString(8)),
+                    reader.GetString(2), reader.GetString(3), reader.GetFieldValue<string[]>(4), reader.GetString(6), reader.GetString(7))));
+            }
+
+            return entries;
+        }
+    }
+
+    public async Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForReconcilerAsync(CancellationToken cancellationToken = default)
+    {
+        var platform = (PlatformDataSource?)services.GetService(typeof(PlatformDataSource))
+            ?? throw new InvalidOperationException("The reconciler needs the platform data source (worker host).");
+        var (connection, transaction) = await platform.BeginAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection)
+        await using (transaction)
+        {
+            await using var command = new NpgsqlCommand(
+                $"SELECT id, status, status_version, previous_status FROM tenancy.tenants " +
+                $"WHERE status NOT IN ('{TenantStatuses.Deleting}', '{TenantStatuses.Deleted}') ORDER BY id",
+                connection, transaction);
+            var tenants = new List<TenantStatusSnapshot>();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                tenants.Add(new TenantStatusSnapshot(reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2), reader.IsDBNull(3) ? null : reader.GetString(3)));
+            }
+
+            return tenants;
         }
     }
 

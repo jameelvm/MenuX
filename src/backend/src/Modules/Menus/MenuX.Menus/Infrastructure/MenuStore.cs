@@ -151,6 +151,71 @@ public sealed class MenuStore(
         }
     }
 
+    /// <summary>
+    /// Reactivation (D6-12): <c>SET hasUnpublishedChanges = true</c> on an existing header and nothing else — not
+    /// <c>draftVersion</c>, <c>changeSeq</c>, <c>publishedChangeSeq</c> or <c>publicationRevision</c>, so no editor
+    /// conflict, and the D5-15 rules stay as they are. Idempotent. False if the menu doesn't exist (never creates one).
+    /// </summary>
+    public async Task<bool> MarkReactivatedAsync(Guid menuId, CancellationToken ct)
+    {
+        try
+        {
+            await writer.ExecuteAsync(writer.Update(MenusTable.Name, HeaderKey(menuId), new DynamoUpdate()
+                .Set(FlagAttribute, new AttributeValue { BOOL = true })), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The newest tenant <c>status_version</c> whose reactivation marked every menu (D6-12), or null.</summary>
+    public async Task<long?> GetReactivationHandledAsync(CancellationToken ct)
+    {
+        var response = await dynamo.GetItemAsync(new GetItemRequest { TableName = TableName, Key = ToKeyMap(ReactivationKey), ConsistentRead = true }, ct)
+            .ConfigureAwait(false);
+        return response.Item is { Count: > 0 } item ? ReadLong(item[HandledAttribute]) : null;
+    }
+
+    /// <summary>
+    /// Records that every menu was marked for <paramref name="statusVersion"/>, after the marking (D6-12): the record only
+    /// grows. Created on first use without an upsert (<c>attribute_not_exists</c>), then updated while older.
+    /// </summary>
+    public async Task RecordReactivationHandledAsync(long statusVersion, DateTimeOffset now, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var handled = await GetReactivationHandledAsync(ct).ConfigureAwait(false);
+            if (handled >= statusVersion)
+            {
+                return;
+            }
+
+            try
+            {
+                await writer.ExecuteAsync(handled is null
+                    ? writer.Create(MenusTable.Name, ReactivationKey, new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+                    {
+                        ["entity"] = new("REACTIVATION"),
+                        [HandledAttribute] = Number(statusVersion),
+                        ["updatedAt"] = Time(now),
+                    })
+                    : writer.Update(MenusTable.Name, ReactivationKey, new DynamoUpdate()
+                        .Set(HandledAttribute, Number(statusVersion))
+                        .Set("updatedAt", Time(now)), condition: new DynamoCondition(
+                            "#h < :v",
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["#h"] = HandledAttribute },
+                            new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":v"] = Number(statusVersion) })), ct).ConfigureAwait(false);
+                return;
+            }
+            catch (ConditionalCheckFailedException) when (attempt < 3)
+            {
+                // Another handler or the reconciler wrote it first: read again.
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- reads
 
     /// <summary>
@@ -419,6 +484,10 @@ public sealed class MenuStore(
     public Task CommitAsync(IReadOnlyList<DynamoWrite> writes, CancellationToken ct) => writer.TransactAsync(writes, cancellationToken: ct);
 
     // ---------------------------------------------------------------- keys
+
+    private const string HandledAttribute = "handledStatusVersion";
+
+    private DynamoItemKey ReactivationKey => new(Root, "REACTIVATION");
 
     private DynamoItemKey HeaderKey(Guid menuId) => new(Root, DynamoKeys.Key(MenuPrefix, menuId.ToString("D")));
 

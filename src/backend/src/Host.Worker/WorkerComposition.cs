@@ -4,6 +4,7 @@ using MenuX.Identity;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Reconciliation;
 using MenuX.Infrastructure.Storage;
 using MenuX.Infrastructure.Telemetry;
 using MenuX.Media;
@@ -32,6 +33,7 @@ public static class WorkerComposition
         services.AddMenuXSqs(configuration, runBackgroundServices);
         services.AddMenuXDynamo(configuration, provisionOnStart: runBackgroundServices);
         services.AddDynamoOutboxRelay(runBackgroundServices);
+        services.AddMenuXReconciler(configuration, runBackgroundServices); // the modules add their sweeps (D6-15)
         services.AddMenuXS3(configuration, provisionOnStart: runBackgroundServices);
 
         services

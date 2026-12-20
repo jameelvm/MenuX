@@ -51,6 +51,11 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
     private const string IdempotencyPrefix = "IDEMP";
     private const string JobWorkPrefix = "WORK#JOB#";
 
+    /// <summary>WorkIndex partitions the reconciler reads (D6-15).</summary>
+    public const string ActiveJobWorkPartition = "WORK#ACTIVEJOB";
+
+    public static string JobWorkPartition(string status) => JobWorkPrefix + status;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private string TableName => options.Value.TableName(PublishingTable.Name);
@@ -116,6 +121,69 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
 
     // ---------------------------------------------------------------- the request (P8, D5-11, D5-18)
 
+    // ---------------------------------------------------------------- reconciler repairs (D6-15)
+
+    /// <summary>
+    /// Releases a menu lock whose job is <paramref name="jobId"/> and no longer REQUESTED or BUILDING (a finished
+    /// job releases it in its own transaction, so this only repairs what shouldn't happen). Conditional on the job
+    /// ID, so a newer request's lock is never touched. False if the lock is gone or belongs to another job.
+    /// </summary>
+    public async Task<bool> TryReleaseLeftoverLockAsync(Guid menuId, Guid jobId, CancellationToken ct)
+    {
+        try
+        {
+            await writer.ExecuteAsync(writer.Delete(PublishingTable.Name, ActiveJobKey(menuId), new DynamoCondition(
+                "#job = :job",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["#job"] = "jobId" },
+                new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":job"] = new(jobId.ToString("D")) })), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A new job message for a job still REQUESTED or BUILDING since before <paramref name="stuckBefore"/> with no valid
+    /// lease: its message ended in the DLQ, and the menu stays locked until a worker handles it (the handler then
+    /// builds it or ends it FAILED after its attempts). One transaction; <c>requeuedAt</c> limits it to one message per
+    /// period. Not an upsert. False if a condition failed.
+    /// </summary>
+    public async Task<bool> TryRequeueStuckJobAsync(Guid menuId, Guid jobId, DateTimeOffset now, DateTimeOffset stuckBefore, CancellationToken ct)
+    {
+        var requeue = writer.Update(PublishingTable.Name, JobKey(menuId, jobId), new DynamoUpdate()
+            .Set("requeuedAt", Number(now.ToUnixTimeMilliseconds())),
+            condition: new DynamoCondition(
+                "#st IN (:req, :bld) AND #since < :before AND (attribute_not_exists(#lu) OR #lu < :now) AND (attribute_not_exists(#rq) OR #rq < :beforeMs)",
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["#st"] = "status", ["#since"] = DynamoKeys.Gsi2Sk, ["#lu"] = "leaseUntil", ["#rq"] = "requeuedAt",
+                },
+                new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+                {
+                    [":req"] = new(JobStatuses.Requested),
+                    [":bld"] = new(JobStatuses.Building),
+                    [":before"] = Iso(stuckBefore),
+                    [":now"] = Number(now.ToUnixTimeMilliseconds()),
+                    [":beforeMs"] = Number(stuckBefore.ToUnixTimeMilliseconds()),
+                }));
+        try
+        {
+            await writer.TransactAsync(
+            [
+                requeue,
+                DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(
+                    QueueNames.Publishing, MessagePublishJobRequested, TenantId, new PublishJobRequestedMessage(menuId, jobId))),
+            ], cancellationToken: ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (TransactionCanceledException e) when (e.CancellationReasons is { Count: > 0 } reasons && reasons[0].Code == "ConditionalCheckFailed")
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// The request transaction, in this order: Put <c>ACTIVEJOB</c> (<c>attribute_not_exists</c>), Put
     /// <c>JOB#</c>, Put <c>IDEMP#</c> (<see cref="IdempotencyPut"/>), Put the outbox job message, then one check:
@@ -135,6 +203,10 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             ["jobId"] = new(job.Id.ToString("D")),
             ["type"] = new(job.Type),
             ["createdAt"] = Iso(now),
+
+            // Listed for the reconciler while it exists (D6-15): a lock left behind by a finished job is released.
+            [DynamoKeys.Gsi2Pk] = new(ActiveJobWorkPartition),
+            [DynamoKeys.Gsi2Sk] = new($"{Iso(now).S}#{job.MenuId:D}"),
         };
         SetOptional(activeJob, "draftVersion", job.DraftVersion);
         SetOptional(activeJob, "targetPublishNumber", job.TargetPublishNumber);

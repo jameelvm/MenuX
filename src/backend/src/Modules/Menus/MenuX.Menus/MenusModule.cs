@@ -1,10 +1,12 @@
 using MenuX.Catalog.Contracts;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
+using MenuX.Infrastructure.Reconciliation;
 using MenuX.Menus.Application;
 using MenuX.Menus.Contracts;
 using MenuX.Menus.Infrastructure;
 using MenuX.Publishing.Contracts;
+using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,7 +34,8 @@ public static class MenusModule
 
     /// <summary>
     /// Worker-only: the menus tenant purge through TenantIndex (doc 07 §7.3; ADR-09), the catalog change event
-    /// handler with its coverage check (F3, D5-2, D5-20) and the publication event handler (D5-2, D5-10, D5-15). No inbox: a duplicate catalog
+    /// handler with its coverage check (F3, D5-2, D5-20), the publication event handler (D5-2, D5-10, D5-15) and
+    /// the reactivation marking with its reconciler sweep (D6-12). No inbox: a duplicate catalog
     /// event only adds 1 to <c>changeSeq</c> again (the safe side), and the publication updates are conditional
     /// and idempotent.
     /// </summary>
@@ -48,6 +51,11 @@ public static class MenusModule
         services.AddMessageHandler<CatalogCoverageHandler>(QueueNames.Events, CatalogEventsHandler.MessageCoverageCheck, TenantRequirement.AnyStatus);
         services.AddMessageHandler<PublicationEventsHandler>(QueueNames.Events, PublishingEvents.MenuPublicationCommitted);
         services.AddMessageHandler<PublicationEventsHandler>(QueueNames.Events, PublishingEvents.MenuPublishUnchanged);
+
+        // Reactivation (D6-12): the default tenant gate drops the event for a business that isn't active (nothing to
+        // mark then); the handler re-reads the status anyway. The reconciler finishes a lost or failed marking.
+        services.AddMessageHandler<TenantReactivationHandler>(QueueNames.Events, TenancyEvents.TenantStatusChanged);
+        services.AddReconcilerSweep<ReactivationReconciler>();
         return services;
     }
 }

@@ -65,4 +65,12 @@ public static class MenuXTelemetry
 
     public static readonly Counter<long> DeletionJobs =
         Meter.CreateCounter<long>("menux.tenant_deletion.jobs", "{job}", "Tenant deletion jobs started and completed");
+
+    // Scheduled reconciler (slice 6c): every repair is something that should have happened on its own, so a
+    // non-zero rate is the local alarm (real alarms come with the AWS phase).
+    public static readonly Counter<long> ReconcilerRepairs =
+        Meter.CreateCounter<long>("menux.reconciler.repairs", "{repair}", "Repairs made by the scheduled reconciler, per sweep");
+
+    public static readonly Counter<long> ReconcilerFailures =
+        Meter.CreateCounter<long>("menux.reconciler.failures", "{sweep}", "Reconciler sweeps that failed (the next pass retries)");
 }

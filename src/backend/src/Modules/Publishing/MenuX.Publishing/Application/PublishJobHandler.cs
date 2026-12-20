@@ -216,7 +216,7 @@ internal sealed partial class PublishJobHandler(
 
         await (job.Type switch
         {
-            JobTypes.Publish => RunPublishAsync(job, lease, current, ct),
+            JobTypes.Publish => RunPublishAsync(job, lease, current, status.StatusVersion, ct),
             JobTypes.Rollback => RunRollbackAsync(job, lease, current, ct),
             JobTypes.Unpublish => RunUnpublishAsync(job, lease, current, ct),
             _ => throw new InvalidOperationException($"Unknown job type {job.Type}."),
@@ -306,7 +306,12 @@ internal sealed partial class PublishJobHandler(
         return true;
     }
 
-    private async Task RunPublishAsync(PublishJob job, Lease lease, PublicationPointer? current, CancellationToken ct)
+    /// <summary>
+    /// PUBLISH. <paramref name="buildStatusVersion"/> is the business's <c>status_version</c> read before the draft and
+    /// the catalog (D6-13): the commit and UNCHANGED check it under the fence. If it moved, the business was suspended
+    /// (and its catalog events dropped) while this build ran, so the build starts again instead of clearing the flag.
+    /// </summary>
+    private async Task RunPublishAsync(PublishJob job, Lease lease, PublicationPointer? current, long buildStatusVersion, CancellationToken ct)
     {
         // D5-2/D5-16: one consistent draft state; sourceChangeSeq stored before any catalog read.
         var read = await menus.ReadForPublishAsync(job.MenuId, ct).ConfigureAwait(false);
@@ -347,7 +352,7 @@ internal sealed partial class PublishJobHandler(
             if (current is { Status: PointerStatuses.Live } && current.Checksum == snapshot.Hash && current.Schedule == schedule
                 && current.LocationIds.Order().SequenceEqual(source.LocationIds.Distinct().Order()))
             {
-                await CompleteUnchangedAsync(job, lease, current, source.SourceChangeSeq, ct).ConfigureAwait(false);
+                await CompleteUnchangedAsync(job, lease, current, source.SourceChangeSeq, buildStatusVersion, ct).ConfigureAwait(false);
                 return;
             }
 
@@ -362,7 +367,7 @@ internal sealed partial class PublishJobHandler(
                 expected, (current?.PublishNumber ?? 0) + 1,
                 new CommitContent(key, snapshot.Hash!, job.DraftVersion!.Value, source.SourceChangeSeq, schedule, snapshot.ItemCount),
                 [.. source.LocationIds.Distinct()], previous, clock.GetUtcNow());
-            var outcome = await CommitAsync(job with { ExpectedRevision = expected }, lease, commit, ct).ConfigureAwait(false);
+            var outcome = await CommitAsync(job with { ExpectedRevision = expected }, lease, commit, ct, buildStatusVersion).ConfigureAwait(false);
             if (outcome != CommitAttempt.RevisionChanged)
             {
                 return;
@@ -386,16 +391,24 @@ internal sealed partial class PublishJobHandler(
         RevisionChanged,
     }
 
-    /// <summary>The fenced commit (D5-7, D5-13) and every outcome of it (D5-11, D5-18).</summary>
-    private async Task<CommitAttempt> CommitAsync(PublishJob job, Lease lease, PublishCommit commit, CancellationToken ct)
+    /// <summary>
+    /// The fenced commit (D5-7, D5-13) and every outcome of it (D5-11, D5-18). With <paramref name="buildStatusVersion"/>
+    /// (PUBLISH, D6-13), the commit runs only if the locked status row still has that version.
+    /// </summary>
+    private async Task<CommitAttempt> CommitAsync(PublishJob job, Lease lease, PublishCommit commit, CancellationToken ct, long? buildStatusVersion = null)
     {
         var writes = store.CommitWrites(job, lease.Token, commit);
         var commitWriter = new DynamoItemWriter(commitDynamo.Client, tables, dynamoOptions, tenant);
         FencedCommitResult<bool> result;
         try
         {
-            result = await fence.RunAsync(store.TenantId, async (_, token) =>
+            result = await fence.RunAsync(store.TenantId, async (status, token) =>
             {
+                if (buildStatusVersion is long built && status.StatusVersion != built)
+                {
+                    return false; // suspended and reactivated since the build started: nothing committed
+                }
+
                 await commitWriter.TransactAsync(writes, cancellationToken: token).ConfigureAwait(false);
                 return true;
             }, ct).ConfigureAwait(false);
@@ -436,6 +449,11 @@ internal sealed partial class PublishJobHandler(
 
             await AfterCommitAsync(job, lease, recheckRequested: true, ct).ConfigureAwait(false);
             return CommitAttempt.Done;
+        }
+
+        if (result.Outcome is FencedCommitOutcome.Committed or FencedCommitOutcome.CommittedLockLost && !result.Value)
+        {
+            throw StatusChangedDuringBuild(job);
         }
 
         switch (result.Outcome)
@@ -490,11 +508,35 @@ internal sealed partial class PublishJobHandler(
         await store.GetJobAsync(job.MenuId, job.Id, ct).ConfigureAwait(false) is { Status: JobStatuses.Committed or JobStatuses.Live } latest
         && latest.LeaseToken == lease.Token;
 
-    private async Task CompleteUnchangedAsync(PublishJob job, Lease lease, PublicationPointer current, long sourceChangeSeq, CancellationToken ct)
+    /// <summary>
+    /// UNCHANGED clears the "unpublished changes" flag too (D5-10), so it runs under the same fence and status-version
+    /// check as the commit (D6-13).
+    /// </summary>
+    private async Task CompleteUnchangedAsync(PublishJob job, Lease lease, PublicationPointer current, long sourceChangeSeq, long buildStatusVersion, CancellationToken ct)
     {
+        FencedCommitResult<bool> result;
         try
         {
-            await store.CompleteUnchangedAsync(job, lease.Token, current, sourceChangeSeq, clock.GetUtcNow(), ct).ConfigureAwait(false);
+            result = await fence.RunAsync(store.TenantId, async (status, token) =>
+            {
+                if (status.StatusVersion != buildStatusVersion)
+                {
+                    return false;
+                }
+
+                await store.CompleteUnchangedAsync(job, lease.Token, current, sourceChangeSeq, clock.GetUtcNow(), token).ConfigureAwait(false);
+                return true;
+            }, ct).ConfigureAwait(false);
+        }
+        catch (FencedCommitUncertainException uncertain)
+        {
+            if (await store.GetJobAsync(job.MenuId, job.Id, ct).ConfigureAwait(false) is { Status: JobStatuses.Unchanged } latest && latest.LeaseToken == lease.Token)
+            {
+                LogUnchanged(logger, job.Id, current.PublishNumber);
+                return;
+            }
+
+            throw new PublishRetryException("UNCHANGED failed and the tenant status lock was lost.", uncertain);
         }
         catch (TransactionCanceledException rejected)
         {
@@ -507,7 +549,32 @@ internal sealed partial class PublishJobHandler(
             throw new PublishRetryException("CURRENT changed while completing UNCHANGED.", rejected);
         }
 
-        LogUnchanged(logger, job.Id, current.PublishNumber);
+        switch (result.Outcome)
+        {
+            case FencedCommitOutcome.Committed or FencedCommitOutcome.CommittedLockLost when result.Value:
+                LogUnchanged(logger, job.Id, current.PublishNumber);
+                return;
+            case FencedCommitOutcome.Committed or FencedCommitOutcome.CommittedLockLost:
+                throw StatusChangedDuringBuild(job);
+            case FencedCommitOutcome.TenantNotActive:
+                await FinishAsync(job, lease, JobStatuses.Failed, [new(PublishErrorCodes.TenantNotActive, FinalMessage(PublishErrorCodes.TenantNotActive))], ct)
+                    .ConfigureAwait(false);
+                return;
+            case FencedCommitOutcome.TenantStatusUnverified:
+                throw new PublishRetryException($"The tenant status could not be verified ({result.Reason}).")
+                {
+                    FinalCode = PublishErrorCodes.TenantStatusUnverified,
+                };
+            default:
+                throw new InvalidOperationException($"Unexpected fence outcome {result.Outcome}.");
+        }
+    }
+
+    /// <summary>D6-13: nothing was committed; the message's retry builds again from a fresh read.</summary>
+    private PublishRetryException StatusChangedDuringBuild(PublishJob job)
+    {
+        LogStatusChanged(logger, job.Id);
+        return new PublishRetryException($"The business's status changed while job {job.Id} was building; building again.");
     }
 
     // ---------------------------------------------------------------- lease helpers
@@ -622,4 +689,7 @@ internal sealed partial class PublishJobHandler(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId}: pending tenant status re-check written")]
     private static partial void LogRecheckRetried(ILogger logger, Guid jobId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Publish job {JobId}: the business's status changed during the build (suspended and reactivated); nothing committed, building again")]
+    private static partial void LogStatusChanged(ILogger logger, Guid jobId);
 }
