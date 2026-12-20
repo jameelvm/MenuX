@@ -33,6 +33,7 @@ const dynamicKeys = [
     `publish.detail.${change}.committed`,
   ]),
   ...[...PUBLISH_ERROR_CODES, 'any_other_code'].map((code) => problemKey(code)),
+  'publish.detail.restoredSameDraft',
   ...Object.values(NOTICE_KEYS),
   ...Object.values(CHANGE_NOTICE_KEYS),
 ];

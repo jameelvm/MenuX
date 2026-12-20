@@ -599,6 +599,16 @@ describe('PublishPanel', () => {
     expect(heading()).toBe('Live: restored version');
   });
 
+  it('claims later edits only when the draft was edited after the restored version', async () => {
+    published = live(12, { sourceDraftVersion: 5, rolledBackTo: 10 });
+    await show();
+    expect(text()).toContain('restored from version 10. It was made from your current draft.');
+    expect(text()).not.toContain("isn't live");
+    fixture.componentRef.setInput('menu', draft({ draftVersion: 6 }));
+    await pass(0);
+    expect(text()).toContain("Your draft has later edits that aren't live.");
+  });
+
   it('words refusals for what was asked', async () => {
     published = live(2, { pointerRevision: 2 });
     await show();

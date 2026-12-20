@@ -498,10 +498,13 @@ export class PublishPanel implements OnInit {
           { number },
         );
       case 'restored':
-        return this.i18n.t('publish.detail.restored', {
-          number,
-          from: String(publication?.rolledBackTo ?? ''),
-        });
+        // The restored version may have been made from this very draft; then nothing in it is waiting.
+        return this.i18n.t(
+          publication?.sourceDraftVersion === this.menu().draftVersion
+            ? 'publish.detail.restoredSameDraft'
+            : 'publish.detail.restored',
+          { number, from: String(publication?.rolledBackTo ?? '') },
+        );
       default:
         return this.i18n.t(`publish.detail.${state}`, { number });
     }
