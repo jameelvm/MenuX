@@ -71,4 +71,20 @@ public sealed class SnapshotStorage(IAmazonS3 s3, IOptions<S3Options> options)
 
         return key;
     }
+
+    /// <summary>A stored snapshot's bytes; null if the object doesn't exist (cleaned up, D5-5).</summary>
+    public async Task<byte[]?> GetAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await s3.GetObjectAsync(new GetObjectRequest { BucketName = BucketName, Key = key }, ct).ConfigureAwait(false);
+            using var content = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(content, ct).ConfigureAwait(false);
+            return content.ToArray();
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
 }

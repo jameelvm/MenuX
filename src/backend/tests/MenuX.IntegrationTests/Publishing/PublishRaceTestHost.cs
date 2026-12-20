@@ -176,7 +176,7 @@ public enum RaceSetup
     /// <summary>Version 1 is live and the draft has the same content; the catalog change is to a hidden item.</summary>
     Unchanged,
 
-    /// <summary>Version 1 is live and the draft was renamed; step X goes back to version 1.</summary>
+    /// <summary>Version 2 is live and the draft was renamed again; step X goes back to version 1.</summary>
     Rollback,
 
     /// <summary>As <see cref="Rollback"/>; step X takes the menu offline.</summary>
@@ -194,7 +194,7 @@ public sealed record RaceResult(string Schedule, string? Problem, bool Stale, bo
 /// <c>R</c> read the catalog, store the snapshot · <c>P</c> commit (or UNCHANGED) · <c>L</c>/<c>M</c> publication event handled / again</item>
 /// <item><c>C</c>/<c>c</c> first / second catalog change committed · <c>E</c>/<c>e</c> its event handled · <c>F</c> the first one again</item>
 /// <item><c>K</c> coverage checks of every event handled so far · <c>D</c> draft edit</item>
-/// <item><c>X</c> simulated rollback or unpublish commit, with the real event · <c>Y</c> that event handled</item>
+/// <item><c>X</c> real rollback or unpublish job (slice 6a), up to its commit · <c>Y</c> that event handled</item>
 /// </list>
 /// Two independent verdicts: the safety rule against the real live snapshot file, and the exact flag from a small
 /// model of D5-2, D5-15 and D5-20. One lane per tenant; scenarios of a lane run one after another.
@@ -216,7 +216,6 @@ public sealed class RaceLane(PublishingHost host, PublishWorld world, Concurrent
         var menu = await MenuChangeRoutes.BuildAsync(world.Owner, Tenant, item, other, [world.Downtown]);
         var changes = new Changes(group ?? other, group is not null);
         var draftName = "Lunch";
-        PublicationPointer? first = null;
         if (setup is RaceSetup.Unchanged or RaceSetup.Rollback or RaceSetup.Unpublish)
         {
             if (setup == RaceSetup.Unchanged)
@@ -224,7 +223,13 @@ public sealed class RaceLane(PublishingHost host, PublishWorld world, Concurrent
                 await PlaceHiddenAsync(menu);
             }
 
-            first = await PublishQuietlyAsync(menu);
+            await PublishQuietlyAsync(menu);
+            if (setup != RaceSetup.Unchanged)
+            {
+                await RenameAsync(menu, "Second"); // a rollback to the live version would be refused (D6-3)
+                await PublishQuietlyAsync(menu);
+            }
+
             draftName = "Renamed";
             await RenameAsync(menu, draftName);
             if (setup == RaceSetup.Unchanged)
@@ -246,6 +251,7 @@ public sealed class RaceLane(PublishingHost host, PublishWorld world, Concurrent
         var waitingChecks = new List<long>(); // the changeSeq each missed event saw
 
         JobRun? run = null;
+        JobRun? otherRun = null;
         var problems = new List<string>();
         var held = host.Delayed.Held[Tenant];
         held.Clear();
@@ -308,10 +314,12 @@ public sealed class RaceLane(PublishingHost host, PublishWorld world, Concurrent
                     (seq, flag) = (seq + 1, true);
                     break;
                 case 'X':
-                    otherRevision = await SimulateCommitAsync(menu, first!, setup);
+                    otherRun = await CommitOtherAsync(menu, setup);
+                    otherRevision = (await CurrentAsync(menu))!.PointerRevision;
                     break;
                 case 'Y':
-                    await HandleAsync(PublishingEvents.MenuPublicationCommitted, OtherCommitEvent(menu, setup, otherRevision));
+                    var (otherType, otherBody) = (await PublicationEventAsync(otherRun!.JobId))!.Value;
+                    await HandleAsync(otherType, otherBody);
                     if (applied < otherRevision)
                     {
                         (flag, applied) = (true, otherRevision);
@@ -403,35 +411,16 @@ public sealed class RaceLane(PublishingHost host, PublishWorld world, Concurrent
             new { hidden = true, draftVersion = await DraftVersionAsync(world, menu.Id) })).StatusCode);
     }
 
-    /// <summary>
-    /// Stands in for week 6's ROLLBACK and UNPUBLISH jobs: the pointer moves under the same revision check and takes a
-    /// new publish number (doc 04 §4.1), with the event in the same transaction; no <c>VER#</c> item. Must be replaced by the real commits (doc 10 §12.2 item 4).
-    /// </summary>
-    private async Task<long> SimulateCommitAsync(RouteMenu menu, PublicationPointer first, RaceSetup setup)
+    /// <summary>The real ROLLBACK (to version 1) or UNPUBLISH: request, job and commit. Its event is handled by step Y.</summary>
+    private async Task<JobRun> CommitOtherAsync(RouteMenu menu, RaceSetup setup)
     {
-        var current = (await CurrentAsync(menu))!;
-        var revision = current.PointerRevision + 1;
-        return await InTenantAsync(async sp =>
-        {
-            var writer = sp.GetRequiredService<DynamoItemWriter>();
-            var update = new DynamoUpdate().Set("pointerRevision", N(revision)).Set("publishNumber", N(current.PublishNumber + 1));
-            _ = setup == RaceSetup.Unpublish
-                ? update.Set("status", new(PointerStatuses.Unpublished))
-                : update.Set("snapshotKey", new(first.SnapshotKey)).Set("checksum", new(first.Checksum));
-            await writer.TransactAsync(
-            [
-                writer.Update(PublishingTable.Name, new DynamoItemKey(MenuPk(Tenant, menu.Id), "CURRENT"), update,
-                    condition: new DynamoCondition("#r = :r", new Dictionary<string, string> { ["#r"] = "pointerRevision" },
-                        new Dictionary<string, AttributeValue> { [":r"] = N(current.PointerRevision) })),
-                DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(QueueNames.Events, PublishingEvents.MenuPublicationCommitted, Tenant,
-                    JsonSerializer.Deserialize<JsonElement>(OtherCommitEvent(menu, setup, revision)))),
-            ], cancellationToken: Ct);
-            return revision;
-        });
+        var job = setup == RaceSetup.Unpublish ? await RequestUnpublishAsync(world, menu.Id) : await RequestRollbackAsync(world, menu.Id, 1);
+        var other = new JobRun(job.JobId, () => RunJobAsync(host.Worker, Tenant, menu.Id, job.JobId));
+        runs[job.JobId] = other;
+        await other.FinishAsync();
+        Assert.Equal(JobStatuses.Committed, (await JobAsync(world, menu.Id, job.JobId)).Status);
+        return other;
     }
-
-    private static string OtherCommitEvent(RouteMenu menu, RaceSetup setup, long revision) => JsonSerializer.Serialize(
-        new MenuPublicationCommittedEvent(menu.Id, menu.Id, setup == RaceSetup.Unpublish ? PublicationTypes.Unpublish : PublicationTypes.Rollback, 1, revision, null), Json);
 
     // ---------------------------------------------------------------- what is true
 
@@ -509,16 +498,7 @@ public sealed class RaceLane(PublishingHost host, PublishWorld world, Concurrent
         return await action(scope.ServiceProvider);
     }
 
-    /// <summary>Removes the tenant's items: the outboxes are shared with the other worker tests.</summary>
-    public async Task PurgeAsync()
-    {
-        foreach (var purge in host.Worker.Services.GetServices<ITenantDataPurge>().Where(p => p.ModuleKey is "catalog" or "menus" or "publishing"))
-        {
-            while (await purge.PurgeAsync(Tenant, Ct) > 0)
-            {
-            }
-        }
-    }
+    public Task PurgeAsync() => Publish.PurgeAsync(host.Worker, Tenant);
 
     private static long Long(Dictionary<string, AttributeValue> item, string name) =>
         item.TryGetValue(name, out var value) ? long.Parse(value.N, CultureInfo.InvariantCulture) : 0;

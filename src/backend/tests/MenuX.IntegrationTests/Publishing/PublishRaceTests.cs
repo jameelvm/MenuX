@@ -17,8 +17,7 @@ namespace MenuX.IntegrationTests.Publishing;
 /// Publish races (doc 10 §12.2 item 4; D5-2, D5-15, D5-20; slice 5e), protected: "unpublished changes" is never
 /// cleared while the live menu is out of date, in every ordering of the capture, the catalog read, the commit, catalog
 /// changes, draft edits and their events, with duplicates, late and reversed events and a lagging index; a crash at
-/// each job step and of the outbox relay. <b>ROLLBACK and UNPUBLISH are simulated</b> (pointer update + real event):
-/// that requirement stays open until week 6 runs these orderings with the real commits.
+/// each job step and of the outbox relay. ROLLBACK and UNPUBLISH are the real requests, jobs and events (slice 6a).
 /// </summary>
 [Collection(WorkerTestGroup.Name)]
 public sealed class PublishRaceTests(PostgresFixture db, PublishingHost host) : IClassFixture<PublishingHost>
@@ -113,7 +112,7 @@ public sealed class PublishRaceTests(PostgresFixture db, PublishingHost host) : 
     [Theory]
     [InlineData(RaceSetup.Rollback)]
     [InlineData(RaceSetup.Unpublish)]
-    public async Task Every_ordering_with_a_simulated_rollback_or_unpublish(RaceSetup setup)
+    public async Task Every_ordering_with_a_rollback_or_unpublish(RaceSetup setup)
     {
         var results = await RunAllAsync(Publications, setup);
         Assert.All(results.Where(r => r.Schedule.IndexOf('X') > r.Schedule.IndexOf('P')), r => Assert.True(r.Stale && r.Flag, r.Schedule));

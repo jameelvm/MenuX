@@ -20,7 +20,13 @@ public static class PublishErrorCodes
     public const string TenantStatusUnverified = "tenant_status_unverified";
     public const string AttemptsExhausted = "attempts_exhausted";
 
-    /// <summary>[D] <c>CURRENT</c> moved during the job, twice (doc 04 §4.1: retry the commit once, then FAILED).</summary>
+    /// <summary>[D] ROLLBACK: the stored content of the version to restore is gone (cleaned up) or damaged.</summary>
+    public const string VersionUnavailable = "version_unavailable";
+
+    /// <summary>
+    /// [D] PUBLISH: <c>CURRENT</c> moved during the job, twice (doc 04 §4.1: retry the commit once, then FAILED).
+    /// ROLLBACK and UNPUBLISH: <c>CURRENT</c> isn't at the revision the member saw (D6-1).
+    /// </summary>
     public const string PublicationChanged = "publication_changed";
 
     /// <summary>
@@ -30,7 +36,9 @@ public static class PublishErrorCodes
     public const string TenantDeleted = "tenant_deleted";
 }
 
-public sealed record PublishError(string Code, string Message, Guid? ItemId = null, Guid? LocationId = null);
+/// <param name="ItemName">The item's name by language, for items of an old version that may not be in the draft or catalog any more.</param>
+public sealed record PublishError(
+    string Code, string Message, Guid? ItemId = null, Guid? LocationId = null, IReadOnlyDictionary<string, string>? ItemName = null);
 
 /// <summary>A built snapshot: canonical bytes, their SHA-256 (lowercase hex) and the number of published items, or the validation errors.</summary>
 public sealed record SnapshotResult(IReadOnlyList<PublishError> Errors, byte[]? Content, string? Hash, int ItemCount = 0)

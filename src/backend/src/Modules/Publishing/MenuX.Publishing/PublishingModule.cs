@@ -27,11 +27,12 @@ public static class PublishingModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PublishingStore>();
         services.AddScoped<PublishRequestService>();
+        services.AddScoped<IMenuPublicationApi, MenuPublicationApi>();
         return services;
     }
 
     /// <summary>
-    /// Worker-only: the PUBLISH job handler, the projection of commits (marking, manifest builder, LIVE check; slice
+    /// Worker-only: the PUBLISH, ROLLBACK and UNPUBLISH job handler, the projection of commits (marking, manifest builder, LIVE check; slice
     /// 5d), the suspension takedown handler and reconciler (D5-13, D5-17), and the tenant purge (snapshots and
     /// manifests in the public data bucket, then the table). All handlers run for any tenant status: a suspended
     /// tenant's job must end FAILED and its menus must be taken down.

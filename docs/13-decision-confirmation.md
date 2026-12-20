@@ -244,7 +244,7 @@ Reason (found while planning slice 5e): the catalog event handler finds the affe
 
 *Approved by the product owner:*
 - **(1) Index lag.** A second lookup 60 seconds after the first. One retry must not silently declare an event processed while index coverage is uncertain: retries are durable and idempotent, and missed menus are eventually flagged.
-- **(2) Rollback and unpublish.** The ordering tests include **simulated** ROLLBACK and UNPUBLISH commits with the real event handlers. **The requirement of D5-15 stays open until week 6 replaces the simulations with the real commits.**
+- **(2) Rollback and unpublish.** The ordering tests include **simulated** ROLLBACK and UNPUBLISH commits with the real event handlers. **The requirement of D5-15 stays open until week 6 replaces the simulations with the real commits.** *(Done in slice 6a, 2026-12-20, §1i.)*
 - **(3) Failure testing.** Crashes at each of the five publish job steps and of the outbox relay in 5e; the full S3 and DynamoDB fault injection stays in week 6.
 
 *[D] Implementation decisions made within this approval (doc 04 §4.1 "Catalog changes the index doesn't show yet"):*
@@ -258,6 +258,29 @@ Reason (found while planning slice 5e): the catalog event handler finds the affe
 **Open point (found in 5e, not changed): catalog events of a suspended tenant are dropped.** The worker drops messages of tenants that are not active (a protected test requires it for the catalog handler). An event still in flight when a tenant is suspended is therefore lost, and after a reactivation its menu could show no unpublished changes although it has some. To be decided before the pilot.
 
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
+
+### 1i. Week-6 decisions (product owner, 2026-12-20)
+Slice 6a (unpublish and rollback, API) approved by the product owner in writing on 2026-12-20 with all six proposed rules below. **ADR-11 stays Proposed** (QR codes; its decision comes before slice 6e) and production publishing stays off. Already decided before: a rollback restores content, schedule and locations (PUB-7) and leaves the draft alone, so the menu shows "unpublished changes" (D5-15).
+
+- **D6-1 — Two people at once.** A rollback or unpublish is refused with "reload" if what is live changed since the page was opened. The fence is `CURRENT.pointerRevision`, as in D5-15.
+- **D6-2 — Permission.** `menu.publish` is needed for every location involved: the live ones **and** those of the old version.
+- **D6-3 — What can be rolled back to.** Rolling back to the version that is already live is refused. An offline menu can be rolled back, which puts it live again.
+- **D6-4 — Deleted photos.** A rollback is refused if the old version uses a deleted photo; the affected items are named. The check happens before the commit.
+- **D6-5 — Old prices and allergens** are allowed, with a warning in the confirmation (admin screen, slice 6b).
+- **D6-6 — Archiving.** A live menu, or one with an active publishing job, can't be archived; it must be unpublished first.
+
+*Also required by the product owner:* the existing job, `ACTIVEJOB` lock, tenant fence and commit transaction are reused; a rollback always creates a **new immutable version** and never rewrites history; all protected tests stay.
+
+*[D] Implementation decisions made within this approval (doc 04 §4.1, doc 07 §3.3):*
+- The revision is checked three times: when the request is read, inside the request transaction, and inside the commit transaction. The job never tries again on another revision; it ends FAILED `publication_changed`.
+- "Already live" also covers another version with the same content, schedule and locations as the live one: guests couldn't tell the difference.
+- An unpublish takes a publish number but writes no `VER#` item, so the history lists only contents that can be restored; gaps in the numbers are unpublishes.
+- The photo check is the last step before the commit. A photo deleted in the fraction of a second between the check and the commit isn't noticed; deleting a photo that a live menu uses is the existing pre-pilot gap (D5-18).
+- A stored snapshot that is missing or doesn't match its checksum ends the job FAILED `version_unavailable`.
+- Archiving and publishing are in two tables, so a small guard item (`ARCHIVEGUARD`) decides who comes first (doc 04 §4.1 "Archiving").
+- An unpublish works for an archived menu, so one that was archived while live (possible before 6a) can be taken offline.
+
+**Closed by slice 6a:** the open requirement of D5-15 and D5-20 (2): the every-ordering tests run with the real rollback and unpublish commits.
 
 ### 1g. Week-4 gate decisions (product owner, 2026-12-06)
 

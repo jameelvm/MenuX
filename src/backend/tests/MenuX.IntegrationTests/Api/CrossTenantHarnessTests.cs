@@ -94,12 +94,16 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["POST /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}/move"] = new { draftVersion = 3 },
             ["PUT /api/menus/{menuId:guid}/sections/{sectionId:guid}/items/{itemId:guid}/sold-out"] = new { soldOut = true, draftVersion = 3 },
             ["POST /api/menus/{menuId:guid}/publish"] = new { expectedDraftVersion = 3 },
+            ["POST /api/menus/{menuId:guid}/rollback"] = new { publishNumber = 1, expectedPointerRevision = 1 },
+            ["POST /api/menus/{menuId:guid}/unpublish"] = new { expectedPointerRevision = 1 },
         };
 
         // Required headers, for the same reason (a missing Idempotency-Key is 400 before 404 by D5-18).
         var headers = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
         {
             ["POST /api/menus/{menuId:guid}/publish"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
+            ["POST /api/menus/{menuId:guid}/rollback"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
+            ["POST /api/menus/{menuId:guid}/unpublish"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
         };
 
         var endpoints = _api.Services.GetRequiredService<EndpointDataSource>().Endpoints

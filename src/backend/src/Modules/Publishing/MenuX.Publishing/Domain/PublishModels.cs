@@ -1,6 +1,6 @@
 namespace MenuX.Publishing.Domain;
 
-/// <summary>Job types (doc 04 §4.1). Slice 5c requests PUBLISH only; ROLLBACK and UNPUBLISH come in week 6.</summary>
+/// <summary>Job types (doc 04 §4.1): publish the draft, go back to an earlier version, take the menu offline.</summary>
 public static class JobTypes
 {
     public const string Publish = "PUBLISH";
@@ -26,7 +26,7 @@ public static class JobStatuses
     public static bool IsDoneForWorker(string status) => status is Committed or Live or Unchanged or Superseded or Failed;
 }
 
-/// <summary><c>CURRENT.status</c>: LIVE, or UNPUBLISHED (week 6).</summary>
+/// <summary><c>CURRENT.status</c>: LIVE, or UNPUBLISHED after an UNPUBLISH commit.</summary>
 public static class PointerStatuses
 {
     public const string Live = "LIVE";
@@ -38,6 +38,12 @@ public static class PointerStatuses
 /// Per affected location, the <c>MANIFEST.dirtyVersion</c> this job's own marking produced; null until every location
 /// was marked. The job is LIVE once each location's <c>builtVersion</c> has reached it (D5-9, D5-19).
 /// </param>
+/// <param name="DraftVersion">PUBLISH only: the draft version being published.</param>
+/// <param name="ExpectedRevision">
+/// PUBLISH: <c>CURRENT.pointerRevision</c> at the claim. ROLLBACK and UNPUBLISH: the revision the member saw, set by
+/// the request and never changed; the job commits only on top of exactly that revision (D6-1).
+/// </param>
+/// <param name="TargetPublishNumber">ROLLBACK only: the version to restore.</param>
 public sealed record PublishJob(
     Guid Id,
     Guid MenuId,
@@ -55,10 +61,16 @@ public sealed record PublishJob(
     IReadOnlyDictionary<Guid, long>? AwaitVersions,
     Guid RequestedBy,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    long? TargetPublishNumber = null);
 
 /// <summary>The authoritative publication pointer (<c>CURRENT</c>; ADR-10).</summary>
 /// <param name="Schedule">Canonical JSON of the published schedule (null = always available), compared as a string.</param>
+/// <param name="RolledBackTo">The version a ROLLBACK restored; null after a PUBLISH or UNPUBLISH.</param>
+/// <remarks>
+/// While UNPUBLISHED, the snapshot fields still describe the last live content; <c>PublishedAt</c> and
+/// <c>PublishedBy</c> are the unpublish.
+/// </remarks>
 public sealed record PublicationPointer(
     Guid MenuId,
     string Status,
@@ -73,9 +85,11 @@ public sealed record PublicationPointer(
     string? Schedule,
     DateTimeOffset PublishedAt,
     Guid PublishedBy,
-    Guid JobId);
+    Guid JobId,
+    long? RolledBackTo = null);
 
-/// <summary>An immutable published version (<c>VER#n</c>).</summary>
+/// <summary>An immutable published version (<c>VER#n</c>). A rollback adds a new one; it never changes an old one.</summary>
+/// <param name="RolledBackTo">The version this one restored, if a ROLLBACK created it.</param>
 public sealed record PublishedVersion(
     long PublishNumber,
     string SnapshotKey,
@@ -87,10 +101,11 @@ public sealed record PublishedVersion(
     int ItemCount,
     DateTimeOffset PublishedAt,
     Guid PublishedBy,
-    Guid JobId);
+    Guid JobId,
+    long? RolledBackTo = null);
 
 /// <summary>The per-menu lock (<c>ACTIVEJOB</c>); exists only while a job is non-terminal.</summary>
-public sealed record ActiveJobLock(Guid JobId, string Type, long? DraftVersion);
+public sealed record ActiveJobLock(Guid JobId, string Type, long? DraftVersion, long? TargetPublishNumber = null);
 
 /// <summary>A stored <c>Idempotency-Key</c> (D5-11; joined keys D5-18).</summary>
-public sealed record IdempotencyRecord(Guid JobId, Guid UserId, long DraftVersion, string RequestHash, DateTimeOffset ExpiresAt);
+public sealed record IdempotencyRecord(Guid JobId, Guid UserId, long? DraftVersion, string RequestHash, DateTimeOffset ExpiresAt);

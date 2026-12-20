@@ -44,7 +44,7 @@ public static class MenuEndpoints
         Change(menus.MapPut("/{menuId:guid}/schedule", (Guid menuId, MenuScheduleRequest r, MenuService s, CancellationToken ct) => Run(s.SetScheduleAsync(menuId, r, ct))),
             "SetMenuSchedule", "Set or clear the schedule (no schedule = always available)");
         Change(menus.MapPost("/{menuId:guid}/archive", (Guid menuId, DraftVersionRequest r, MenuService s, CancellationToken ct) => Run(s.SetStatusAsync(menuId, r?.DraftVersion, MenuStatus.Archived, ct))),
-            "ArchiveMenu", "Archive a menu (read-only until restored)");
+            "ArchiveMenu", "Archive a menu that isn't live (read-only until restored)");
         Change(menus.MapPost("/{menuId:guid}/restore", (Guid menuId, DraftVersionRequest r, MenuService s, CancellationToken ct) => Run(s.SetStatusAsync(menuId, r?.DraftVersion, MenuStatus.Draft, ct))),
             "RestoreMenu", "Restore an archived menu");
 
@@ -132,6 +132,14 @@ public static class MenuEndpoints
         MenuOutcome.Unavailable => Results.Problem(
             statusCode: StatusCodes.Status503ServiceUnavailable,
             title: "The menu is busy. Nothing was saved; please try again."),
+        MenuOutcome.Live => Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "This menu is live. Take it offline before you archive it.",
+            extensions: new Dictionary<string, object?> { ["code"] = "menu_live" }),
+        MenuOutcome.PublishingInProgress => Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "This menu is being published or changed. Wait for it to finish, then try again.",
+            extensions: new Dictionary<string, object?> { ["code"] = "publishing_in_progress" }),
         MenuOutcome.Conflict => Results.Problem(
             statusCode: StatusCodes.Status409Conflict,
             title: "This menu was changed by someone else since you opened it. Reload to see the latest version; your unsaved changes stay visible.",

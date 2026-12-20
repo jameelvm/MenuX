@@ -53,8 +53,12 @@ public sealed class PublishRequestTests(PostgresFixture db, PublishRequestTests.
         public void Dispose() => Api.Dispose();
     }
 
-    /// <summary>Every Publishing write route under a menu; each one must have its scope and idempotency tests here.</summary>
-    internal static readonly string[] PublishingWriteRoutes = ["POST /api/menus/{menuId:guid}/publish"];
+    /// <summary>
+    /// Every Publishing write route under a menu; each one must have its scope and idempotency tests here, or in
+    /// <see cref="RollbackUnpublishTests"/> (rollback, unpublish).
+    /// </summary>
+    internal static readonly string[] PublishingWriteRoutes =
+        ["POST /api/menus/{menuId:guid}/publish", "POST /api/menus/{menuId:guid}/rollback", "POST /api/menus/{menuId:guid}/unpublish"];
 
     [Fact]
     public void Every_publishing_write_route_is_covered_by_these_tests() =>
