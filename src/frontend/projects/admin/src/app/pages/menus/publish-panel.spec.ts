@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import en from '../../../../public/i18n/en.json';
 import { BusinessStore } from '../../core/business';
 import { I18n } from '../../core/i18n';
+import { MembersApi } from '../../core/members';
 import { MenuDraft, MenusApi } from '../../core/menus';
 import {
   Publication,
@@ -37,6 +38,7 @@ const publication = (over: Partial<Publication> = {}): Publication => ({
   sourceDraftVersion: null,
   locationIds: [],
   publishedAt: null,
+  publishedBy: null,
   activeJobId: null,
   ...over,
 });
@@ -104,6 +106,12 @@ describe('PublishPanel', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: PublishingApi, useValue: api },
+        {
+          provide: MembersApi,
+          useValue: {
+            nameOf: (id: string) => Promise.resolve(id === 'u1' ? 'Olivia Owner' : null),
+          },
+        },
         { provide: MenusApi, useValue: { get: () => Promise.resolve(menuNow) } },
         {
           provide: BusinessStore,
@@ -169,6 +177,19 @@ describe('PublishPanel', () => {
     await show();
     expect(heading()).toBe('Unpublished changes');
     expect(text()).toContain('Version 3 is live.');
+  });
+
+  it('names the person who published, or only the time when the name is not available', async () => {
+    published = live(3, { publishedBy: 'u1' });
+    await show();
+    await pass(0);
+    expect(text()).toMatch(/Published Dec 19, 2026.* by \u2068Olivia Owner\u2069/);
+    fixture.destroy();
+    published = live(3, { publishedBy: 'u2' });
+    await show();
+    await pass(0);
+    expect(text()).toContain('Published Dec 19, 2026');
+    expect(text()).not.toContain(' by ');
   });
 
   it('offers a retry when the publication cannot be read', async () => {

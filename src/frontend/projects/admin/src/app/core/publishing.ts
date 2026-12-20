@@ -13,6 +13,8 @@ export interface Publication {
   readonly sourceDraftVersion: number | null;
   readonly locationIds: readonly string[];
   readonly publishedAt: string | null;
+  /** User ID; `MembersApi.nameOf` gives the name. */
+  readonly publishedBy: string | null;
   readonly activeJobId: string | null;
 }
 

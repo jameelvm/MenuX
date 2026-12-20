@@ -452,6 +452,7 @@
   "publish.detail.failedLive": "Version {number} is still live.",
   "publish.detail.offline": "Guests can't open this menu. Publish to make it available again.",
   "publish.publishedAt": "Published {date}",
+  "publish.publishedAtBy": "Published {date} by {name}",
   "publish.progress": "Publishing progress",
   "publish.step.build": "Check and build",
   "publish.step.locations": "Update locations",

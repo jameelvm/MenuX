@@ -3,6 +3,7 @@ import {
   DestroyRef,
   OnInit,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -11,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { BusinessStore } from '../../core/business';
 import { I18n, TranslatePipe } from '../../core/i18n';
+import { MembersApi } from '../../core/members';
 import { MenuDraft, MenusApi } from '../../core/menus';
 import {
   Publication,
@@ -71,6 +73,7 @@ export class PublishPanel implements OnInit {
 
   private readonly api = inject(PublishingApi);
   private readonly menus = inject(MenusApi);
+  private readonly members = inject(MembersApi);
   private readonly businesses = inject(BusinessStore);
   private readonly i18n = inject(I18n);
 
@@ -129,14 +132,31 @@ export class PublishPanel implements OnInit {
   protected readonly detail = computed(() => this.detailText());
   protected readonly publishedAt = computed(() => {
     const publication = this.publication();
-    return publication?.status === 'LIVE' && publication.publishedAt
-      ? this.i18n.t('publish.publishedAt', {
-          date: formatDateTime(publication.publishedAt, this.i18n.lang()),
-        })
-      : null;
+    if (publication?.status !== 'LIVE' || !publication.publishedAt) {
+      return null;
+    }
+    const date = formatDateTime(publication.publishedAt, this.i18n.lang());
+    const name = this.publisher();
+    return name
+      ? this.i18n.t('publish.publishedAtBy', { date, name: `\u2068${name}\u2069` })
+      : this.i18n.t('publish.publishedAt', { date });
   });
+  private readonly publishedBy = computed(() => this.publication()?.publishedBy ?? null);
+  /** Name of the person who published the live version, when the signed-in person may see it. */
+  private readonly publisher = signal<string | null>(null);
 
   constructor() {
+    effect(() => {
+      const userId = this.publishedBy();
+      this.publisher.set(null);
+      if (userId) {
+        void this.members.nameOf(userId).then((name) => {
+          if (userId === this.publishedBy()) {
+            this.publisher.set(name);
+          }
+        });
+      }
+    });
     inject(DestroyRef).onDestroy(() => {
       this.run++;
       clearTimeout(this.timer);

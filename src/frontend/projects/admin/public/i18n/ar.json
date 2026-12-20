@@ -452,6 +452,7 @@
   "publish.detail.failedLive": "ما زال الإصدار {number} منشورًا.",
   "publish.detail.offline": "لا يمكن للضيوف فتح هذه القائمة. انشرها لإتاحتها من جديد.",
   "publish.publishedAt": "نُشرت في {date}",
+  "publish.publishedAtBy": "نُشرت في {date} بواسطة {name}",
   "publish.progress": "مراحل النشر",
   "publish.step.build": "التحقق والتجهيز",
   "publish.step.locations": "تحديث الفروع",
