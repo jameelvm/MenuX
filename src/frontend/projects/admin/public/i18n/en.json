@@ -432,6 +432,7 @@
   "publish.actionDraft": "Publish draft",
   "publish.working": "Publishing…",
   "publish.takeOffline": "Take offline",
+  "publish.takingOffline": "Taking offline…",
   "publish.offlineTitle": "Take this menu offline?",
   "publish.offlineText": "Guests will no longer be able to open it at {locations}.",
   "publish.offlineTextNowhere": "No location offers it right now. Its published version will be taken down.",

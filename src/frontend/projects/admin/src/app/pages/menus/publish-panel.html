@@ -59,11 +59,29 @@
         @if (canTakeOffline()) {
           <button
             type="button"
-            class="btn btn-quiet publish-take-offline"
+            class="btn publish-take-offline"
+            [class.publish-button-busy]="goingOffline()"
             (click)="askTakeOffline()"
             [disabled]="working() || suspended()"
           >
-            {{ 'publish.takeOffline' | t }}
+            @if (goingOffline()) {
+              <span class="publish-spinner" aria-hidden="true"></span>
+            } @else {
+              <svg
+                class="icon publish-power"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3.5v8" />
+                <path d="M7 6.8a7.5 7.5 0 1 0 10 0" />
+              </svg>
+            }
+            {{ (goingOffline() ? 'publish.takingOffline' : 'publish.takeOffline') | t }}
           </button>
         }
         @if (!archived()) {

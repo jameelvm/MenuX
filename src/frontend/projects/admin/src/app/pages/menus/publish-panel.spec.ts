@@ -488,6 +488,9 @@ describe('PublishPanel', () => {
     await pass(0);
     expect(changes.map((c) => c.slice(0, 2))).toEqual([['unpublish', 7]]);
     expect(sent).toBe(1); // the editor drops its older message
+    expect(offlineButton()!.textContent).toContain('Taking offline…');
+    expect(offlineButton()!.querySelector('.publish-spinner')).not.toBeNull();
+    expect(button().querySelector('.publish-spinner')).toBeNull();
     expect(heading()).toBe('Taking the menu offline');
     expect(button().textContent).toContain('Publish');
     expect(button().textContent).not.toContain('Publishing');

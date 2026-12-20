@@ -432,6 +432,7 @@
   "publish.actionDraft": "نشر المسودة",
   "publish.working": "جارٍ النشر…",
   "publish.takeOffline": "إيقاف الإتاحة",
+  "publish.takingOffline": "جارٍ إيقاف الإتاحة…",
   "publish.offlineTitle": "إيقاف إتاحة هذه القائمة؟",
   "publish.offlineText": "لن يتمكن الضيوف من فتحها في: {locations}.",
   "publish.offlineTextNowhere": "لا يقدّمها أي فرع الآن. سيُسحب إصدارها المنشور.",

@@ -162,6 +162,7 @@ export class PublishPanel implements OnInit {
     () => !['live', 'restored', 'unchanged'].includes(this.state() ?? ''),
   );
   protected readonly publishing = computed(() => this.working() && this.type() === 'PUBLISH');
+  protected readonly goingOffline = computed(() => this.working() && this.type() === 'UNPUBLISH');
   protected readonly canTakeOffline = computed(
     () => this.publication()?.status === 'LIVE' && this.state() !== 'offline',
   );
