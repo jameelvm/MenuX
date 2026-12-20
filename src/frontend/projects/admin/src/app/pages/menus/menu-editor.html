@@ -34,13 +34,16 @@
       </div>
 
       <adm-publish-panel
+        #publishing
         [menu]="menu"
         [saving]="busy()"
         [unsavedEdits]="hasUnsavedEdits()"
         [itemName]="nameOfItem"
+        [locationName]="nameOfLocation"
         (draftRead)="onDraftRead($event)"
         (reloadRequested)="reloadLatest()"
         (locationsRequested)="tab.set('locations')"
+        (requestSent)="notice.set(null)"
       />
 
       @if (conflict()) {
@@ -1015,6 +1018,20 @@
               </button>
             </div>
           </section>
+        </div>
+      }
+
+      <!-- ============================================================ history -->
+      @if (tab() === 'history') {
+        <div role="tabpanel" id="panel-history" aria-labelledby="tab-history">
+          <adm-version-history
+            [menuId]="menu.id"
+            [publication]="publishing.publication()"
+            [disabled]="publishing.working() || publishing.suspended()"
+            [readOnly]="readOnly()"
+            [locationName]="nameOfLocation"
+            (restore)="publishing.restore($event)"
+          />
         </div>
       }
     }

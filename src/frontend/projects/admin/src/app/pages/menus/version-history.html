@@ -1,0 +1,87 @@
+<section class="card" [attr.aria-busy]="loading()">
+  <div class="card-header">
+    <div>
+      <h2>{{ 'menu.tab.history' | t }}</h2>
+      <p class="muted">{{ 'history.lead' | t }}</p>
+    </div>
+  </div>
+
+  @if (versions(); as list) {
+    @if (list.length === 0) {
+      <p class="muted">{{ 'history.empty' | t }}</p>
+    } @else {
+      <ul class="versions">
+        @for (version of list; track version.publishNumber) {
+          <li class="version">
+            <div class="version-text">
+              <div class="version-title">
+                <h3>{{ 'history.version' | t: { number: '' + version.publishNumber } }}</h3>
+                @if (version.publishNumber === liveNumber()) {
+                  <span class="chip chip-success chip-dot">{{ 'publish.state.live' | t }}</span>
+                }
+                @if (version.rolledBackTo; as from) {
+                  <span class="chip">{{ 'history.restoredFrom' | t: { number: '' + from } }}</span>
+                }
+              </div>
+              <p>{{ published(version) }}</p>
+              <p class="muted small">{{ items(version) }}</p>
+              <p class="muted small">{{ locations(version, 3) }}</p>
+            </div>
+            @if (!readOnly() && version.publishNumber !== liveNumber()) {
+              <button
+                type="button"
+                class="btn btn-small version-restore"
+                [disabled]="disabled() || !publication()"
+                (click)="ask(version)"
+              >
+                {{ 'history.restore' | t }}
+                <span class="visually-hidden">
+                  ({{ 'history.version' | t: { number: '' + version.publishNumber } }})
+                </span>
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  } @else if (!failed()) {
+    <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+  }
+
+  @if (failed(); as read) {
+    <div class="notice notice-error" role="alert">
+      <span>{{ 'history.loadFailed' | t }}</span>
+      <button type="button" class="btn btn-small" (click)="load(read.cursor)">
+        {{ 'common.retry' | t }}
+      </button>
+    </div>
+  } @else if (nextCursor(); as cursor) {
+    <div class="card-footer card-footer-start">
+      <button
+        type="button"
+        class="btn btn-small version-older"
+        [disabled]="loading()"
+        (click)="load(cursor)"
+      >
+        {{ 'history.older' | t }}
+      </button>
+    </div>
+  }
+</section>
+
+<adm-confirm-dialog
+  [title]="'history.confirmTitle' | t: { number: '' + (target()?.publishNumber ?? '') }"
+  [action]="'history.restore' | t"
+  (confirmed)="confirm()"
+>
+  <p class="notice notice-warning">{{ 'history.confirmWarning' | t }}</p>
+  @if (target(); as version) {
+    <p>
+      {{
+        (version.locationIds.length ? 'history.confirmLocations' : 'history.confirmNowhere')
+          | t: { locations: locations(version, 5) }
+      }}
+    </p>
+  }
+  <p>{{ 'history.confirmDraft' | t }}</p>
+</adm-confirm-dialog>

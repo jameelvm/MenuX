@@ -1,4 +1,10 @@
-import { Publication, PublishJob, PublishJobStatus, PublishProblem } from '../../core/publishing';
+import {
+  Publication,
+  PublishJob,
+  PublishJobStatus,
+  PublishJobType,
+  PublishProblem,
+} from '../../core/publishing';
 
 /** What the publishing panel says. One state at a time, so the person always reads one clear answer. */
 export const PUBLISH_STATES = [
@@ -32,7 +38,11 @@ export const PUBLISH_ERROR_CODES: readonly string[] = [
   'attempts_exhausted',
   'publication_changed',
   'tenant_deleted',
+  'version_unavailable',
 ];
+
+/** States that are worded by what the person asked for; the others read the same after any job. */
+export const JOB_STATES = ['publishing', 'committed', 'failed'] as const;
 
 export interface PublishFacts {
   readonly publication: Publication;
@@ -62,6 +72,13 @@ export function publishState(facts: PublishFacts): PublishState {
       return 'superseded';
     case 'LIVE':
     case 'UNCHANGED': {
+      // Both leave the draft different from what guests see, whatever the menu's flag says by now.
+      if (job.type === 'UNPUBLISH') {
+        return 'offline';
+      }
+      if (job.type === 'ROLLBACK') {
+        return 'changes';
+      }
       // While settling, only an edit made here counts as newer: the old flag would say "unpublished
       // changes" right after a successful publish.
       const newer = facts.settling
@@ -106,7 +123,22 @@ export function distinctProblems(problems: readonly PublishProblem[]): readonly 
   return [...byKey.values()];
 }
 
-export function problemKey(code: string): string {
+export function stateKey(state: PublishState, type: PublishJobType): string {
+  return type !== 'PUBLISH' && (JOB_STATES as readonly string[]).includes(state)
+    ? `publish.state.${type.toLowerCase()}.${state}`
+    : `publish.state.${state}`;
+}
+
+export function stepKey(step: PublishStep, type: PublishJobType): string {
+  return type === 'UNPUBLISH' && step !== 'locations'
+    ? `publish.step.unpublish.${step}`
+    : `publish.step.${step}`;
+}
+
+export function problemKey(code: string, type: PublishJobType = 'PUBLISH'): string {
+  if (type === 'ROLLBACK' && code === 'image_unavailable') {
+    return 'publish.error.rollback.image_unavailable';
+  }
   return `publish.error.${PUBLISH_ERROR_CODES.includes(code) ? code : 'other'}`;
 }
 

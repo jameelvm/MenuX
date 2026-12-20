@@ -19,15 +19,27 @@ export class MembersApi {
    * person may not read the member list (`member.manage`; the API decides).
    */
   async nameOf(userId: string): Promise<string | null> {
+    return (await this.namesOf([userId])).get(userId) ?? null;
+  }
+
+  /** The known names among these people, with at most one request. */
+  async namesOf(userIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const names = new Map<string, string>();
     const me = this.session.me();
-    if (me?.id === userId) {
-      return me.displayName;
+    if (me && userIds.includes(me.id)) {
+      names.set(me.id, me.displayName);
     }
-    try {
-      const members = await firstValueFrom(this.http.get<Member[]>('/api/members'));
-      return members.find((m) => m.userId === userId)?.displayName ?? null;
-    } catch {
-      return null;
+    if (userIds.some((id) => !names.has(id))) {
+      try {
+        for (const m of await firstValueFrom(this.http.get<Member[]>('/api/members'))) {
+          if (userIds.includes(m.userId) && !names.has(m.userId)) {
+            names.set(m.userId, m.displayName);
+          }
+        }
+      } catch {
+        // The names stay unknown.
+      }
     }
+    return names;
   }
 }

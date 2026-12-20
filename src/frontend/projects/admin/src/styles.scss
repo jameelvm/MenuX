@@ -1994,9 +1994,146 @@ adm-publish-panel {
   color: var(--color-text-soft);
 }
 
-.publish-button {
+.publish-actions {
+  display: flex;
   flex: none;
-  min-inline-size: 128px;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The one lively control of the page: it invites briefly, answers a hover and a press, and shows its work. */
+.publish-button {
+  --publish-green: #177a45;
+  --publish-green-deep: #0f5f37;
+  position: relative;
+  flex: none;
+  min-inline-size: 136px;
+  overflow: hidden;
+  border-color: var(--publish-green);
+  color: var(--publish-green);
+  transition:
+    transform 160ms ease,
+    box-shadow 200ms ease,
+    background-color 200ms ease;
+}
+
+.publish-button:hover:not(:disabled) {
+  border-color: var(--publish-green-deep);
+  background: var(--color-accent-soft);
+  color: var(--publish-green-deep);
+  box-shadow: 0 4px 14px rgb(23 122 69 / 22%);
+  transform: translateY(-1px);
+}
+
+.publish-button.btn-primary {
+  border-color: var(--publish-green);
+  background: var(--publish-green);
+  color: #ffffff;
+}
+
+/* Three soft pulses (under five seconds) when there is something to publish, then quiet. */
+.publish-button.btn-primary:not(:disabled) {
+  animation: publish-invite 1.5s ease-out 3;
+}
+
+.publish-button.btn-primary:hover:not(:disabled) {
+  border-color: var(--publish-green-deep);
+  background: var(--publish-green-deep);
+  color: #ffffff;
+}
+
+.publish-button:active:not(:disabled) {
+  box-shadow: none;
+  transform: scale(0.97);
+}
+
+/* A light that crosses the button on hover. */
+.publish-button.btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 28%) 50%, transparent 65%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+.publish-button.btn-primary:hover:not(:disabled)::after {
+  transform: translateX(100%);
+  transition: transform 600ms ease;
+}
+
+.publish-arrow {
+  transition: transform 200ms ease;
+}
+
+.publish-button:hover:not(:disabled) .publish-arrow {
+  transform: translateY(-3px);
+}
+
+.publish-button-busy:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+.publish-spinner {
+  inline-size: 16px;
+  block-size: 16px;
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+  border-radius: 50%;
+  animation: publish-spin 800ms linear infinite;
+}
+
+@keyframes publish-invite {
+  from {
+    box-shadow: 0 0 0 0 rgb(23 122 69 / 40%);
+  }
+
+  to {
+    box-shadow: 0 0 0 10px rgb(23 122 69 / 0%);
+  }
+}
+
+@keyframes publish-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Version history */
+.versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-block-start: 1px solid var(--color-neutral-soft);
+}
+
+.version-text {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.version-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.version-title h3 {
+  font-size: 15px;
+}
+
+.version-restore {
+  flex: none;
 }
 
 .publish-loading {
@@ -2124,14 +2261,42 @@ adm-publish-panel {
     flex-basis: calc(100% - 40px - var(--space-4));
   }
 
-  .publish-button {
+  .publish-actions {
     flex: 1 1 100%;
+  }
+
+  .publish-actions .btn {
+    flex: 1 1 0;
+  }
+
+  .version {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .publish-step-current .publish-stop {
+  .publish-step-current .publish-stop,
+  .publish-button.btn-primary:not(:disabled) {
     animation: none;
+  }
+
+  .publish-spinner {
+    animation-duration: 3s;
+  }
+
+  .publish-button,
+  .publish-arrow,
+  .publish-button:hover:not(:disabled),
+  .publish-button:active:not(:disabled),
+  .publish-button:hover:not(:disabled) .publish-arrow {
+    transform: none;
+    transition: none;
+  }
+
+  .publish-button.btn-primary::after {
+    display: none;
   }
 
   .publish-step:not(:last-child)::after {

@@ -47,7 +47,7 @@
 
       <div class="publish-text">
         <div class="publish-status" role="status">
-          <h2>{{ 'publish.state.' + state() | t }}</h2>
+          <h2>{{ stateKey() | t }}</h2>
           <p>{{ detail() }}</p>
         </div>
         @if (publishedAt() && !inProgress()) {
@@ -55,17 +55,47 @@
         }
       </div>
 
-      @if (!archived()) {
-        <button
-          type="button"
-          class="btn publish-button"
-          [class.btn-primary]="primary()"
-          (click)="publish()"
-          [disabled]="working() || saving() || suspended()"
-        >
-          {{ (working() ? 'publish.working' : 'publish.action') | t }}
-        </button>
-      }
+      <div class="publish-actions">
+        @if (canTakeOffline()) {
+          <button
+            type="button"
+            class="btn btn-quiet publish-take-offline"
+            (click)="askTakeOffline()"
+            [disabled]="working() || suspended()"
+          >
+            {{ 'publish.takeOffline' | t }}
+          </button>
+        }
+        @if (!archived()) {
+          <button
+            type="button"
+            class="btn publish-button"
+            [class.btn-primary]="primary()"
+            [class.publish-button-busy]="publishing()"
+            (click)="publish()"
+            [disabled]="working() || saving() || suspended()"
+          >
+            @if (publishing()) {
+              <span class="publish-spinner" aria-hidden="true"></span>
+            } @else {
+              <svg
+                class="icon publish-arrow"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 19V6" />
+                <path d="M6 11.5L12 5.5l6 6" />
+              </svg>
+            }
+            {{ (publishing() ? 'publish.working' : 'publish.action') | t }}
+          </button>
+        }
+      </div>
     </div>
 
     @if (track()) {
@@ -77,7 +107,7 @@
           >
             <span class="publish-stop" aria-hidden="true"></span>
             <span>
-              {{ 'publish.step.' + step | t }}
+              {{ stepKey(step) | t }}
               @if (stepState($index) === 'done') {
                 <span class="visually-hidden">({{ 'publish.stepDone' | t }})</span>
               }
@@ -93,9 +123,9 @@
           @for (problem of problems(); track $index) {
             <li>
               <div class="publish-problem-text">
-                @if (problem.itemId; as itemId) {
+                @if (problemItem(problem); as name) {
                   <strong
-                    ><bdi>{{ itemName()(itemId) }}</bdi></strong
+                    ><bdi>{{ name }}</bdi></strong
                   >
                 }
                 <span>{{ problemKey(problem) | t }}</span>
@@ -123,15 +153,19 @@
     @if (notice(); as n) {
       <div
         class="notice"
-        [class.notice-error]="n !== 'in-progress' && n !== 'conflict'"
-        [class.notice-warning]="n === 'in-progress' || n === 'conflict'"
+        [class.notice-error]="
+          n !== 'in-progress' && n !== 'conflict' && n !== 'publication-changed'
+        "
+        [class.notice-warning]="
+          n === 'in-progress' || n === 'conflict' || n === 'publication-changed'
+        "
         role="alert"
       >
         <div class="stack-tight">
           <span>{{ noticeKey(n) | t }}</span>
-          @if (n === 'conflict') {
+          @if (n === 'conflict' || n === 'publication-changed') {
             <div>
-              <button type="button" class="btn btn-small" (click)="reload()">
+              <button type="button" class="btn btn-small" (click)="reload(n)">
                 {{ 'conflict.reload' | t }}
               </button>
             </div>
@@ -156,4 +190,19 @@
       }
     }
   </section>
+
+  <adm-confirm-dialog
+    [title]="'publish.offlineTitle' | t"
+    [action]="'publish.takeOffline' | t"
+    [danger]="true"
+    (confirmed)="takeOffline()"
+  >
+    <p>
+      {{
+        (publication()?.locationIds?.length ? 'publish.offlineText' : 'publish.offlineTextNowhere')
+          | t: { locations: liveLocations() }
+      }}
+    </p>
+    <p>{{ 'publish.offlineDraft' | t }}</p>
+  </adm-confirm-dialog>
 }

@@ -1,22 +1,40 @@
 import ar from '../../../../public/i18n/ar.json';
 import en from '../../../../public/i18n/en.json';
 import { WEEKDAYS } from '../../core/menus';
-import { NOTICE_KEYS } from './publish-panel';
-import { PUBLISH_ERROR_CODES, PUBLISH_STATES, PUBLISH_STEPS, problemKey } from './publish-state';
+import { MENU_TABS } from './menu-editor';
+import { CHANGE_NOTICE_KEYS, NOTICE_KEYS } from './publish-panel';
+import {
+  JOB_STATES,
+  PUBLISH_ERROR_CODES,
+  PUBLISH_STATES,
+  PUBLISH_STEPS,
+  problemKey,
+  stateKey,
+  stepKey,
+} from './publish-state';
 
 /** Keys the menu screens build at run time; a missing one would show as a raw key on screen. */
 const dynamicKeys = [
   ...WEEKDAYS.map((d) => `day.${d}`),
   ...['draft', 'archived'].map((s) => `menus.status.${s}`),
-  ...['content', 'locations', 'schedule', 'details'].map((t) => `menu.tab.${t}`),
+  ...MENU_TABS.map((t) => `menu.tab.${t}`),
   ...['menu.sectionCount', 'menu.itemCount', 'menu.locationCount'].flatMap((k) => [k, `${k}One`]),
   ...PUBLISH_STATES.map((s) => `publish.state.${s}`),
   ...PUBLISH_STATES.filter((s) => s !== 'publishing' && s !== 'failed').map(
     (s) => `publish.detail.${s}`,
   ),
-  ...PUBLISH_STEPS.map((s) => `publish.step.${s}`),
-  ...[...PUBLISH_ERROR_CODES, 'any_other_code'].map(problemKey),
+  ...(['PUBLISH', 'ROLLBACK', 'UNPUBLISH'] as const).flatMap((type) => [
+    ...JOB_STATES.map((s) => stateKey(s, type)),
+    ...PUBLISH_STEPS.map((s) => stepKey(s, type)),
+    problemKey('image_unavailable', type),
+  ]),
+  ...['rollback', 'unpublish'].flatMap((change) => [
+    `publish.detail.${change}.building`,
+    `publish.detail.${change}.committed`,
+  ]),
+  ...[...PUBLISH_ERROR_CODES, 'any_other_code'].map((code) => problemKey(code)),
   ...Object.values(NOTICE_KEYS),
+  ...Object.values(CHANGE_NOTICE_KEYS),
 ];
 
 describe('menu dictionary keys', () => {

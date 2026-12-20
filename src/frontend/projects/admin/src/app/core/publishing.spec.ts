@@ -49,6 +49,11 @@ describe('PublishingApi', () => {
       { kind: 'in-progress', activeJobId: 'j9' },
     ],
     [409, { code: 'publishing_in_progress' }, { kind: 'busy' }],
+    [409, { code: 'publication_changed' }, { kind: 'publication-changed' }],
+    [409, { code: 'menu_not_live' }, { kind: 'not-live' }],
+    [409, { code: 'version_already_live' }, { kind: 'already-live' }],
+    [409, { code: 'menu_being_archived' }, { kind: 'being-archived' }],
+    [404, { code: 'version_not_found' }, { kind: 'version-not-found' }],
     [422, { code: 'idempotency_key_reused' }, { kind: 'key-reused' }],
     [503, { code: 'publish_busy' }, { kind: 'busy' }],
     [503, { code: 'tenant_status_unavailable' }, { kind: 'busy' }],
@@ -67,5 +72,31 @@ describe('PublishingApi', () => {
     const done = api.publish('m1', 1, 'key-12345');
     http.expectOne('/api/menus/m1/publish').error(new ProgressEvent('error'));
     expect(await done).toEqual({ kind: 'unknown' });
+  });
+
+  it('sends a restore and a take-offline with the publication the person saw', async () => {
+    const rollback = api.rollback('m1', 3, 9, 'key-12345');
+    const first = http.expectOne('/api/menus/m1/rollback');
+    expect(first.request.method).toBe('POST');
+    expect(first.request.body).toEqual({ publishNumber: 3, expectedPointerRevision: 9 });
+    expect(first.request.headers.get('Idempotency-Key')).toBe('key-12345');
+    first.flush({ jobId: 'j1', type: 'ROLLBACK' }, { status: 202, statusText: 'Accepted' });
+    expect((await rollback).kind).toBe('started');
+
+    const unpublish = api.unpublish('m1', 9, 'key-67890');
+    const second = http.expectOne('/api/menus/m1/unpublish');
+    expect(second.request.body).toEqual({ expectedPointerRevision: 9 });
+    expect(second.request.headers.get('Idempotency-Key')).toBe('key-67890');
+    second.flush({ jobId: 'j2', type: 'UNPUBLISH' }, { status: 202, statusText: 'Accepted' });
+    expect((await unpublish).kind).toBe('started');
+  });
+
+  it('reads the version history page by page', async () => {
+    const first = api.versions('m1', null);
+    http.expectOne('/api/menus/m1/versions').flush({ versions: [], nextCursor: '21' });
+    expect((await first).nextCursor).toBe('21');
+    const next = api.versions('m1', '21');
+    http.expectOne('/api/menus/m1/versions?cursor=21').flush({ versions: [], nextCursor: null });
+    expect((await next).nextCursor).toBeNull();
   });
 });

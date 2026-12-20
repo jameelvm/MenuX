@@ -38,4 +38,13 @@ describe('MembersApi', () => {
     http.expectOne('/api/members').flush(null, { status: 403, statusText: 'Forbidden' });
     expect(await name).toBeNull();
   });
+
+  it('finds several people with one request', async () => {
+    const names = api.namesOf(['u1', 'u2', 'u3']);
+    http.expectOne('/api/members').flush([{ userId: 'u2', displayName: 'Adam' }]);
+    expect([...(await names)]).toEqual([
+      ['u1', 'Olivia'],
+      ['u2', 'Adam'],
+    ]);
+  });
 });
