@@ -117,6 +117,35 @@ public sealed class SnapshotBuilderTests
         Assert.Equal(2, fries.GetProperty("variants").GetArrayLength()); // kept as data ([A] price display, week 7)
     }
 
+    // ---- reading a stored snapshot for a rollback (D6-4) -------------------------------------------------
+
+    [Fact]
+    public void The_photos_of_a_stored_snapshot_are_read_once_per_item_with_the_item_name()
+    {
+        var source = Source() with { Placements = [.. Source().Placements, new MenuPublishPlacement(Sides, Burger, "z", null, false, false)] }; // twice on the menu
+        var stored = SnapshotBuilder.Build(source, Items(), Images());
+        Assert.True(StoredSnapshot.Matches(stored.Content!, stored.Hash!));
+        Assert.False(StoredSnapshot.Matches([.. stored.Content!, (byte)' '], stored.Hash!));
+
+        var photo = Assert.Single(StoredSnapshot.Photos(stored.Content!));
+        Assert.Equal((Burger, Image), (photo.ItemId, photo.AssetId));
+        Assert.Equal(Items()[0].Name["en-US"], photo.ItemName["en-US"]);
+        Assert.Equal(2, photo.RenditionKeys.Count);
+    }
+
+    [Fact]
+    public void A_photo_is_missing_when_the_asset_or_one_of_its_files_is_gone()
+    {
+        var photos = StoredSnapshot.Photos(SnapshotBuilder.Build(Source(), Items(), Images()).Content!);
+        Assert.Empty(StoredSnapshot.MissingPhotos(photos, Images()));
+        foreach (var ready in new PublishImage[][] { [], [Images()[0] with { Renditions = [Images()[0].Renditions[0]] }] })
+        {
+            var error = Assert.Single(StoredSnapshot.MissingPhotos(photos, ready));
+            Assert.Equal((PublishErrorCodes.ImageUnavailable, (Guid?)Burger), (error.Code, error.ItemId));
+            Assert.NotEmpty(error.ItemName!);
+        }
+    }
+
     [Fact]
     public void Validation_reports_every_problem_with_its_code_and_item()
     {

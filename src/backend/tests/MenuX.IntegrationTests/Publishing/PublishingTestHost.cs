@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Tenancy;
@@ -262,6 +263,12 @@ public sealed record PublishWorld(Guid Tenant, Guid Downtown, Guid Airport, Guid
 /// <summary>Helpers shared by the publishing worker and takedown tests.</summary>
 internal static class Publish
 {
+    /// <summary>
+    /// The queues and outboxes are shared by every worker test class, so the first test that drains them also works off
+    /// what the classes before it left: more than the default 200 messages. A queue that never empties still fails.
+    /// </summary>
+    private const int BacklogPolls = 200;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -293,6 +300,24 @@ internal static class Publish
         var response = await PublishRequestTests.PublishAsync(member ?? w.Owner, w.Tenant, menuId, key ?? PublishRequestTests.NewKey(), await DraftVersionAsync(w, menuId));
         return await PublishRequestTests.JobAsync(response);
     }
+
+    /// <summary>Sends <c>POST /rollback</c> or <c>/unpublish</c>; null values are left out of the request.</summary>
+    public static Task<HttpResponseMessage> SendAsync(
+        ApiClient member, PublishWorld w, Guid menuId, string operation, string? key, long? publishNumber, long? expectedPointerRevision) =>
+        member.SendAsync(HttpMethod.Post, $"/api/menus/{menuId}/{operation}", w.Tenant,
+            new Dictionary<string, long?> { ["publishNumber"] = publishNumber, ["expectedPointerRevision"] = expectedPointerRevision }
+                .Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value),
+            headers: key is null ? null : new Dictionary<string, string> { [PublishingEndpoints.IdempotencyHeader] = key });
+
+    /// <summary>Requests a rollback of what is live now to <paramref name="publishNumber"/>; returns the job.</summary>
+    public static async Task<PublishJobResponse> RequestRollbackAsync(PublishWorld w, Guid menuId, long publishNumber, ApiClient? member = null) =>
+        await PublishRequestTests.JobAsync(await SendAsync(member ?? w.Owner, w, menuId, "rollback", PublishRequestTests.NewKey(), publishNumber,
+            (await PublicationAsync(w, menuId)).PointerRevision));
+
+    /// <summary>Requests an unpublish of what is live now; returns the job.</summary>
+    public static async Task<PublishJobResponse> RequestUnpublishAsync(PublishWorld w, Guid menuId, ApiClient? member = null) =>
+        await PublishRequestTests.JobAsync(await SendAsync(member ?? w.Owner, w, menuId, "unpublish", PublishRequestTests.NewKey(), null,
+            (await PublicationAsync(w, menuId)).PointerRevision));
 
     public static Task<PublishJobResponse> JobAsync(PublishWorld w, Guid menuId, Guid jobId) =>
         w.Owner.GetJsonAsync<PublishJobResponse>($"/api/menus/{menuId}/publish-jobs/{jobId}", w.Tenant);
@@ -342,13 +367,24 @@ internal static class Publish
         {
             await worker.RelayUntilSentAsync(tenant);
             await RelayDynamoUntilSentAsync(worker, tenant);
-            if (await worker.DrainAsync(QueueNames.Events) + await worker.DrainAsync(QueueNames.Publishing) == 0)
+            if (await worker.DrainAsync(QueueNames.Events, BacklogPolls) + await worker.DrainAsync(QueueNames.Publishing, BacklogPolls) == 0)
             {
                 return;
             }
         }
 
         throw new InvalidOperationException("The tenant's messages did not settle after 15 rounds.");
+    }
+
+    /// <summary>Removes the tenant's items: the outboxes and queues are shared with the other worker tests.</summary>
+    public static async Task PurgeAsync(WorkerHarness worker, Guid tenant)
+    {
+        foreach (var purge in worker.Services.GetServices<ITenantDataPurge>().Where(p => p.ModuleKey is "catalog" or "menus" or "publishing"))
+        {
+            while (await purge.PurgeAsync(tenant, Ct) > 0)
+            {
+            }
+        }
     }
 
     private static async Task<bool> HasUnsentDynamoOutboxAsync(Guid tenant)
