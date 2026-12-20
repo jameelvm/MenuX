@@ -6,6 +6,7 @@ using MenuX.Infrastructure.Tenancy;
 using MenuX.Infrastructure.Web;
 using MenuX.Menus.Domain;
 using MenuX.Menus.Infrastructure;
+using MenuX.Publishing.Contracts;
 using MenuX.Tenancy.Contracts;
 
 namespace MenuX.Menus.Application;
@@ -18,7 +19,8 @@ namespace MenuX.Menus.Application;
 /// them (PUB-4). A stale <c>draftVersion</c> returns a conflict with the current version (T9, D4-3).
 /// </summary>
 public sealed class MenuService(
-    MenuStore store, MenuProfileProvider profiles, ITenantContext tenant, IAuditLog audit, ICatalogApi catalog, ITenancyApi tenancy)
+    MenuStore store, MenuProfileProvider profiles, ITenantContext tenant, IAuditLog audit, ICatalogApi catalog, ITenancyApi tenancy,
+    IMenuPublicationApi publication)
 {
     public async Task<IReadOnlyList<MenuHeader>> ListAsync(string status, CancellationToken ct)
     {
@@ -155,10 +157,23 @@ public sealed class MenuService(
             return Task.FromResult(v.IsValid ? Change.Of(draft.Header with { Schedule = schedule }) : null);
         }, ct);
 
+    /// <summary>
+    /// Archives or restores a menu. A live menu, or one with an active publishing job, can't be archived (D6-6): right
+    /// before the write, Publishing checks this and closes the draft version for new publish and rollback requests.
+    /// </summary>
     public Task<MenuResult<MenuDraft>> SetStatusAsync(Guid menuId, long? draftVersion, string status, CancellationToken ct) =>
         ChangeAsync(menuId, draftVersion, status == MenuStatus.Archived ? "menu.archived" : "menu.restored",
             (draft, _, _) => Task.FromResult<Change?>(draft.Header.Status == status ? Change.Nothing : Change.Of(draft.Header with { Status = status })),
-            ct, allowArchived: true);
+            ct, allowArchived: true, beforeCommit: status == MenuStatus.Archived ? version => CloseForArchiveAsync(menuId, version, ct) : null);
+
+    private async Task<MenuOutcome?> CloseForArchiveAsync(Guid menuId, long draftVersion, CancellationToken ct) =>
+        await publication.TryCloseForArchiveAsync(menuId, draftVersion, ct).ConfigureAwait(false) switch
+        {
+            MenuArchiveDecision.Allowed => null,
+            MenuArchiveDecision.Live => MenuOutcome.Live,
+            MenuArchiveDecision.JobActive => MenuOutcome.PublishingInProgress,
+            _ => MenuOutcome.Unavailable,
+        };
 
     // ---------------------------------------------------------------- sections
 
@@ -362,17 +377,18 @@ public sealed class MenuService(
     /// Every menu change. Answer order (D5-8, product owner 2026-12-12): 404 menu not found → 403 outside the
     /// member's location scope (the menu's current locations, then <paramref name="authorize"/> for the
     /// requested state) → 400 invalid request (a missing section or item is 404 here, after the scope check) →
-    /// 409 stale <c>draftVersion</c>. Nothing is written and nothing audited unless every check passes.
+    /// 409 stale <c>draftVersion</c> → <paramref name="beforeCommit"/>'s refusal for the version about to be changed.
+    /// Nothing is written and nothing audited unless every check passes.
     /// </summary>
     private async Task<MenuResult<MenuDraft>> ChangeAsync(
         Guid menuId, long? draftVersion, string auditAction, Func<MenuDraft, MenuValidator, TenantProfile, Task<Change?>> plan, CancellationToken ct,
-        bool allowArchived = false, Func<bool>? authorize = null)
+        bool allowArchived = false, Func<bool>? authorize = null, Func<long, Task<MenuOutcome?>>? beforeCommit = null)
     {
         // R1 (D5-16): a transient transaction conflict (the catalog or publication handler writing the header at
         // the same moment) is not an editor conflict. Retry the whole change with a fresh read; then 503.
         for (var attempt = 1; attempt <= MaxCommitAttempts; attempt++)
         {
-            var result = await TryChangeAsync(menuId, draftVersion, auditAction, plan, allowArchived, authorize, ct).ConfigureAwait(false);
+            var result = await TryChangeAsync(menuId, draftVersion, auditAction, plan, allowArchived, authorize, beforeCommit, ct).ConfigureAwait(false);
             if (result is not null)
             {
                 return result;
@@ -388,7 +404,7 @@ public sealed class MenuService(
     /// <summary>One attempt of <see cref="ChangeAsync"/>; null = transient conflict, try again with a fresh read.</summary>
     private async Task<MenuResult<MenuDraft>?> TryChangeAsync(
         Guid menuId, long? draftVersion, string auditAction, Func<MenuDraft, MenuValidator, TenantProfile, Task<Change?>> plan,
-        bool allowArchived, Func<bool>? authorize, CancellationToken ct)
+        bool allowArchived, Func<bool>? authorize, Func<long, Task<MenuOutcome?>>? beforeCommit, CancellationToken ct)
     {
         var draft = await store.GetDraftAsync(menuId, ct).ConfigureAwait(false);
         if (draft is null)
@@ -428,6 +444,11 @@ public sealed class MenuService(
         if (change.IsNothing)
         {
             return MenuResult.Ok(draft); // already in that state
+        }
+
+        if (beforeCommit is not null && await beforeCommit(draft.Version).ConfigureAwait(false) is { } refused)
+        {
+            return MenuResult.Refused<MenuDraft>(refused);
         }
 
         var now = DateTimeOffset.UtcNow;

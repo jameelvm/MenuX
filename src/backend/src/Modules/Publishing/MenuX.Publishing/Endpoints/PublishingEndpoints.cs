@@ -15,25 +15,42 @@ namespace MenuX.Publishing.Endpoints;
 /// <summary>Body of <c>POST /menus/{id}/publish</c>.</summary>
 public sealed record PublishRequest(long? ExpectedDraftVersion);
 
-public sealed record PublishErrorResponse(string Code, string Message, Guid? ItemId, Guid? LocationId);
+/// <summary>Body of <c>POST /menus/{id}/rollback</c>: the version to restore and the publication the member saw.</summary>
+public sealed record RollbackRequest(long? PublishNumber, long? ExpectedPointerRevision);
 
-/// <summary>A publish job: COMMITTED once it is the published version, LIVE once every affected location's manifest was rebuilt.</summary>
+/// <summary>Body of <c>POST /menus/{id}/unpublish</c>: the publication the member saw.</summary>
+public sealed record UnpublishRequest(long? ExpectedPointerRevision);
+
+/// <summary><c>ItemName</c> (by language) is set for items of an old version that may not be on the menu any more.</summary>
+public sealed record PublishErrorResponse(
+    string Code, string Message, Guid? ItemId, Guid? LocationId, IReadOnlyDictionary<string, string>? ItemName);
+
+/// <summary>
+/// A PUBLISH, ROLLBACK or UNPUBLISH job: COMMITTED once it took effect, LIVE once every affected location's manifest
+/// was rebuilt. <c>TargetPublishNumber</c> is the version a ROLLBACK restores.
+/// </summary>
 public sealed record PublishJobResponse(
     Guid JobId, Guid MenuId, string Type, string Status, long? DraftVersion, long? PublishNumber, int Attempt,
-    IReadOnlyList<PublishErrorResponse> Errors, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+    IReadOnlyList<PublishErrorResponse> Errors, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, long? TargetPublishNumber)
 {
     public static PublishJobResponse From(PublishJob job) => new(
         job.Id, job.MenuId, job.Type, job.Status, job.DraftVersion, job.PublishNumber, job.Attempt,
-        [.. job.Errors.Select(e => new PublishErrorResponse(e.Code, e.Message, e.ItemId, e.LocationId))], job.CreatedAt, job.UpdatedAt);
+        [.. job.Errors.Select(e => new PublishErrorResponse(e.Code, e.Message, e.ItemId, e.LocationId, e.ItemName))], job.CreatedAt, job.UpdatedAt,
+        job.TargetPublishNumber);
 }
 
-/// <summary>The menu's publication: <c>status</c> is NOT_PUBLISHED, LIVE or UNPUBLISHED.</summary>
+/// <summary>
+/// The menu's publication: <c>status</c> is NOT_PUBLISHED, LIVE or UNPUBLISHED (then <c>publishedAt</c>/<c>publishedBy</c>
+/// are the unpublish). Send <c>pointerRevision</c> with a rollback or unpublish; <c>rolledBackTo</c> is the version a
+/// rollback restored.
+/// </summary>
 public sealed record PublicationResponse(
     Guid MenuId, string Status, long? PublishNumber, long? SourceDraftVersion, IReadOnlyList<Guid> LocationIds,
-    DateTimeOffset? PublishedAt, Guid? PublishedBy, Guid? ActiveJobId);
+    DateTimeOffset? PublishedAt, Guid? PublishedBy, Guid? ActiveJobId, long? PointerRevision, long? RolledBackTo);
 
 public sealed record PublishedVersionResponse(
-    long PublishNumber, long SourceDraftVersion, IReadOnlyList<Guid> LocationIds, int ItemCount, DateTimeOffset PublishedAt, Guid PublishedBy);
+    long PublishNumber, long SourceDraftVersion, IReadOnlyList<Guid> LocationIds, int ItemCount, DateTimeOffset PublishedAt, Guid PublishedBy,
+    long? RolledBackTo);
 
 public sealed record PublishedVersionListResponse(IReadOnlyList<PublishedVersionResponse> Versions, string? NextCursor);
 
@@ -56,6 +73,16 @@ public static class PublishingEndpoints
             .Produces<PublishJobResponse>(StatusCodes.Status202Accepted).Produces<PublishJobResponse>()
             .ProducesValidationProblem().ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        menus.MapPost("/rollback", RollbackAsync).RequirePermission(Permissions.MenuPublish)
+            .WithName("RollBackMenu").WithSummary("Make an earlier published version live again, as a new version (header Idempotency-Key; 202 new job, 200 existing job)")
+            .Produces<PublishJobResponse>(StatusCodes.Status202Accepted).Produces<PublishJobResponse>()
+            .ProducesValidationProblem().ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        menus.MapPost("/unpublish", UnpublishAsync).RequirePermission(Permissions.MenuPublish)
+            .WithName("UnpublishMenu").WithSummary("Take the menu offline at every location (header Idempotency-Key; 202 new job, 200 existing job)")
+            .Produces<PublishJobResponse>(StatusCodes.Status202Accepted).Produces<PublishJobResponse>()
+            .ProducesValidationProblem().ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         menus.MapGet("/publication", PublicationAsync).RequireTenant()
             .WithName("GetMenuPublication").WithSummary("What is published for the menu, and the active job if any")
             .Produces<PublicationResponse>();
@@ -69,34 +96,50 @@ public static class PublishingEndpoints
     }
 
     private static async Task<IResult> PublishAsync(
-        Guid menuId, [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey, PublishRequest? request, PublishRequestService publishing, CancellationToken ct)
+        Guid menuId, [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey, PublishRequest? request, PublishRequestService publishing, CancellationToken ct) =>
+        ToHttp(await publishing.RequestAsync(menuId, idempotencyKey, request?.ExpectedDraftVersion, ct));
+
+    private static async Task<IResult> RollbackAsync(
+        Guid menuId, [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey, RollbackRequest? request, PublishRequestService publishing, CancellationToken ct) =>
+        ToHttp(await publishing.RequestRollbackAsync(menuId, idempotencyKey, request?.PublishNumber, request?.ExpectedPointerRevision, ct));
+
+    private static async Task<IResult> UnpublishAsync(
+        Guid menuId, [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey, UnpublishRequest? request, PublishRequestService publishing, CancellationToken ct) =>
+        ToHttp(await publishing.RequestUnpublishAsync(menuId, idempotencyKey, request?.ExpectedPointerRevision, ct));
+
+    private static IResult ToHttp(PublishRequestResult result) => result.Outcome switch
     {
-        var result = await publishing.RequestAsync(menuId, idempotencyKey, request?.ExpectedDraftVersion, ct);
-        return result.Outcome switch
-        {
-            PublishRequestOutcome.Accepted => Results.Json(PublishJobResponse.From(result.Job!), statusCode: StatusCodes.Status202Accepted),
-            PublishRequestOutcome.Existing => Results.Ok(PublishJobResponse.From(result.Job!)),
-            PublishRequestOutcome.Invalid => Results.ValidationProblem(result.Errors!),
-            PublishRequestOutcome.KeyReused => Problem(StatusCodes.Status422UnprocessableEntity, "idempotency_key_reused",
-                "This Idempotency-Key was already used for a different request. Use a new key."),
-            PublishRequestOutcome.NotFound => Results.NotFound(),
-            PublishRequestOutcome.Forbidden => Results.Problem(statusCode: StatusCodes.Status403Forbidden,
-                title: "This menu is, or would be, offered at locations outside your access."),
-            PublishRequestOutcome.TenantNotActive => Problem(StatusCodes.Status403Forbidden, "tenant_not_active",
-                "This business isn't active, so menus can't be published."),
-            PublishRequestOutcome.TenantStatusUnavailable => Problem(StatusCodes.Status503ServiceUnavailable, "tenant_status_unavailable",
-                "Publishing is temporarily unavailable. Nothing was published; please try again."),
-            PublishRequestOutcome.VersionConflict => Problem(StatusCodes.Status409Conflict, "version_conflict",
-                "This menu was changed since you opened it. Reload to review the latest version before publishing.",
-                new() { ["currentVersion"] = result.CurrentVersion }),
-            PublishRequestOutcome.InProgress => Problem(StatusCodes.Status409Conflict, "publishing_in_progress",
-                "This menu is already being published or changed. Wait for it to finish, then try again.",
-                new() { ["activeJobId"] = result.ActiveJobId }),
-            PublishRequestOutcome.Unavailable => Problem(StatusCodes.Status503ServiceUnavailable, "publish_busy",
-                "The menu is busy. Nothing was published; please try again."),
-            _ => throw new InvalidOperationException($"Unhandled outcome {result.Outcome}."),
-        };
-    }
+        PublishRequestOutcome.Accepted => Results.Json(PublishJobResponse.From(result.Job!), statusCode: StatusCodes.Status202Accepted),
+        PublishRequestOutcome.Existing => Results.Ok(PublishJobResponse.From(result.Job!)),
+        PublishRequestOutcome.Invalid => Results.ValidationProblem(result.Errors!),
+        PublishRequestOutcome.KeyReused => Problem(StatusCodes.Status422UnprocessableEntity, "idempotency_key_reused",
+            "This Idempotency-Key was already used for a different request. Use a new key."),
+        PublishRequestOutcome.NotFound => Results.NotFound(),
+        PublishRequestOutcome.Forbidden => Results.Problem(statusCode: StatusCodes.Status403Forbidden,
+            title: "This menu is, or would be, offered at locations outside your access."),
+        PublishRequestOutcome.TenantNotActive => Problem(StatusCodes.Status403Forbidden, "tenant_not_active",
+            "This business isn't active, so its menus can't be published or changed."),
+        PublishRequestOutcome.TenantStatusUnavailable => Problem(StatusCodes.Status503ServiceUnavailable, "tenant_status_unavailable",
+            "Publishing is temporarily unavailable. Nothing was changed; please try again."),
+        PublishRequestOutcome.VersionConflict => Problem(StatusCodes.Status409Conflict, "version_conflict",
+            "This menu was changed since you opened it. Reload to review the latest version before publishing.",
+            new() { ["currentVersion"] = result.CurrentVersion }),
+        PublishRequestOutcome.InProgress => Problem(StatusCodes.Status409Conflict, "publishing_in_progress",
+            "This menu is already being published or changed. Wait for it to finish, then try again.",
+            new() { ["activeJobId"] = result.ActiveJobId }),
+        PublishRequestOutcome.Unavailable => Problem(StatusCodes.Status503ServiceUnavailable, "publish_busy",
+            "The menu is busy. Nothing was changed; please try again."),
+        PublishRequestOutcome.VersionNotFound => Problem(StatusCodes.Status404NotFound, "version_not_found",
+            "This menu has no published version with that number."),
+        PublishRequestOutcome.PublicationChanged => Problem(StatusCodes.Status409Conflict, "publication_changed",
+            "What is live for this menu changed since you opened it. Reload to see the current version first.",
+            new() { ["currentPointerRevision"] = result.CurrentRevision }),
+        PublishRequestOutcome.NotLive => Problem(StatusCodes.Status409Conflict, "menu_not_live", "This menu isn't live, so there is nothing to take offline."),
+        PublishRequestOutcome.AlreadyLive => Problem(StatusCodes.Status409Conflict, "version_already_live", "Guests already see this version."),
+        PublishRequestOutcome.BeingArchived => Problem(StatusCodes.Status409Conflict, "menu_being_archived",
+            "This menu is being archived. Reload to see its state. If it isn't archived, archive it again or save a change first."),
+        _ => throw new InvalidOperationException($"Unhandled outcome {result.Outcome}."),
+    };
 
     private static async Task<IResult> PublicationAsync(Guid menuId, IMenuPublishSourceApi menus, PublishingStore store, CancellationToken ct)
     {
@@ -109,9 +152,9 @@ public static class PublishingEndpoints
 
         var active = await store.GetActiveJobAsync(menuId, ct);
         return Results.Ok(current is null
-            ? new PublicationResponse(menuId, "NOT_PUBLISHED", null, null, [], null, null, active?.JobId)
+            ? new PublicationResponse(menuId, "NOT_PUBLISHED", null, null, [], null, null, active?.JobId, null, null)
             : new PublicationResponse(menuId, current.Status, current.PublishNumber, current.SourceDraftVersion, current.LocationIds,
-                current.PublishedAt, current.PublishedBy, active?.JobId));
+                current.PublishedAt, current.PublishedBy, active?.JobId, current.PointerRevision, current.RolledBackTo));
     }
 
     private static async Task<IResult> JobAsync(Guid menuId, Guid jobId, PublishingStore store, CancellationToken ct) =>
@@ -139,7 +182,7 @@ public static class PublishingEndpoints
 
         var (versions, next) = await store.ListVersionsAsync(menuId, before, int.Parse(VersionsPageSize, CultureInfo.InvariantCulture), ct);
         return Results.Ok(new PublishedVersionListResponse(
-            [.. versions.Select(v => new PublishedVersionResponse(v.PublishNumber, v.SourceDraftVersion, v.LocationIds, v.ItemCount, v.PublishedAt, v.PublishedBy))],
+            [.. versions.Select(v => new PublishedVersionResponse(v.PublishNumber, v.SourceDraftVersion, v.LocationIds, v.ItemCount, v.PublishedAt, v.PublishedBy, v.RolledBackTo))],
             next?.ToString(CultureInfo.InvariantCulture)));
     }
 

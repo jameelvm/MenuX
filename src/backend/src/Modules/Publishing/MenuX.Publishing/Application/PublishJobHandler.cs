@@ -79,8 +79,8 @@ internal static class PublishFaults
 }
 
 /// <summary>
-/// The PUBLISH job (doc 04 §4.1 steps 3–6; ADR-10; D5-2, D5-10, D5-11, D5-13, D5-18). Idempotent through conditional
-/// transitions (no inbox): claim with a new <c>leaseToken</c>; every later job write is conditional on it, so a worker
+/// The PUBLISH, ROLLBACK and UNPUBLISH jobs (doc 04 §4.1 steps 3–6; ADR-10; D5-2, D5-10, D5-11, D5-13, D5-18, D6).
+/// Idempotent through conditional transitions (no inbox): claim with a new <c>leaseToken</c>; every later job write is conditional on it, so a worker
 /// whose lease expired and was taken over can't change or commit the job. Runs for any tenant status, so a job of a
 /// tenant that isn't active ends FAILED <c>tenant_not_active</c> instead of keeping the menu locked.
 /// <list type="bullet">
@@ -154,7 +154,9 @@ internal sealed partial class PublishJobHandler(
         var current = await store.GetCurrentAsync(job.MenuId, cancellationToken).ConfigureAwait(false);
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var leaseUntil = now + Options.LeaseDuration;
-        var expectedRevision = current?.PointerRevision ?? 0;
+
+        // A rollback or unpublish keeps the revision its request was checked against (D6-1).
+        var expectedRevision = job.Type == JobTypes.Publish ? current?.PointerRevision ?? 0 : job.ExpectedRevision!.Value;
         if (!await store.TryClaimAsync(job, WorkerName, token, now, leaseUntil, expectedRevision, Options.MaxAttempts, cancellationToken).ConfigureAwait(false))
         {
             var latest = await store.GetJobAsync(job.MenuId, job.Id, cancellationToken).ConfigureAwait(false);
@@ -202,10 +204,9 @@ internal sealed partial class PublishJobHandler(
     private async Task RunAsync(PublishJob job, Lease lease, PublicationPointer? current, CancellationToken ct)
     {
         await observer.OnStepAsync(PublishJobStep.AfterClaim, job.Id, ct).ConfigureAwait(false);
-        var tenantId = store.TenantId;
 
         // Fail early for a tenant that isn't active (the commit fence checks again under the lock).
-        var status = await tenancy.GetTenantStatusAsync(tenantId, ct).ConfigureAwait(false);
+        var status = await tenancy.GetTenantStatusAsync(store.TenantId, ct).ConfigureAwait(false);
         if (status?.Status != TenantStatuses.Active)
         {
             await FinishAsync(job, lease, JobStatuses.Failed, [new(PublishErrorCodes.TenantNotActive, FinalMessage(PublishErrorCodes.TenantNotActive))], ct)
@@ -213,6 +214,100 @@ internal sealed partial class PublishJobHandler(
             return;
         }
 
+        await (job.Type switch
+        {
+            JobTypes.Publish => RunPublishAsync(job, lease, current, ct),
+            JobTypes.Rollback => RunRollbackAsync(job, lease, current, ct),
+            JobTypes.Unpublish => RunUnpublishAsync(job, lease, current, ct),
+            _ => throw new InvalidOperationException($"Unknown job type {job.Type}."),
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// ROLLBACK (D6): commits the stored content, schedule and locations of <c>VER#k</c> as a <b>new</b> version. The
+    /// snapshot file already exists (content-addressed), so nothing is uploaded and no old version is written. The
+    /// photos are checked last, right before the commit.
+    /// </summary>
+    private async Task RunRollbackAsync(PublishJob job, Lease lease, PublicationPointer? current, CancellationToken ct)
+    {
+        if (current is null || current.PointerRevision != job.ExpectedRevision)
+        {
+            await FailAsync(job, lease, PublishErrorCodes.PublicationChanged, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var version = await store.GetVersionAsync(job.MenuId, job.TargetPublishNumber!.Value, ct).ConfigureAwait(false);
+        var content = version is null ? null : await snapshots.GetAsync(version.SnapshotKey, ct).ConfigureAwait(false);
+        if (content is null || !StoredSnapshot.Matches(content, version!.Checksum))
+        {
+            await FailAsync(job, lease, PublishErrorCodes.VersionUnavailable, ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (await TooManyLocationsAsync(job, lease, version.LocationIds, current.LocationIds, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await observer.OnStepAsync(PublishJobStep.BeforeCommit, job.Id, ct).ConfigureAwait(false);
+        await RenewIfDueAsync(job, lease, ct).ConfigureAwait(false);
+        var photos = StoredSnapshot.Photos(content);
+        var ready = await media.GetReadyImagesAsync([.. photos.Select(p => p.AssetId).Distinct()], ct).ConfigureAwait(false);
+        if (StoredSnapshot.MissingPhotos(photos, ready) is { Count: > 0 } missing)
+        {
+            await FinishAsync(job, lease, JobStatuses.Failed, missing, ct).ConfigureAwait(false);
+            return;
+        }
+
+        await CommitOnceAsync(job, lease, new PublishCommit(
+            current.PointerRevision, current.PublishNumber + 1,
+            new CommitContent(version.SnapshotKey, version.Checksum, version.SourceDraftVersion, version.SourceChangeSeq, version.Schedule, version.ItemCount),
+            [.. version.LocationIds.Distinct()], current.LocationIds, clock.GetUtcNow(), RolledBackTo: version.PublishNumber), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>UNPUBLISH: <c>CURRENT</c> → UNPUBLISHED with no locations; every location it was live at is rebuilt without it.</summary>
+    private async Task RunUnpublishAsync(PublishJob job, Lease lease, PublicationPointer? current, CancellationToken ct)
+    {
+        if (current is not { Status: PointerStatuses.Live } || current.PointerRevision != job.ExpectedRevision)
+        {
+            await FailAsync(job, lease, PublishErrorCodes.PublicationChanged, ct).ConfigureAwait(false);
+            return;
+        }
+
+        await observer.OnStepAsync(PublishJobStep.BeforeCommit, job.Id, ct).ConfigureAwait(false);
+        await RenewIfDueAsync(job, lease, ct).ConfigureAwait(false);
+        await CommitOnceAsync(job, lease, new PublishCommit(
+            current.PointerRevision, current.PublishNumber + 1, Content: null, [], current.LocationIds, clock.GetUtcNow()), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>A rollback or unpublish is for one publication only: if <c>CURRENT</c> moved, it fails instead of trying again.</summary>
+    private async Task CommitOnceAsync(PublishJob job, Lease lease, PublishCommit commit, CancellationToken ct)
+    {
+        if (await CommitAsync(job, lease, commit, ct).ConfigureAwait(false) == CommitAttempt.RevisionChanged)
+        {
+            await FailAsync(job, lease, PublishErrorCodes.PublicationChanged, ct).ConfigureAwait(false);
+        }
+    }
+
+    private Task FailAsync(PublishJob job, Lease lease, string code, CancellationToken ct) =>
+        FinishAsync(job, lease, JobStatuses.Failed, [new(code, FinalMessage(code))], ct);
+
+    /// <summary>[D] F4 limits a menu to 90 locations; a commit also rewrites the locations it leaves (P9). True if the job was ended for it.</summary>
+    private async Task<bool> TooManyLocationsAsync(PublishJob job, Lease lease, IReadOnlyList<Guid> next, IReadOnlyList<Guid> previous, CancellationToken ct)
+    {
+        if (next.Union(previous).Count() + PublishingStore.CommitFixedItems <= DynamoItemWriter.MaxTransactionItems)
+        {
+            return false;
+        }
+
+        await FinishAsync(job, lease, JobStatuses.Failed,
+            [new(PublishErrorCodes.TooManyLocations, "Too many locations change at once. Change fewer locations, publish, then change the rest.")], ct)
+            .ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task RunPublishAsync(PublishJob job, Lease lease, PublicationPointer? current, CancellationToken ct)
+    {
         // D5-2/D5-16: one consistent draft state; sourceChangeSeq stored before any catalog read.
         var read = await menus.ReadForPublishAsync(job.MenuId, ct).ConfigureAwait(false);
         if (read.Outcome == MenuPublishSourceOutcome.Unstable)
@@ -244,12 +339,8 @@ internal sealed partial class PublishJobHandler(
         for (var pass = 1; ; pass++)
         {
             var previous = current?.LocationIds ?? [];
-            if (source.LocationIds.Union(previous).Count() + PublishingStore.CommitFixedItems > DynamoItemWriter.MaxTransactionItems)
+            if (await TooManyLocationsAsync(job, lease, source.LocationIds, previous, ct).ConfigureAwait(false))
             {
-                // [D] F4 limits a menu to 90 locations; a commit also rewrites the locations it leaves (P9).
-                await FinishAsync(job, lease, JobStatuses.Failed,
-                    [new(PublishErrorCodes.TooManyLocations, "Too many locations change at once. Change fewer locations, publish, then change the rest.")], ct)
-                    .ConfigureAwait(false);
                 return;
             }
 
@@ -262,14 +353,15 @@ internal sealed partial class PublishJobHandler(
 
             await RenewIfDueAsync(job, lease, ct).ConfigureAwait(false);
             await observer.OnStepAsync(PublishJobStep.BeforeSnapshotPut, job.Id, ct).ConfigureAwait(false);
-            var key = await snapshots.PutAsync(tenantId, snapshot.Hash!, snapshot.Content!, ct).ConfigureAwait(false);
+            var key = await snapshots.PutAsync(store.TenantId, snapshot.Hash!, snapshot.Content!, ct).ConfigureAwait(false);
             await observer.OnStepAsync(PublishJobStep.BeforeCommit, job.Id, ct).ConfigureAwait(false);
             await RenewIfDueAsync(job, lease, ct).ConfigureAwait(false);
 
             var expected = current?.PointerRevision ?? 0;
             var commit = new PublishCommit(
-                expected, (current?.PublishNumber ?? 0) + 1, key, snapshot.Hash!, source.SourceChangeSeq,
-                [.. source.LocationIds.Distinct()], previous, schedule, snapshot.ItemCount, clock.GetUtcNow());
+                expected, (current?.PublishNumber ?? 0) + 1,
+                new CommitContent(key, snapshot.Hash!, job.DraftVersion!.Value, source.SourceChangeSeq, schedule, snapshot.ItemCount),
+                [.. source.LocationIds.Distinct()], previous, clock.GetUtcNow());
             var outcome = await CommitAsync(job with { ExpectedRevision = expected }, lease, commit, ct).ConfigureAwait(false);
             if (outcome != CommitAttempt.RevisionChanged)
             {
@@ -497,9 +589,10 @@ internal sealed partial class PublishJobHandler(
 
     private static string FinalMessage(string code) => code switch
     {
-        PublishErrorCodes.TenantNotActive => "This business isn't active, so the menu wasn't published.",
+        PublishErrorCodes.TenantNotActive => "This business isn't active, so nothing was published or changed.",
         PublishErrorCodes.TenantStatusUnverified => "Publishing couldn't confirm that this business is active. Please try again.",
-        PublishErrorCodes.PublicationChanged => "The menu's publication changed while publishing. Please try again.",
+        PublishErrorCodes.PublicationChanged => "What is live for this menu changed in the meantime. Check the current version and try again.",
+        PublishErrorCodes.VersionUnavailable => "The stored content of that version is no longer available, so it can't be restored.",
         _ => "Publishing failed after several attempts. Please try again.",
     };
 

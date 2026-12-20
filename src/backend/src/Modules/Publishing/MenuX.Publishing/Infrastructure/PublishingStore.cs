@@ -14,10 +14,17 @@ namespace MenuX.Publishing.Infrastructure;
 /// <summary>The job message on the <c>publishing</c> queue (identifiers only, ADR-18 §4).</summary>
 public sealed record PublishJobRequestedMessage(Guid MenuId, Guid JobId);
 
-/// <summary>What a PUBLISH commit writes (P9).</summary>
+/// <summary>
+/// What a commit writes (P9). PUBLISH: the new snapshot and draft version. ROLLBACK: the values of the restored
+/// <c>VER#k</c>, with <paramref name="RolledBackTo"/> = k. UNPUBLISH: no <paramref name="Content"/>, no locations.
+/// </summary>
 public sealed record PublishCommit(
-    long ExpectedRevision, long PublishNumber, string SnapshotKey, string Checksum, long SourceChangeSeq,
-    IReadOnlyList<Guid> LocationIds, IReadOnlyList<Guid> PreviousLocationIds, string? Schedule, int ItemCount, DateTimeOffset Now);
+    long ExpectedRevision, long PublishNumber, CommitContent? Content,
+    IReadOnlyList<Guid> LocationIds, IReadOnlyList<Guid> PreviousLocationIds, DateTimeOffset Now, long? RolledBackTo = null);
+
+/// <summary>The published content of a PUBLISH or ROLLBACK commit.</summary>
+public sealed record CommitContent(
+    string SnapshotKey, string Checksum, long SourceDraftVersion, long SourceChangeSeq, string? Schedule, int ItemCount);
 
 /// <summary>
 /// Publishing persistence (doc 07 §3.3, patterns P4, P5, P8, P9). Keys always come from
@@ -34,6 +41,11 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
 
     private const string CurrentSk = "CURRENT";
     private const string ActiveJobSk = "ACTIVEJOB";
+    private const string ArchiveGuardSk = "ARCHIVEGUARD";
+    private const int ArchiveAttempts = 3;
+
+    /// <summary>Attributes of <c>CURRENT</c> that a commit removes when it doesn't set them.</summary>
+    private static readonly string[] OptionalPointerFields = ["schedule", "rolledBackTo"];
     private const string JobPrefix = "JOB";
     private const string VersionPrefix = "VER";
     private const string IdempotencyPrefix = "IDEMP";
@@ -54,7 +66,7 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
 
     public async Task<ActiveJobLock?> GetActiveJobAsync(Guid menuId, CancellationToken ct) =>
         await GetAsync(ActiveJobKey(menuId), ct).ConfigureAwait(false) is { } item
-            ? new ActiveJobLock(Guid.Parse(item["jobId"].S), item["type"].S, OptionalLong(item, "draftVersion"))
+            ? new ActiveJobLock(Guid.Parse(item["jobId"].S), item["type"].S, OptionalLong(item, "draftVersion"), OptionalLong(item, "targetPublishNumber"))
             : null;
 
     public async Task<PublishJob?> GetJobAsync(Guid menuId, Guid jobId, CancellationToken ct) =>
@@ -63,9 +75,13 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
     public async Task<IdempotencyRecord?> GetIdempotencyAsync(Guid menuId, string key, CancellationToken ct) =>
         await GetAsync(IdempotencyKey(menuId, key), ct).ConfigureAwait(false) is { } item
             ? new IdempotencyRecord(
-                Guid.Parse(item["jobId"].S), Guid.Parse(item["userId"].S), Long(item["draftVersion"]), item["requestHash"].S,
+                Guid.Parse(item["jobId"].S), Guid.Parse(item["userId"].S), OptionalLong(item, "draftVersion"), item["requestHash"].S,
                 DateTimeOffset.FromUnixTimeMilliseconds(Long(item["expiresAt"])))
             : null;
+
+    /// <summary>P4: one published version.</summary>
+    public async Task<PublishedVersion?> GetVersionAsync(Guid menuId, long publishNumber, CancellationToken ct) =>
+        await GetAsync(VersionKey(menuId, publishNumber), ct).ConfigureAwait(false) is { } item ? ToVersion(item) : null;
 
     /// <summary>P5: published versions, newest first, one page; the cursor is the last returned publish number.</summary>
     public async Task<(IReadOnlyList<PublishedVersion> Versions, long? Next)> ListVersionsAsync(Guid menuId, long? before, int pageSize, CancellationToken ct)
@@ -102,51 +118,131 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
 
     /// <summary>
     /// The request transaction, in this order: Put <c>ACTIVEJOB</c> (<c>attribute_not_exists</c>), Put
-    /// <c>JOB#</c>, Put <c>IDEMP#</c> (<see cref="IdempotencyPut"/>), Put the outbox job message. Throws
-    /// <see cref="TransactionCanceledException"/> whose reasons follow this order.
+    /// <c>JOB#</c>, Put <c>IDEMP#</c> (<see cref="IdempotencyPut"/>), Put the outbox job message, then one check:
+    /// <list type="bullet">
+    /// <item>ROLLBACK, UNPUBLISH: <c>CURRENT.pointerRevision</c> is the job's <c>ExpectedRevision</c> (D6-1);</item>
+    /// <item>PUBLISH, ROLLBACK, last: no archive closed the menu at <paramref name="openAtDraftVersion"/> or a newer draft
+    /// version (<see cref="TryCloseForArchiveAsync"/>, D6-6). An unpublish is always allowed.</item>
+    /// </list>
+    /// Throws <see cref="TransactionCanceledException"/> whose reasons follow this order.
     /// </summary>
-    public Task RequestPublishAsync(PublishJob job, string idempotencyKey, string requestHash, DateTimeOffset now, CancellationToken ct) =>
-        writer.TransactAsync(
+    public Task RequestJobAsync(PublishJob job, string idempotencyKey, string requestHash, long? openAtDraftVersion, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var activeJob = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        {
+            ["entity"] = new("ACTIVEJOB"),
+            ["jobId"] = new(job.Id.ToString("D")),
+            ["type"] = new(job.Type),
+            ["createdAt"] = Iso(now),
+        };
+        SetOptional(activeJob, "draftVersion", job.DraftVersion);
+        SetOptional(activeJob, "targetPublishNumber", job.TargetPublishNumber);
+        List<DynamoWrite> writes =
         [
-            writer.Create(PublishingTable.Name, ActiveJobKey(job.MenuId), new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
-            {
-                ["entity"] = new("ACTIVEJOB"),
-                ["jobId"] = new(job.Id.ToString("D")),
-                ["type"] = new(job.Type),
-                ["draftVersion"] = Number(job.DraftVersion!.Value),
-                ["createdAt"] = Iso(now),
-            }),
+            writer.Create(PublishingTable.Name, ActiveJobKey(job.MenuId), activeJob),
             writer.Create(PublishingTable.Name, JobKey(job.MenuId, job.Id), JobAttributes(job)),
-            IdempotencyPut(job.MenuId, idempotencyKey, job.Id, job.RequestedBy, job.DraftVersion!.Value, requestHash, now),
+            IdempotencyPut(job.MenuId, idempotencyKey, job.Id, job.RequestedBy, job.DraftVersion, requestHash, now),
             DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(
                 QueueNames.Publishing, MessagePublishJobRequested, TenantId, new PublishJobRequestedMessage(job.MenuId, job.Id))),
-        ], cancellationToken: ct);
+        ];
+        if (job.ExpectedRevision is long revision)
+        {
+            writes.Add(writer.ConditionCheck(PublishingTable.Name, CurrentKey(job.MenuId), AtRevision(revision)));
+        }
+
+        if (openAtDraftVersion is long version)
+        {
+            writes.Add(writer.ConditionCheck(PublishingTable.Name, ArchiveGuardKey(job.MenuId), new DynamoCondition(
+                "attribute_not_exists(#pk) OR #closed < :version",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["#pk"] = DynamoKeys.Pk, ["#closed"] = "closedDraftVersion" },
+                new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":version"] = Number(version) })));
+        }
+
+        return writer.TransactAsync(writes, cancellationToken: ct);
+    }
 
     /// <summary>
-    /// A joined request (D5-18): stores the new key for the active job of the same type and draft version, with
+    /// D6-6, one transaction: <c>ARCHIVEGUARD.closedDraftVersion</c> = <paramref name="draftVersion"/>, which publish and
+    /// rollback requests check, only while <c>CURRENT</c> isn't LIVE and <c>ACTIVEJOB</c> doesn't exist. The version only
+    /// grows, so a slower archive can't reopen what a newer one closed.
+    /// </summary>
+    public async Task<MenuArchiveDecision> TryCloseForArchiveAsync(Guid menuId, long draftVersion, CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= ArchiveAttempts; attempt++)
+        {
+            var guard = await GetAsync(ArchiveGuardKey(menuId), ct).ConfigureAwait(false);
+            var close = guard is null
+                ? writer.Create(PublishingTable.Name, ArchiveGuardKey(menuId), new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+                {
+                    ["entity"] = new("ARCHIVEGUARD"),
+                    ["closedDraftVersion"] = Number(draftVersion),
+                })
+                : writer.Update(PublishingTable.Name, ArchiveGuardKey(menuId),
+                    new DynamoUpdate().Set("closedDraftVersion", Number(Math.Max(draftVersion, Long(guard["closedDraftVersion"])))),
+                    condition: new DynamoCondition(
+                        "#closed = :seen",
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["#closed"] = "closedDraftVersion" },
+                        new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":seen"] = guard["closedDraftVersion"] }));
+            try
+            {
+                await writer.TransactAsync(
+                [
+                    close,
+                    writer.ConditionCheck(PublishingTable.Name, CurrentKey(menuId), new DynamoCondition(
+                        "attribute_not_exists(#pk) OR #st <> :live",
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["#pk"] = DynamoKeys.Pk, ["#st"] = "status" },
+                        new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":live"] = new(PointerStatuses.Live) })),
+                    writer.ConditionCheck(PublishingTable.Name, ActiveJobKey(menuId), new DynamoCondition(
+                        "attribute_not_exists(#pk)", new Dictionary<string, string>(StringComparer.Ordinal) { ["#pk"] = DynamoKeys.Pk })),
+                ], cancellationToken: ct).ConfigureAwait(false);
+                return MenuArchiveDecision.Allowed;
+            }
+            catch (TransactionCanceledException e)
+            {
+                if (ConditionFailed(e, 2))
+                {
+                    return MenuArchiveDecision.JobActive;
+                }
+
+                if (ConditionFailed(e, 1))
+                {
+                    return MenuArchiveDecision.Live;
+                }
+
+                // Another archive or a request wrote at the same moment: look again.
+            }
+        }
+
+        return MenuArchiveDecision.Busy;
+    }
+
+    /// <summary>
+    /// A joined request (D5-18): stores the new key for the active job of the same type, draft version and target, with
     /// the same condition as in the request transaction. Throws <see cref="ConditionalCheckFailedException"/>
     /// if an unexpired record for the key exists (a concurrent request with the same key).
     /// </summary>
-    public Task StoreJoinedKeyAsync(Guid menuId, string idempotencyKey, Guid jobId, Guid userId, long draftVersion, string requestHash, DateTimeOffset now, CancellationToken ct) =>
+    public Task StoreJoinedKeyAsync(Guid menuId, string idempotencyKey, Guid jobId, Guid userId, long? draftVersion, string requestHash, DateTimeOffset now, CancellationToken ct) =>
         writer.ExecuteAsync(IdempotencyPut(menuId, idempotencyKey, jobId, userId, draftVersion, requestHash, now), ct);
 
     /// <summary>
     /// <c>attribute_not_exists(PK) OR expiresAt &lt; :now</c>: an expired key is replaced without depending on TTL
     /// deletion (D5-11). <c>ttl</c> only lets DynamoDB remove the item a day after it expired.
     /// </summary>
-    private DynamoWrite IdempotencyPut(Guid menuId, string key, Guid jobId, Guid userId, long draftVersion, string requestHash, DateTimeOffset now)
+    private DynamoWrite IdempotencyPut(Guid menuId, string key, Guid jobId, Guid userId, long? draftVersion, string requestHash, DateTimeOffset now)
     {
         var expires = now + IdempotencyWindow;
-        return writer.Upsert(PublishingTable.Name, IdempotencyKey(menuId, key), new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        var record = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
         {
             ["entity"] = new("IDEMP"),
             ["jobId"] = new(jobId.ToString("D")),
             ["userId"] = new(userId.ToString("D")),
-            ["draftVersion"] = Number(draftVersion),
             ["requestHash"] = new(requestHash),
             ["expiresAt"] = Number(expires.ToUnixTimeMilliseconds()),
             ["ttl"] = Number((expires + TimeSpan.FromDays(1)).ToUnixTimeSeconds()),
-        }, IntentionalUpsert.IdempotencyKey, new DynamoCondition(
+        };
+        SetOptional(record, "draftVersion", draftVersion);
+        return writer.Upsert(PublishingTable.Name, IdempotencyKey(menuId, key), record, IntentionalUpsert.IdempotencyKey, new DynamoCondition(
             "attribute_not_exists(#ipk) OR #iexp < :inow",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["#ipk"] = DynamoKeys.Pk, ["#iexp"] = "expiresAt" },
             new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":inow"] = Number(now.ToUnixTimeMilliseconds()) }));
@@ -255,15 +351,12 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             ReleaseLock(job),
             DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(QueueNames.Events, PublishingEvents.MenuPublishUnchanged, TenantId,
                 new MenuPublishUnchangedEvent(job.MenuId, job.Id, current.PublishNumber, current.PointerRevision, sourceChangeSeq))),
-            writer.ConditionCheck(PublishingTable.Name, CurrentKey(job.MenuId), new DynamoCondition(
-                "#rev = :rev",
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["#rev"] = "pointerRevision" },
-                new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":rev"] = Number(current.PointerRevision) })),
+            writer.ConditionCheck(PublishingTable.Name, CurrentKey(job.MenuId), AtRevision(current.PointerRevision)),
         ], cancellationToken: ct);
 
     /// <summary>
-    /// The commit transaction (P9), executed by the caller inside the tenant fence: <c>CURRENT</c> (created when
-    /// <paramref name="expectedRevision"/> is 0, else conditional on it), <c>VER#n</c> (new), <c>PUB#</c> per
+    /// The commit transaction (P9) of every job type, executed by the caller inside the tenant fence: <c>CURRENT</c> (created
+    /// when the expected revision is 0, else conditional on it), <c>VER#n</c> (new; not for UNPUBLISH), <c>PUB#</c> per
     /// location (new, kept, removed), job → COMMITTED (<c>status = BUILDING AND leaseToken = :mine</c>),
     /// <c>ACTIVEJOB</c> deleted (<c>jobId = :job</c>), <c>MenuPublicationCommitted</c> in the outbox.
     /// </summary>
@@ -272,23 +365,28 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         ArgumentNullException.ThrowIfNull(commit);
         var pointer = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
         {
-            ["status"] = new(PointerStatuses.Live),
+            ["status"] = new(commit.Content is null ? PointerStatuses.Unpublished : PointerStatuses.Live),
             ["publishNumber"] = Number(commit.PublishNumber),
             ["pointerRevision"] = Number(commit.ExpectedRevision + 1),
-            ["snapshotKey"] = new(commit.SnapshotKey),
-            ["checksum"] = new(commit.Checksum),
-            ["sourceDraftVersion"] = Number(job.DraftVersion!.Value),
-            ["sourceChangeSeq"] = Number(commit.SourceChangeSeq),
-            ["liveDraftVersion"] = Number(job.DraftVersion!.Value),
             ["locationIds"] = GuidList(commit.LocationIds),
             ["publishedAt"] = Iso(commit.Now),
             ["publishedBy"] = new(job.RequestedBy.ToString("D")),
             ["jobId"] = new(job.Id.ToString("D")),
         };
-        if (commit.Schedule is not null)
+        if (commit.Content is { } live)
         {
-            pointer["schedule"] = new(commit.Schedule);
+            pointer["snapshotKey"] = new(live.SnapshotKey);
+            pointer["checksum"] = new(live.Checksum);
+            pointer["sourceDraftVersion"] = Number(live.SourceDraftVersion);
+            pointer["sourceChangeSeq"] = Number(live.SourceChangeSeq);
+            pointer["liveDraftVersion"] = Number(live.SourceDraftVersion);
+            if (live.Schedule is not null)
+            {
+                pointer["schedule"] = new(live.Schedule);
+            }
         }
+
+        SetOptional(pointer, "rolledBackTo", commit.RolledBackTo);
 
         var writes = new List<DynamoWrite>();
         if (commit.ExpectedRevision == 0)
@@ -305,37 +403,38 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
                 update.Set(name, value);
             }
 
-            if (commit.Schedule is null)
+            foreach (var absent in OptionalPointerFields.Where(name => !pointer.ContainsKey(name)))
             {
-                update.Remove("schedule");
+                update.Remove(absent);
             }
 
-            writes.Add(writer.Update(PublishingTable.Name, CurrentKey(job.MenuId), update, condition: new DynamoCondition(
-                "#rev = :expected",
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["#rev"] = "pointerRevision" },
-                new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":expected"] = Number(commit.ExpectedRevision) })));
+            writes.Add(writer.Update(PublishingTable.Name, CurrentKey(job.MenuId), update, condition: AtRevision(commit.ExpectedRevision)));
         }
 
-        var version = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+        if (commit.Content is { } content)
         {
-            ["entity"] = new("VER"),
-            ["publishNumber"] = Number(commit.PublishNumber),
-            ["snapshotKey"] = new(commit.SnapshotKey),
-            ["checksum"] = new(commit.Checksum),
-            ["sourceDraftVersion"] = Number(job.DraftVersion!.Value),
-            ["sourceChangeSeq"] = Number(commit.SourceChangeSeq),
-            ["locationIds"] = GuidList(commit.LocationIds),
-            ["itemCount"] = Number(commit.ItemCount),
-            ["publishedAt"] = Iso(commit.Now),
-            ["publishedBy"] = new(job.RequestedBy.ToString("D")),
-            ["jobId"] = new(job.Id.ToString("D")),
-        };
-        if (commit.Schedule is not null)
-        {
-            version["schedule"] = new(commit.Schedule);
-        }
+            var version = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+            {
+                ["entity"] = new("VER"),
+                ["publishNumber"] = Number(commit.PublishNumber),
+                ["snapshotKey"] = new(content.SnapshotKey),
+                ["checksum"] = new(content.Checksum),
+                ["sourceDraftVersion"] = Number(content.SourceDraftVersion),
+                ["sourceChangeSeq"] = Number(content.SourceChangeSeq),
+                ["locationIds"] = GuidList(commit.LocationIds),
+                ["itemCount"] = Number(content.ItemCount),
+                ["publishedAt"] = Iso(commit.Now),
+                ["publishedBy"] = new(job.RequestedBy.ToString("D")),
+                ["jobId"] = new(job.Id.ToString("D")),
+            };
+            if (content.Schedule is not null)
+            {
+                version["schedule"] = new(content.Schedule);
+            }
 
-        writes.Add(writer.Create(PublishingTable.Name, VersionKey(job.MenuId, commit.PublishNumber), version));
+            SetOptional(version, "rolledBackTo", commit.RolledBackTo);
+            writes.Add(writer.Create(PublishingTable.Name, VersionKey(job.MenuId, commit.PublishNumber), version));
+        }
 
         var index = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
         {
@@ -376,7 +475,8 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             condition: Mine(leaseToken, status: JobStatuses.Building)));
         writes.Add(ReleaseLock(job));
         writes.Add(DynamoOutbox.Message(writer, PublishingTable.Name, new OutboundMessage(QueueNames.Events, PublishingEvents.MenuPublicationCommitted, TenantId,
-            new MenuPublicationCommittedEvent(job.MenuId, job.Id, PublicationTypes.Publish, commit.PublishNumber, commit.ExpectedRevision + 1, commit.SourceChangeSeq))));
+            new MenuPublicationCommittedEvent(job.MenuId, job.Id, job.Type, commit.PublishNumber, commit.ExpectedRevision + 1,
+                job.Type == JobTypes.Publish ? commit.Content!.SourceChangeSeq : null))));
         return writes;
     }
 
@@ -410,6 +510,11 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         && item.TryGetValue("recheckPending", out var pending) && pending.BOOL == true;
 
     // ---------------------------------------------------------------- conditions and updates
+
+    private static DynamoCondition AtRevision(long revision) => new(
+        "#rev = :rev",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["#rev"] = "pointerRevision" },
+        new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { [":rev"] = Number(revision) });
 
     /// <summary>REQUESTED, or BUILDING with an expired lease, with an extra attempt condition.</summary>
     private static DynamoCondition Claimable(DateTimeOffset now, string attempts, int maxAttempts) => new(
@@ -448,7 +553,9 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         new Dictionary<string, string>(StringComparer.Ordinal) { ["#tok"] = "leaseToken", ["#st"] = "status" },
         new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
         {
-            [":mine"] = new(leaseToken), [":com"] = new(JobStatuses.Committed), [":live"] = new(JobStatuses.Live),
+            [":mine"] = new(leaseToken),
+            [":com"] = new(JobStatuses.Committed),
+            [":live"] = new(JobStatuses.Live),
         });
 
     /// <summary>A terminal status (or COMMITTED, which keeps the WorkIndex entry until LIVE).</summary>
@@ -501,11 +608,9 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             [DynamoKeys.Gsi2Pk] = new(JobWorkPrefix + job.Status),
             [DynamoKeys.Gsi2Sk] = new($"{Iso(job.UpdatedAt).S}#{job.Id:D}"),
         };
-        if (job.DraftVersion is long draftVersion)
-        {
-            attributes["draftVersion"] = Number(draftVersion);
-        }
-
+        SetOptional(attributes, "draftVersion", job.DraftVersion);
+        SetOptional(attributes, "expectedRevision", job.ExpectedRevision);
+        SetOptional(attributes, "targetPublishNumber", job.TargetPublishNumber);
         return attributes;
     }
 
@@ -528,7 +633,8 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             : null,
         Guid.Parse(a["requestedBy"].S),
         DateTimeOffset.Parse(a["createdAt"].S, CultureInfo.InvariantCulture),
-        DateTimeOffset.Parse(a["updatedAt"].S, CultureInfo.InvariantCulture));
+        DateTimeOffset.Parse(a["updatedAt"].S, CultureInfo.InvariantCulture),
+        OptionalLong(a, "targetPublishNumber"));
 
     private static PublicationPointer ToPointer(Guid menuId, Dictionary<string, AttributeValue> a) => new(
         menuId,
@@ -544,7 +650,8 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         a.TryGetValue("schedule", out var schedule) ? schedule.S : null,
         DateTimeOffset.Parse(a["publishedAt"].S, CultureInfo.InvariantCulture),
         Guid.Parse(a["publishedBy"].S),
-        Guid.Parse(a["jobId"].S));
+        Guid.Parse(a["jobId"].S),
+        OptionalLong(a, "rolledBackTo"));
 
     private static PublishedVersion ToVersion(Dictionary<string, AttributeValue> a) => new(
         Long(a["publishNumber"]),
@@ -557,7 +664,8 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         (int)Long(a["itemCount"]),
         DateTimeOffset.Parse(a["publishedAt"].S, CultureInfo.InvariantCulture),
         Guid.Parse(a["publishedBy"].S),
-        Guid.Parse(a["jobId"].S));
+        Guid.Parse(a["jobId"].S),
+        OptionalLong(a, "rolledBackTo"));
 
     // ---------------------------------------------------------------- keys and values
 
@@ -568,6 +676,8 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
     private DynamoItemKey CurrentKey(Guid menuId) => new(MenuPartition(menuId), CurrentSk);
 
     private DynamoItemKey ActiveJobKey(Guid menuId) => new(MenuPartition(menuId), ActiveJobSk);
+
+    private DynamoItemKey ArchiveGuardKey(Guid menuId) => new(MenuPartition(menuId), ArchiveGuardSk);
 
     private DynamoItemKey JobKey(Guid menuId, Guid jobId) => new(MenuPartition(menuId), DynamoKeys.Key(JobPrefix, jobId.ToString("D")));
 
@@ -595,6 +705,14 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
     private static long Long(AttributeValue value) => long.Parse(value.N, CultureInfo.InvariantCulture);
 
     private static long? OptionalLong(Dictionary<string, AttributeValue> a, string name) => a.TryGetValue(name, out var v) && v.N is not null ? Long(v) : null;
+
+    private static void SetOptional(Dictionary<string, AttributeValue> attributes, string name, long? value)
+    {
+        if (value is long number)
+        {
+            attributes[name] = Number(number);
+        }
+    }
 
     private static AttributeValue GuidList(IEnumerable<Guid> ids) =>
         new() { L = [.. ids.Order().Select(id => new AttributeValue(id.ToString("D")))] };
