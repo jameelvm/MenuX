@@ -1926,3 +1926,215 @@ input[readonly] {
   padding: var(--space-3) var(--space-2);
   color: var(--color-muted);
 }
+
+/* ---------------------------------------------------------------- publishing (week 5, slice f) */
+
+/* One panel, one answer: what is live now and what to do next. Colour only marks the state. */
+adm-publish-panel {
+  display: block;
+}
+
+.publish {
+  --publish-mark-bg: var(--color-neutral-soft);
+  --publish-mark: var(--color-text-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-block-end: var(--space-5);
+}
+
+.publish-changes,
+.publish-superseded {
+  --publish-mark-bg: var(--color-warning-bg);
+  --publish-mark: var(--color-warning-text);
+}
+
+.publish-live,
+.publish-unchanged,
+.publish-publishing,
+.publish-committed {
+  --publish-mark-bg: var(--color-accent-soft);
+  --publish-mark: var(--color-accent);
+}
+
+.publish-failed {
+  --publish-mark-bg: var(--color-error-bg);
+  --publish-mark: var(--color-error-text);
+}
+
+.publish-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.publish-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  background: var(--publish-mark-bg);
+  color: var(--publish-mark);
+}
+
+.publish-text {
+  flex: 1 1 0;
+  align-self: center;
+  min-inline-size: 0;
+}
+
+.publish-status h2 {
+  font-size: 18px;
+}
+
+.publish-status p {
+  max-inline-size: 70ch;
+  color: var(--color-text-soft);
+}
+
+.publish-button {
+  flex: none;
+  min-inline-size: 128px;
+}
+
+.publish-loading {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+}
+
+.publish-hint {
+  color: var(--color-text-soft);
+}
+
+/* The track: the line between two stops fills when the stage before it is done. */
+.publish-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+}
+
+.publish-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-inline-end: var(--space-3);
+  color: var(--color-muted);
+}
+
+.publish-step:last-child {
+  padding-inline-end: 0;
+}
+
+.publish-stop {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid var(--color-border-dashed);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.publish-step:not(:last-child)::before,
+.publish-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: 14px;
+  inline-size: calc(100% - 14px);
+  block-size: 2px;
+  background: var(--color-border-strong);
+}
+
+.publish-step:not(:last-child)::after {
+  inline-size: 0;
+  background: var(--color-accent);
+  transition: inline-size 400ms ease;
+}
+
+.publish-step-done:not(:last-child)::after {
+  inline-size: calc(100% - 14px);
+}
+
+.publish-step-done,
+.publish-step-current {
+  color: var(--color-text);
+}
+
+.publish-step-current {
+  font-weight: 600;
+}
+
+.publish-step-done .publish-stop {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+.publish-step-current .publish-stop {
+  border-color: var(--color-accent);
+  animation: publish-pulse 1.6s ease-out infinite;
+}
+
+@keyframes publish-pulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+
+.publish-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.publish-problems li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-neutral-soft);
+}
+
+.publish-problems li:last-child {
+  padding-block-end: 0;
+}
+
+.publish-problem-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (width <= 600px) {
+  .publish-main {
+    flex-wrap: wrap;
+  }
+
+  .publish-text {
+    flex-basis: calc(100% - 40px - var(--space-4));
+  }
+
+  .publish-button {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .publish-step-current .publish-stop {
+    animation: none;
+  }
+
+  .publish-step:not(:last-child)::after {
+    transition: none;
+  }
+}

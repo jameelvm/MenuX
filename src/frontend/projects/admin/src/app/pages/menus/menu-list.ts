@@ -4,6 +4,7 @@ import { CatalogApi, CatalogSettings, FieldErrors } from '../../core/catalog';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { compact, directionOf, languageName, pickLanguage, pickText } from '../../core/localized';
 import { MenuStatus, MenuSummary, MenusApi } from '../../core/menus';
+import { PublicationStatus, PublishingApi } from '../../core/publishing';
 import { MAX_NAME, emptyText } from '../catalog/item-form';
 
 /** Menus (FR-MENU-01): drafts and archived menus, with a quick create form. */
@@ -110,10 +111,21 @@ import { MAX_NAME, emptyText } from '../catalog/item-form';
                   ><bdi [attr.lang]="nameLang(menu)">{{ name(menu) }}</bdi></span
                 >
                 <span class="item-meta">
-                  @if (menu.hasUnpublishedChanges) {
+                  <span class="muted small">{{ locationsText(menu) }}</span>
+                  @switch (publications()[menu.id]) {
+                    @case ('LIVE') {
+                      <span class="chip chip-success chip-dot">{{ 'menus.live' | t }}</span>
+                    }
+                    @case ('UNPUBLISHED') {
+                      <span class="chip">{{ 'menus.offline' | t }}</span>
+                    }
+                    @case ('NOT_PUBLISHED') {
+                      <span class="chip">{{ 'menus.notPublished' | t }}</span>
+                    }
+                  }
+                  @if (menu.hasUnpublishedChanges && publications()[menu.id] !== 'NOT_PUBLISHED') {
                     <span class="chip chip-warning chip-dot">{{ 'menus.unpublished' | t }}</span>
                   }
-                  <span class="muted small">{{ locationsText(menu) }}</span>
                 </span>
               </span>
               <svg
@@ -137,6 +149,7 @@ import { MAX_NAME, emptyText } from '../catalog/item-form';
 })
 export class MenuList implements OnInit {
   private readonly api = inject(MenusApi);
+  private readonly publishing = inject(PublishingApi);
   private readonly catalog = inject(CatalogApi);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
@@ -145,6 +158,8 @@ export class MenuList implements OnInit {
   protected readonly statuses: readonly MenuStatus[] = ['draft', 'archived'];
   protected readonly status = signal<MenuStatus>('draft');
   protected readonly menus = signal<readonly MenuSummary[]>([]);
+  /** What is live, per menu: read after the list, which is usable without it. */
+  protected readonly publications = signal<Readonly<Record<string, PublicationStatus>>>({});
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
   protected readonly settings = signal<CatalogSettings | null>(null);
@@ -237,11 +252,23 @@ export class MenuList implements OnInit {
       }
       this.settings.set(settings);
       this.menus.set(menus);
+      void this.loadPublications(menus);
     } catch {
       this.error.set(true);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private async loadPublications(menus: readonly MenuSummary[]): Promise<void> {
+    await Promise.all(
+      menus.map(async ({ id }) => {
+        const publication = await this.publishing.publication(id).catch(() => null);
+        if (publication) {
+          this.publications.update((known) => ({ ...known, [id]: publication.status }));
+        }
+      }),
+    );
   }
 }
 

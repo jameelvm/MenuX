@@ -1,5 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BusinessStore, BusinessSummary } from '../core/business';
@@ -7,8 +17,13 @@ import { I18n, TranslatePipe } from '../core/i18n';
 
 const BUSINESS_TYPES = ['restaurant', 'cafe', 'hotel', 'shop', 'other'] as const;
 const COUNTRIES = ['US', 'AE'] as const;
+/** With more businesses than this, the list gets a search box. */
+const SEARCH_ABOVE = 8;
 
-/** Choose one of the user's businesses, or create one (self-service signup, product owner 2026-11-23). */
+/**
+ * Choose one of the user's businesses, or create one (self-service signup, product owner 2026-11-23). The
+ * form takes the place of the list, so it is never below a long list (product owner, 2026-12-20).
+ */
 @Component({
   selector: 'adm-business-picker',
   imports: [TranslatePipe, FormsModule],
@@ -16,15 +31,19 @@ const COUNTRIES = ['US', 'AE'] as const;
     <div class="narrow">
       <div class="page-header">
         <div class="page-header-text">
-          <h1>{{ 'business.title' | t }}</h1>
-          @if (businesses.businesses()?.length) {
+          <h1 id="picker-title">
+            {{ (creating() ? 'business.create.title' : 'business.title') | t }}
+          </h1>
+          @if (creating() && businesses.businesses()?.length) {
+            <p class="page-lead">{{ 'business.create.lead' | t }}</p>
+          } @else if (businesses.businesses()?.length) {
             <p class="page-lead">{{ 'business.lead' | t }}</p>
           } @else if (businesses.businesses()) {
             <p class="page-lead">{{ 'business.none' | t }}</p>
           }
         </div>
         @if (businesses.businesses()?.length && !creating()) {
-          <button type="button" class="btn btn-dashed" (click)="creating.set(true)">
+          <button #createButton type="button" class="btn btn-dashed" (click)="startCreate()">
             + {{ 'business.create.title' | t }}
           </button>
         }
@@ -39,9 +58,29 @@ const COUNTRIES = ['US', 'AE'] as const;
         }
 
         @if (businesses.businesses(); as list) {
-          @if (list.length > 0) {
-            <ul class="choice-list">
-              @for (business of list; track business.id) {
+          @if (list.length > 0 && !creating()) {
+            @if (searchable()) {
+              <div class="field">
+                <label for="business-search" class="visually-hidden">{{
+                  'business.search' | t
+                }}</label>
+                <input
+                  id="business-search"
+                  type="search"
+                  [placeholder]="'business.search' | t"
+                  maxlength="100"
+                  [value]="query()"
+                  (input)="search($event)"
+                />
+              </div>
+            }
+            @if (shown().length === 0) {
+              <p class="muted" role="status">
+                {{ 'business.noMatch' | t: { query: query().trim() } }}
+              </p>
+            }
+            <ul class="choice-list" [hidden]="shown().length === 0">
+              @for (business of shown(); track business.id) {
                 <li>
                   <button
                     type="button"
@@ -86,13 +125,7 @@ const COUNTRIES = ['US', 'AE'] as const;
         }
 
         @if (creating()) {
-          <form class="card" (ngSubmit)="create()" novalidate aria-labelledby="create-title">
-            <div class="card-header">
-              <div class="stack-tight">
-                <h2 id="create-title">{{ 'business.create.title' | t }}</h2>
-                <p class="muted">{{ 'business.create.lead' | t }}</p>
-              </div>
-            </div>
+          <form class="card" (ngSubmit)="create()" novalidate aria-labelledby="picker-title">
             @if (error()) {
               <p class="notice notice-error form-notice" role="alert">{{ error()! | t }}</p>
             }
@@ -100,6 +133,7 @@ const COUNTRIES = ['US', 'AE'] as const;
               <div class="field">
                 <label for="displayName">{{ 'business.create.displayName' | t }}</label>
                 <input
+                  #nameInput
                   id="displayName"
                   name="displayName"
                   dir="auto"
@@ -168,6 +202,9 @@ export class BusinessPicker implements OnInit {
   protected readonly businesses = inject(BusinessStore);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
+  private readonly injector = inject(Injector);
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  private readonly createButton = viewChild<ElementRef<HTMLButtonElement>>('createButton');
 
   protected readonly businessTypes = BUSINESS_TYPES;
   protected readonly countries = COUNTRIES;
@@ -183,25 +220,51 @@ export class BusinessPicker implements OnInit {
   };
   protected slugEdited = false;
 
-  /**
-   * The message for a field the API rejected: our translated text for the fields we know (API validation
-   * texts are English only), else the server's text isolated in its own direction.
-   */
+  protected readonly query = signal('');
+  protected readonly searchable = computed(
+    () => (this.businesses.businesses()?.length ?? 0) > SEARCH_ABOVE,
+  );
+  /** Businesses whose name or web address name contains the search text. */
+  protected readonly shown = computed(() => {
+    const list = this.businesses.businesses() ?? [];
+    const query = this.query().trim().toLocaleLowerCase();
+    return query
+      ? list.filter(
+          (b) => b.displayName.toLocaleLowerCase().includes(query) || b.slug.includes(query),
+        )
+      : list;
+  });
+
+  protected search(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
+  }
+
+  protected startCreate(): void {
+    this.error.set(null);
+    this.creating.set(true);
+    afterNextRender(() => this.nameInput()?.nativeElement.focus(), { injector: this.injector });
+  }
+
   protected cancelCreate(): void {
     this.creating.set(false);
     this.error.set(null);
     this.fieldErrors.set({});
+    afterNextRender(() => this.createButton()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  /**
+   * The message for a field the API rejected: our translated text for the fields we know (API validation
+   * texts are English only), else the server's text isolated in its own direction.
+   */
+  protected fieldError(field: string): string {
+    const key = `business.create.error.${field}`;
+    const text = this.i18n.t(key);
+    return text !== key ? text : (this.fieldErrors()[field]?.[0] ?? '');
   }
 
   /** First letter of the business name, in any script, for the avatar tile. */
   protected initial(name: string): string {
     return (Array.from(name.trim())[0] ?? '?').toUpperCase();
-  }
-
-  protected fieldError(field: string): string {
-    const key = `business.create.error.${field}`;
-    const text = this.i18n.t(key);
-    return text !== key ? text : (this.fieldErrors()[field]?.[0] ?? '');
   }
 
   async ngOnInit(): Promise<void> {

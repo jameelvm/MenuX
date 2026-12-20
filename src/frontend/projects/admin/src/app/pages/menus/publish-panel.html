@@ -1,0 +1,159 @@
+@if (loadFailed()) {
+  <section class="card publish" [attr.aria-label]="'publish.title' | t">
+    <div class="publish-main">
+      <p class="publish-text" role="alert">{{ 'publish.loadFailed' | t }}</p>
+      <button type="button" class="btn btn-small" (click)="load()">
+        {{ 'common.retry' | t }}
+      </button>
+    </div>
+  </section>
+} @else if (!state()) {
+  <section class="card publish" [attr.aria-label]="'publish.title' | t">
+    <p class="muted publish-loading" role="status">{{ 'publish.loading' | t }}</p>
+  </section>
+} @else if (!archived() || publication()?.status === 'LIVE') {
+  <section
+    [class]="'card publish publish-' + state()"
+    [attr.aria-label]="'publish.title' | t"
+    [attr.aria-busy]="working()"
+  >
+    <div class="publish-main">
+      <span class="publish-mark" aria-hidden="true">
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          @if (state() === 'live' || state() === 'unchanged') {
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          } @else if (state() === 'failed') {
+            <path d="M12 6.5v7" />
+            <path d="M12 17.5h.01" />
+          } @else if (inProgress()) {
+            <path d="M12 19V6" />
+            <path d="M6 11.5L12 5.5l6 6" />
+          } @else if (state() === 'offline') {
+            <circle cx="12" cy="12" r="8" />
+            <path d="M6.5 6.5l11 11" />
+          } @else {
+            <path d="M5 19l1-4L16 5l3 3L9 18z" />
+          }
+        </svg>
+      </span>
+
+      <div class="publish-text">
+        <div class="publish-status" role="status">
+          <h2>{{ 'publish.state.' + state() | t }}</h2>
+          <p>{{ detail() }}</p>
+        </div>
+        @if (publishedAt() && !inProgress()) {
+          <p class="muted small">{{ publishedAt() }}</p>
+        }
+      </div>
+
+      @if (!archived()) {
+        <button
+          type="button"
+          class="btn publish-button"
+          [class.btn-primary]="primary()"
+          (click)="publish()"
+          [disabled]="working() || saving() || suspended()"
+        >
+          {{ (working() ? 'publish.working' : 'publish.action') | t }}
+        </button>
+      }
+    </div>
+
+    @if (track()) {
+      <ol class="publish-track" [attr.aria-label]="'publish.progress' | t">
+        @for (step of steps; track step) {
+          <li
+            [class]="'publish-step publish-step-' + stepState($index)"
+            [attr.aria-current]="stepState($index) === 'current' ? 'step' : null"
+          >
+            <span class="publish-stop" aria-hidden="true"></span>
+            <span>
+              {{ 'publish.step.' + step | t }}
+              @if (stepState($index) === 'done') {
+                <span class="visually-hidden">({{ 'publish.stepDone' | t }})</span>
+              }
+            </span>
+          </li>
+        }
+      </ol>
+    }
+
+    @if (state() === 'failed') {
+      <div role="alert">
+        <ul class="publish-problems" [attr.aria-label]="'publish.problems' | t">
+          @for (problem of problems(); track $index) {
+            <li>
+              <div class="publish-problem-text">
+                @if (problem.itemId; as itemId) {
+                  <strong
+                    ><bdi>{{ itemName()(itemId) }}</bdi></strong
+                  >
+                }
+                <span>{{ problemKey(problem) | t }}</span>
+              </div>
+              @if (canOpen(problem)) {
+                <a class="btn btn-small" [routerLink]="['/catalog', problem.itemId]">
+                  {{ 'publish.openItem' | t }}
+                  <span class="visually-hidden">{{ itemName()(problem.itemId!) }}</span>
+                </a>
+              }
+            </li>
+          } @empty {
+            <li>{{ 'publish.error.other' | t }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    @if (noConnection()) {
+      <p class="publish-hint" role="status">{{ 'publish.connection' | t }}</p>
+    } @else if (slow()) {
+      <p class="publish-hint" role="status">{{ 'publish.slow' | t }}</p>
+    }
+
+    @if (notice(); as n) {
+      <div
+        class="notice"
+        [class.notice-error]="n !== 'in-progress' && n !== 'conflict'"
+        [class.notice-warning]="n === 'in-progress' || n === 'conflict'"
+        role="alert"
+      >
+        <div class="stack-tight">
+          <span>{{ noticeKey(n) | t }}</span>
+          @if (n === 'conflict') {
+            <div>
+              <button type="button" class="btn btn-small" (click)="reload()">
+                {{ 'conflict.reload' | t }}
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (suspended()) {
+      <p class="notice notice-warning">{{ 'publish.suspended' | t }}</p>
+    } @else if (!archived() && !working()) {
+      @if (unsavedEdits()) {
+        <p class="publish-hint">{{ 'publish.unsaved' | t }}</p>
+      }
+      @if (menu().locationIds.length === 0) {
+        <p class="publish-hint">
+          {{ 'publish.noLocations' | t }}
+          <button type="button" class="btn btn-link" (click)="locationsRequested.emit()">
+            {{ 'publish.chooseLocations' | t }}
+          </button>
+        </p>
+      }
+    }
+  </section>
+}
