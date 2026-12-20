@@ -14,6 +14,8 @@
   "user.signOut": "Sign out",
   "business.title": "Choose a business",
   "business.lead": "Select the business you want to work on.",
+  "business.search": "Search businesses",
+  "business.noMatch": "No businesses match “{query}”.",
   "business.none": "You don't belong to a business yet. Create one to get started.",
   "business.switch": "Switch business",
   "business.current": "Business",

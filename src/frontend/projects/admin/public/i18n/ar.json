@@ -14,6 +14,8 @@
   "user.signOut": "تسجيل الخروج",
   "business.title": "اختر نشاطًا تجاريًا",
   "business.lead": "اختر النشاط التجاري الذي تريد العمل عليه.",
+  "business.search": "البحث عن نشاط",
+  "business.noMatch": "لا توجد أنشطة تطابق «{query}».",
   "business.none": "لست عضوًا في أي نشاط تجاري بعد. أنشئ نشاطًا للبدء.",
   "business.switch": "تبديل النشاط التجاري",
   "business.current": "النشاط",
