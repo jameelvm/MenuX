@@ -32,8 +32,10 @@ import {
   toSchedule,
   toScheduleForm,
 } from './schedule-form';
+import { VersionHistory } from './version-history';
 
-type Tab = 'content' | 'locations' | 'schedule' | 'details';
+export const MENU_TABS = ['content', 'locations', 'schedule', 'details', 'history'] as const;
+type Tab = (typeof MENU_TABS)[number];
 type Drag =
   | { readonly kind: 'item'; readonly sectionId: string; readonly itemId: string }
   | { readonly kind: 'section'; readonly sectionId: string };
@@ -61,7 +63,7 @@ export const MAX_LOCATIONS = 90;
  */
 @Component({
   selector: 'adm-menu-editor',
-  imports: [PublishPanel, RouterLink, TranslatePipe],
+  imports: [PublishPanel, RouterLink, TranslatePipe, VersionHistory],
   templateUrl: './menu-editor.html',
 })
 export class MenuEditor implements OnInit {
@@ -76,7 +78,7 @@ export class MenuEditor implements OnInit {
   protected readonly maxDescription = MAX_DESCRIPTION;
   protected readonly maxLocations = MAX_LOCATIONS;
   protected readonly weekdays = WEEKDAYS;
-  protected readonly tabs: readonly Tab[] = ['content', 'locations', 'schedule', 'details'];
+  protected readonly tabs = MENU_TABS;
 
   protected readonly loadState = signal<'loading' | 'ready' | 'not-found' | 'failed'>('loading');
   protected readonly draft = signal<MenuDraft | null>(null);
@@ -646,6 +648,7 @@ export class MenuEditor implements OnInit {
 
   /** Item names for the publishing panel's list of problems. */
   protected readonly nameOfItem = (id: string): string => this.itemName(id);
+  protected readonly nameOfLocation = (id: string): string => this.locationName(id);
 
   /** Edits on the other tabs that aren't in the draft yet, so a publish wouldn't include them. */
   protected hasUnsavedEdits(): boolean {
@@ -723,6 +726,12 @@ export class MenuEditor implements OnInit {
         return false;
       case 'not-found':
         this.loadState.set('not-found');
+        return false;
+      case 'menu-live':
+        this.notice.set({ kind: 'error', text: this.i18n.t('menu.error.live') });
+        return false;
+      case 'publishing':
+        this.notice.set({ kind: 'error', text: this.i18n.t('menu.error.publishing') });
         return false;
       default:
         this.notice.set({ kind: 'error', text: this.i18n.t('error.generic') });

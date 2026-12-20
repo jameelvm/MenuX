@@ -280,6 +280,14 @@ Slice 6a (unpublish and rollback, API) approved by the product owner in writing 
 - Archiving and publishing are in two tables, so a small guard item (`ARCHIVEGUARD`) decides who comes first (doc 04 §4.1 "Archiving").
 - An unpublish works for an archived menu, so one that was archived while live (possible before 6a) can be taken offline.
 
+**Slice 6b (admin screens), approved by the product owner on 2026-12-20:**
+- **D6-7 — Version history is its own tab** on the menu page; the publishing panel keeps one answer and one main action.
+- **D6-8 — The price and allergen warning (D6-5) always appears** before a restore. The old version isn't compared with today's catalog, so the text says "may be out of date".
+- **D6-9 — No preview of an old version** in this slice; it needs a new API and would be a separate task.
+- **D6-10 — Archiving never takes a menu offline by itself.** The screen says to take it offline first (D6-6).
+- **D6-11 — After a restore the page says "Live: restored version"**, not "Unpublished changes", and "Publish draft" is a quiet button: the page doesn't invite people to undo the restore. It mentions later edits in the draft only if the draft was edited after the restored version was made.
+- [D] The restore and take-offline questions send the `pointerRevision` that was on screen when the question opened, so a change made meanwhile is refused (D6-1).
+
 **Closed by slice 6a:** the open requirement of D5-15 and D5-20 (2): the every-ordering tests run with the real rollback and unpublish commits.
 
 ### 1g. Week-4 gate decisions (product owner, 2026-12-06)

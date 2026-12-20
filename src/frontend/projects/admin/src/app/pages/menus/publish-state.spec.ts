@@ -33,6 +33,14 @@ describe('publishState', () => {
     expect(publishState(facts('LIVE', false))).toBe('live');
   });
 
+  it('tells a restored version apart from a draft waiting to be published', () => {
+    const restored = { status: 'LIVE', rolledBackTo: 1 } as Publication;
+    const state = (changes: boolean) =>
+      publishState(facts('LIVE', changes, { publication: restored }));
+    expect(state(true)).toBe('restored');
+    expect(state(false)).toBe('live'); // the draft is the same as the restored version
+  });
+
   it('keeps committed and live apart (D5-19)', () => {
     const state = (status: PublishJobStatus) =>
       publishState(facts('LIVE', true, { job: job(status) }));

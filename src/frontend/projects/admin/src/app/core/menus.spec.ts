@@ -71,4 +71,18 @@ describe('MenusApi', () => {
     http.expectOne('/api/menus/placements?itemId=i1').flush({ placements: [] });
     expect(await done).toEqual([]);
   });
+
+  it('tells a live menu and a running job apart from an edit conflict when archiving (D6-6)', async () => {
+    for (const [code, kind] of [
+      ['menu_live', 'menu-live'],
+      ['publishing_in_progress', 'publishing'],
+      ['version_conflict', 'conflict'],
+    ]) {
+      const done = api.setStatus('m1', 'archived', 1);
+      http
+        .expectOne('/api/menus/m1/archive')
+        .flush({ code }, { status: 409, statusText: 'Conflict' });
+      expect((await done).kind).toBe(kind);
+    }
+  });
 });

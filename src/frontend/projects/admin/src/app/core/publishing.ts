@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Localized } from './localized';
 
 export type PublicationStatus = 'NOT_PUBLISHED' | 'LIVE' | 'UNPUBLISHED';
 
@@ -16,7 +17,28 @@ export interface Publication {
   /** User ID; `MembersApi.nameOf` gives the name. */
   readonly publishedBy: string | null;
   readonly activeJobId: string | null;
+  /** Grows with every change of what is live; a rollback or unpublish sends the one the person saw (D6-1). */
+  readonly pointerRevision: number | null;
+  /** The older version this one restored. */
+  readonly rolledBackTo: number | null;
 }
+
+/** One entry of the version history (GET /api/menus/{id}/versions). */
+export interface PublishedVersion {
+  readonly publishNumber: number;
+  readonly locationIds: readonly string[];
+  readonly itemCount: number;
+  readonly publishedAt: string;
+  readonly publishedBy: string;
+  readonly rolledBackTo: number | null;
+}
+
+export interface VersionPage {
+  readonly versions: readonly PublishedVersion[];
+  readonly nextCursor: string | null;
+}
+
+export type PublishJobType = 'PUBLISH' | 'ROLLBACK' | 'UNPUBLISH';
 
 export type PublishJobStatus =
   'REQUESTED' | 'BUILDING' | 'COMMITTED' | 'LIVE' | 'UNCHANGED' | 'SUPERSEDED' | 'FAILED';
@@ -27,30 +49,44 @@ export interface PublishProblem {
   readonly message: string;
   readonly itemId: string | null;
   readonly locationId: string | null;
+  /** From a restored version: the item may have another name by now, or be gone. */
+  readonly itemName?: Localized | null;
 }
 
 export interface PublishJob {
   readonly jobId: string;
   readonly menuId: string;
+  readonly type: PublishJobType;
   readonly status: PublishJobStatus;
   readonly draftVersion: number | null;
   readonly publishNumber: number | null;
   readonly errors: readonly PublishProblem[];
 }
 
-/** Why a publish request was refused; nothing was published in any of these cases. */
+/** Why a request was refused; nothing was changed in any of these cases. */
 export type PublishRefusal =
-  'conflict' | 'forbidden' | 'not-active' | 'not-found' | 'rejected' | 'key-reused' | 'busy';
+  | 'conflict'
+  | 'forbidden'
+  | 'not-active'
+  | 'not-found'
+  | 'rejected'
+  | 'key-reused'
+  | 'busy'
+  | 'publication-changed'
+  | 'not-live'
+  | 'already-live'
+  | 'being-archived'
+  | 'version-not-found';
 
 export type PublishRequestResult =
   | { readonly kind: 'started'; readonly job: PublishJob }
-  /** Another publish of this menu is running; this request was not queued. */
+  /** Another job of this menu is running; this request was not queued. */
   | { readonly kind: 'in-progress'; readonly activeJobId: string }
   | { readonly kind: PublishRefusal }
   /** No usable answer: the request may have arrived, so it must be repeated with the same key. */
   | { readonly kind: 'unknown' };
 
-/** Publishing API (doc 04 §4.1). Every publish needs an `Idempotency-Key` (D5-11). */
+/** Publishing API (doc 04 §4.1). Every request needs an `Idempotency-Key` (D5-11). */
 @Injectable({ providedIn: 'root' })
 export class PublishingApi {
   private readonly http = inject(HttpClient);
@@ -63,18 +99,58 @@ export class PublishingApi {
     return firstValueFrom(this.http.get<PublishJob>(`/api/menus/${menuId}/publish-jobs/${jobId}`));
   }
 
-  async publish(
+  /** Published versions, newest first. */
+  versions(menuId: string, cursor: string | null): Promise<VersionPage> {
+    return firstValueFrom(
+      this.http.get<VersionPage>(`/api/menus/${menuId}/versions`, {
+        params: cursor ? { cursor } : {},
+      }),
+    );
+  }
+
+  publish(
     menuId: string,
     expectedDraftVersion: number,
     idempotencyKey: string,
   ): Promise<PublishRequestResult> {
+    return this.request(`/api/menus/${menuId}/publish`, { expectedDraftVersion }, idempotencyKey);
+  }
+
+  /** Restores an earlier version as a new one. */
+  rollback(
+    menuId: string,
+    publishNumber: number,
+    expectedPointerRevision: number,
+    idempotencyKey: string,
+  ): Promise<PublishRequestResult> {
+    return this.request(
+      `/api/menus/${menuId}/rollback`,
+      { publishNumber, expectedPointerRevision },
+      idempotencyKey,
+    );
+  }
+
+  /** Takes the menu offline at every location. */
+  unpublish(
+    menuId: string,
+    expectedPointerRevision: number,
+    idempotencyKey: string,
+  ): Promise<PublishRequestResult> {
+    return this.request(
+      `/api/menus/${menuId}/unpublish`,
+      { expectedPointerRevision },
+      idempotencyKey,
+    );
+  }
+
+  private async request(
+    url: string,
+    body: object,
+    idempotencyKey: string,
+  ): Promise<PublishRequestResult> {
     try {
       const job = await firstValueFrom(
-        this.http.post<PublishJob>(
-          `/api/menus/${menuId}/publish`,
-          { expectedDraftVersion },
-          { headers: { 'Idempotency-Key': idempotencyKey } },
-        ),
+        this.http.post<PublishJob>(url, body, { headers: { 'Idempotency-Key': idempotencyKey } }),
       );
       return { kind: 'started', job };
     } catch (error) {
@@ -82,6 +158,14 @@ export class PublishingApi {
     }
   }
 }
+
+/** 409 codes with their own message; any other one means that the draft was changed. */
+const CONFLICTS: Readonly<Record<string, PublishRefusal>> = {
+  publication_changed: 'publication-changed',
+  menu_not_live: 'not-live',
+  version_already_live: 'already-live',
+  menu_being_archived: 'being-archived',
+};
 
 function toRefusal(error: unknown): PublishRequestResult {
   if (!(error instanceof HttpErrorResponse)) {
@@ -95,10 +179,10 @@ function toRefusal(error: unknown): PublishRequestResult {
     case 403:
       return { kind: code === 'tenant_not_active' ? 'not-active' : 'forbidden' };
     case 404:
-      return { kind: 'not-found' };
+      return { kind: code === 'version_not_found' ? 'version-not-found' : 'not-found' };
     case 409:
       if (code !== 'publishing_in_progress') {
-        return { kind: 'conflict' };
+        return { kind: CONFLICTS[String(code)] ?? 'conflict' };
       }
       return typeof activeJobId === 'string'
         ? { kind: 'in-progress', activeJobId }

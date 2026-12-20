@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import type { Location } from './locations';
@@ -87,7 +87,11 @@ export interface ItemPlacement {
 
 export type { Location } from './locations';
 
-export type MenuResult = SaveResult<MenuDraft>;
+export type MenuResult =
+  | SaveResult<MenuDraft>
+  /** Archiving is refused: the menu is live, or a publishing job is running (D6-6). */
+  | { readonly kind: 'menu-live' }
+  | { readonly kind: 'publishing' };
 
 const BASE = '/api/menus';
 
@@ -269,6 +273,14 @@ async function run(request: Observable<MenuDraft>): Promise<MenuResult> {
   try {
     return { kind: 'saved', value: await firstValueFrom(request) };
   } catch (error) {
+    if (error instanceof HttpErrorResponse && error.status === 409) {
+      switch (error.error?.code) {
+        case 'menu_live':
+          return { kind: 'menu-live' };
+        case 'publishing_in_progress':
+          return { kind: 'publishing' };
+      }
+    }
     return toSaveFailure(error);
   }
 }

@@ -15,6 +15,7 @@ import {
   PublishRequestResult,
   PublishingApi,
 } from '../../core/publishing';
+import { stubDialogs } from '../../shared/dialog-testing';
 import { PublishPanel } from './publish-panel';
 
 const draft = (over: Partial<MenuDraft> = {}): MenuDraft => ({
@@ -40,6 +41,8 @@ const publication = (over: Partial<Publication> = {}): Publication => ({
   publishedAt: null,
   publishedBy: null,
   activeJobId: null,
+  pointerRevision: null,
+  rolledBackTo: null,
   ...over,
 });
 
@@ -47,6 +50,7 @@ const live = (publishNumber: number, over: Partial<Publication> = {}) =>
   publication({
     status: 'LIVE',
     publishNumber,
+    pointerRevision: publishNumber,
     locationIds: ['l1'],
     publishedAt: '2026-12-19T10:00:00Z',
     ...over,
@@ -55,6 +59,7 @@ const live = (publishNumber: number, over: Partial<Publication> = {}) =>
 const job = (status: PublishJobStatus, over: Partial<PublishJob> = {}): PublishJob => ({
   jobId: 'j1',
   menuId: 'm1',
+  type: 'PUBLISH',
   status,
   draftVersion: 5,
   publishNumber: null,
@@ -67,25 +72,30 @@ describe('PublishPanel', () => {
   let jobs: (PublishJob | 'offline')[];
   let answers: PublishRequestResult[];
   let requests: { version: number; key: string }[];
+  let changes: (string | number)[][];
   let jobReads: string[];
   let menuNow: MenuDraft;
   let publicationFails: boolean;
   let status: string;
   let fixture: ComponentFixture<PublishPanel>;
   let reloads: number;
+  let sent: number;
 
   beforeEach(async () => {
+    stubDialogs();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     localStorage.clear();
     published = publication();
     jobs = [];
     answers = [];
     requests = [];
+    changes = [];
     jobReads = [];
     menuNow = draft({ hasUnpublishedChanges: false });
     publicationFails = false;
     status = 'active';
     reloads = 0;
+    sent = 0;
     const api: Partial<PublishingApi> = {
       publication: () =>
         publicationFails ? Promise.reject(new Error('down')) : Promise.resolve(published),
@@ -97,6 +107,14 @@ describe('PublishPanel', () => {
       },
       publish: (_, version, key) => {
         requests.push({ version, key });
+        return Promise.resolve(answers.shift()!);
+      },
+      rollback: (_, target, revision, key) => {
+        changes.push(['rollback', target, revision, key]);
+        return Promise.resolve(answers.shift()!);
+      },
+      unpublish: (_, revision, key) => {
+        changes.push(['unpublish', revision, key]);
         return Promise.resolve(answers.shift()!);
       },
     };
@@ -133,6 +151,7 @@ describe('PublishPanel', () => {
     fixture = TestBed.createComponent(PublishPanel);
     fixture.componentRef.setInput('menu', menu);
     fixture.componentRef.setInput('itemName', (id: string) => `Item ${id}`);
+    fixture.componentRef.setInput('locationName', (id: string) => `Place ${id}`);
     for (const [name, value] of Object.entries(inputs)) {
       fixture.componentRef.setInput(name, value);
     }
@@ -144,6 +163,7 @@ describe('PublishPanel', () => {
       }),
     );
     fixture.componentInstance.reloadRequested.subscribe(() => reloads++);
+    fixture.componentInstance.requestSent.subscribe(() => sent++);
     fixture.detectChanges();
     await pass(0);
   }
@@ -356,7 +376,7 @@ describe('PublishPanel', () => {
     await clickPublish();
     expect(jobReads).toEqual(['other']);
     expect(heading()).toBe('Publishing');
-    expect(text()).toContain('An earlier publish of this menu is still running.');
+    expect(text()).toContain('Another change to this menu is still running.');
   });
 
   it('picks up a running publish when the page opens, and stops when it closes', async () => {
@@ -417,5 +437,230 @@ describe('PublishPanel', () => {
   it('does not offer publishing for an archived menu', async () => {
     await show(draft({ status: 'archived' }));
     expect(button()).toBeNull();
+  });
+
+  // ---------------------------------------------------------------- restore and take offline (slice 6b)
+
+  const offlineButton = () => element().querySelector<HTMLButtonElement>('.publish-take-offline');
+  const dialog = () => element().querySelector('dialog')!;
+
+  async function confirmOffline(): Promise<void> {
+    offlineButton()!.click();
+    dialog().querySelector<HTMLButtonElement>('.confirm-button')!.click();
+    await pass(0);
+  }
+
+  async function restore(publishNumber = 1, pointerRevision = 2): Promise<void> {
+    void fixture.componentInstance.restore({ publishNumber, pointerRevision });
+    await pass(0);
+  }
+
+  const unpublishJob = (status: PublishJobStatus) =>
+    job(status, { type: 'UNPUBLISH', draftVersion: null });
+  const rollbackJob = (status: PublishJobStatus, over: Partial<PublishJob> = {}) =>
+    job(status, { type: 'ROLLBACK', draftVersion: null, ...over });
+
+  it('offers to take offline only a live menu, also an archived one', async () => {
+    await show();
+    expect(offlineButton()).toBeNull();
+    fixture.destroy();
+    published = publication({ status: 'UNPUBLISHED', pointerRevision: 3 });
+    await show();
+    expect(offlineButton()).toBeNull();
+    fixture.destroy();
+    published = live(1);
+    await show(draft({ status: 'archived' }));
+    expect(offlineButton()!.disabled).toBe(false);
+  });
+
+  it('asks first, then takes the menu offline and never calls it live again', async () => {
+    published = live(2, { pointerRevision: 7 });
+    menuNow = draft({ hasUnpublishedChanges: false }); // the menu's flag lags behind
+    await show(draft({ hasUnpublishedChanges: false }));
+    offlineButton()!.click();
+    await pass(0);
+    expect(dialog().textContent).toContain('\u2068Place l1\u2069');
+    expect(changes).toEqual([]);
+
+    answers = [{ kind: 'started', job: unpublishJob('REQUESTED') }];
+    jobs = [unpublishJob('COMMITTED'), unpublishJob('LIVE')];
+    dialog().querySelector<HTMLButtonElement>('.confirm-button')!.click();
+    await pass(0);
+    expect(changes.map((c) => c.slice(0, 2))).toEqual([['unpublish', 7]]);
+    expect(sent).toBe(1); // the editor drops its older message
+    expect(offlineButton()!.textContent).toContain('Taking offline…');
+    expect(offlineButton()!.querySelector('.publish-spinner')).not.toBeNull();
+    expect(button().querySelector('.publish-spinner')).toBeNull();
+    expect(heading()).toBe('Taking the menu offline');
+    expect(button().textContent).toContain('Publish');
+    expect(button().textContent).not.toContain('Publishing');
+    expect(button().disabled).toBe(true);
+
+    published = publication({ status: 'UNPUBLISHED', pointerRevision: 8 });
+    await pass(1000);
+    expect(heading()).toBe('Taken offline, updating locations');
+    await pass(1000);
+    expect(heading()).toBe('Offline');
+    expect(offlineButton()).toBeNull();
+    await pass(10_000);
+    expect(heading()).toBe('Offline');
+    expect(button().disabled).toBe(false);
+  });
+
+  it('sends the publication that was on screen when the question opened (D6-1)', async () => {
+    published = live(2, { pointerRevision: 7 });
+    await show();
+    offlineButton()!.click();
+    fixture.componentInstance.publication.set(live(3, { pointerRevision: 8 }));
+    answers = [{ kind: 'publication-changed' }];
+    dialog().querySelector<HTMLButtonElement>('.confirm-button')!.click();
+    await pass(0);
+    expect(changes[0][1]).toBe(7);
+  });
+
+  it('follows a restore and says which version is back, with the draft still to publish', async () => {
+    published = live(2, { pointerRevision: 2 });
+    await show(draft({ hasUnpublishedChanges: false }));
+    answers = [{ kind: 'started', job: rollbackJob('REQUESTED') }];
+    jobs = [rollbackJob('BUILDING'), rollbackJob('COMMITTED'), rollbackJob('LIVE')];
+    await restore();
+    expect(changes.map((c) => c.slice(0, 3))).toEqual([['rollback', 1, 2]]);
+    expect(heading()).toBe('Restoring an earlier version');
+    await pass(1000);
+    expect(text()).toContain('Checking the version and its photos.');
+    published = live(3, { pointerRevision: 3, rolledBackTo: 1 });
+    await pass(1000);
+    expect(text()).toContain('Saved as version 3.');
+    menuNow = draft({ hasUnpublishedChanges: true });
+    await pass(1000);
+    expect(heading()).toBe('Live: restored version');
+    expect(text()).toContain('Guests see version 3, restored from version 1.');
+    // Going back to the draft stays possible, but the page doesn't invite to undo the restore.
+    expect(button().textContent!.trim()).toBe('Publish draft');
+    expect(button().disabled).toBe(false);
+    expect(button().classList).not.toContain('btn-primary');
+    expect(fixture.componentInstance.menu().hasUnpublishedChanges).toBe(true);
+  });
+
+  it('names the items whose photo was deleted, without sending people to the item', async () => {
+    published = live(2);
+    await show();
+    answers = [
+      {
+        kind: 'started',
+        job: rollbackJob('FAILED', {
+          errors: [
+            {
+              code: 'image_unavailable',
+              message: 'API text',
+              itemId: 'a',
+              locationId: null,
+              itemName: { 'en-US': 'Old soup' },
+            },
+          ],
+        }),
+      },
+    ];
+    await restore();
+    expect(heading()).toBe("This version couldn't be restored");
+    expect(text()).toContain('Version 2 is still live.');
+    const row = element().querySelector('.publish-problems li')!;
+    expect(row.textContent).toContain('Old soup');
+    expect(row.textContent).toContain('was deleted');
+    expect(row.querySelector('a')).toBeNull();
+  });
+
+  it('says that a menu is still offline when its restore failed', async () => {
+    published = publication({ status: 'UNPUBLISHED', pointerRevision: 3 });
+    await show();
+    answers = [{ kind: 'started', job: rollbackJob('FAILED') }];
+    await restore(1, 3);
+    expect(text()).toContain('The menu is still offline.');
+  });
+
+  it('loads what is live now after someone else changed it, and keeps edits on the page', async () => {
+    published = live(2, { pointerRevision: 2 });
+    await show();
+    answers = [{ kind: 'publication-changed' }];
+    await restore();
+    const alert = element().querySelector('.notice[role="alert"]')!;
+    expect(alert.textContent).toContain('What guests see changed');
+    published = live(3, { pointerRevision: 3 });
+    alert.querySelector('button')!.click();
+    await pass(0);
+    expect(text()).toContain('Version 3 is live at 1 location.');
+    expect(element().querySelector('.notice[role="alert"]')).toBeNull();
+    expect(reloads).toBe(0);
+  });
+
+  it('corrects an old flag when the page opens right after a restore', async () => {
+    published = live(3, { sourceDraftVersion: 5, rolledBackTo: 1 });
+    menuNow = draft({ hasUnpublishedChanges: false });
+    await show(draft({ hasUnpublishedChanges: false }));
+    menuNow = draft({ hasUnpublishedChanges: true });
+    await pass(1500);
+    expect(heading()).toBe('Live: restored version');
+  });
+
+  it('claims later edits only when the draft was edited after the restored version', async () => {
+    published = live(12, { sourceDraftVersion: 5, rolledBackTo: 10 });
+    await show();
+    expect(text()).toContain('restored from version 10. It was made from your current draft.');
+    expect(text()).not.toContain("isn't live");
+    fixture.componentRef.setInput('menu', draft({ draftVersion: 6 }));
+    await pass(0);
+    expect(text()).toContain("Your draft has later edits that aren't live.");
+  });
+
+  it('words refusals for what was asked', async () => {
+    published = live(2, { pointerRevision: 2 });
+    await show();
+    const expected: [PublishRequestResult, string][] = [
+      [{ kind: 'forbidden' }, 'the older version is offered at locations outside your access'],
+      [{ kind: 'already-live' }, 'Guests already see this version'],
+      [{ kind: 'version-not-found' }, 'This version is no longer available'],
+      [{ kind: 'being-archived' }, 'This menu is being archived'],
+      [{ kind: 'not-live' }, 'This menu is already offline'],
+      [{ kind: 'unknown' }, 'Try the same action again'],
+    ];
+    for (const [answer, message] of expected) {
+      answers = [answer];
+      await restore();
+      expect(element().querySelector('.notice-error')!.textContent).toContain(message);
+    }
+  });
+
+  it('repeats a lost request under the same key, but not for another action', async () => {
+    published = live(2, { pointerRevision: 2 });
+    await show();
+    answers = [{ kind: 'unknown' }, { kind: 'unknown' }, { kind: 'unknown' }, { kind: 'busy' }];
+    await restore(1, 2);
+    await restore(1, 2);
+    await confirmOffline();
+    await restore(1, 2);
+    const keys = changes.map((c) => c.at(-1));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+    expect(keys[3]).not.toBe(keys[0]);
+  });
+
+  it('starts nothing while another job runs', async () => {
+    published = live(2, { activeJobId: 'j7' });
+    jobs = [unpublishJob('BUILDING')];
+    await show();
+    expect(heading()).toBe('Taking the menu offline'); // started elsewhere
+    expect(offlineButton()!.disabled).toBe(true);
+    await restore();
+    expect(changes).toEqual([]);
+  });
+
+  it('shows its work on the button while publishing', async () => {
+    await show();
+    expect(button().querySelector('.publish-arrow')).not.toBeNull();
+    answers = [{ kind: 'started', job: job('REQUESTED') }];
+    jobs = [job('BUILDING')];
+    await clickPublish();
+    expect(button().querySelector('.publish-spinner')).not.toBeNull();
+    expect(button().textContent).toContain('Publishing');
   });
 });
