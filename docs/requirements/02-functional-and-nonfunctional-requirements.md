@@ -40,7 +40,7 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 | FR-MENU-01 | Create menus with ordered sections and items. | [S] | Must |
 | FR-MENU-02 | Reorder sections and items by drag-and-drop. | [D] | Must |
 | FR-MENU-03 | Edits are saved as a draft; publishing makes them visible to customers. | [R] | Must |
-| FR-MENU-04 | Keep published versions (last 50); roll back to the full published state of a previous version (content, schedule, locations). | [R] | Must (API); rollback UI is flex scope |
+| FR-MENU-04 | Keep published versions (the live one, the latest 10 and everything under 12 months; D5-5); roll back to the full published state of a previous version (content, schedule, locations). | [R] | Must (API); rollback UI is flex scope |
 | FR-MENU-05 | Assign menus to locations. Assignment takes effect when the menu is next published. | [D] from Rev 0.2 #8 | Must |
 | FR-MENU-06 | Schedule menus with weekly time windows in the location's timezone **plus date-range overrides** (e.g., Ramadan iftar/suhoor menus, holidays). **Rules (approved 2026-12-06, D4-6):** times are in the location's time zone (`locations.timezone`); overnight windows are allowed (e.g., 22:00–02:00); a date-range override replaces the weekly schedule for those dates and can mark the menu closed or give custom hours; a menu with no schedule is always available. | [S] U6, P15 (approved 2026-12-06, D4-1) | Must |
 | FR-MENU-07 | Mark an item unavailable ("86'd") immediately, without a full republish. | [S] U6 | **Phase 2 (confirmed 2026-12-06, D4-1).** MVP-1: `soldOut` flag on the placement, visible after publish (< 60 s) |

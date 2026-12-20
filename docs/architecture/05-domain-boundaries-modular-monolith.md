@@ -101,6 +101,7 @@ For a small team, collapsing each module's `Application/Domain/Infrastructure` i
 2. **Each module owns its data.** No module reads or writes another module's tables or DynamoDB items. Each PostgreSQL module has its own **schema** (`tenancy`, `identity`, `billing`, `ordering`, `payments`, `audit`) and its own `DbContext`. Each DynamoDB module has its **own table**.
 3. Communication between modules:
    - **Synchronous query** through the Contracts interface (in-process call), e.g., `IMenuReadApi.GetPublishedVersion(...)`.
+   - **Synchronous check that also writes the owner's data** when two modules must agree on an order, e.g. `IMenuPublicationApi.TryCloseForArchiveAsync` (Menus asks Publishing before it archives a menu; slice 6a, doc 04 §4.1 "Archiving").
    - **Asynchronous integration events** through a transactional **outbox** (a PostgreSQL outbox table or DynamoDB `OUTBOX` items written in the same transaction), sent by the outbox relay to the SQS `events` queue and delivered to in-process handlers (ADR-18; SNS later for fan-out; no Streams in MVP-1), e.g., `MenuPublicationCommitted`, `TenantSuspended`, `ItemArchived`.
 4. No distributed transactions across modules. Consistency across modules is **eventual**, using idempotent handlers.
 5. `SharedKernel` contains only value types used everywhere (`TenantId`, `Money`, `LanguageCode`). No business logic.

@@ -87,7 +87,7 @@ Acceptance points:
 1. Editor/Admin clicks **Publish**.
 2. System validates: required fields, prices present, images processed, allergen fields completed (if required by market).
 3. System creates an **immutable version** and a published JSON snapshot. The CDN serves it within 60 s.
-4. Publish history shows who published what and when (last 50 versions). Rollback restores the full published state of an earlier version (content, schedule, locations). [R]
+4. Publish history shows who published what and when (the live version, the latest 10 and everything under 12 months; D5-5). Rollback restores the full published state of an earlier version (content, schedule, locations). [R]
 5. Only one publish, rollback or unpublish per menu runs at a time. A second request gets "publishing in progress"; a double click returns the same job. A failed publish can simply be retried.
 6. **Unpublish** takes a live menu offline at all its locations; it's required before archiving or deleting a live menu.
 7. The editor sees "Published, going live…" after the commit and "Live" once every location's public files are rebuilt (guests see it within ~30 s, by cache TTL).
