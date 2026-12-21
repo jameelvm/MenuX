@@ -22,7 +22,9 @@ jobs:
   backend:
     name: Backend build and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The step below runs the whole backend suite, integration tests included
+    # (about 19 min locally after slice 6c); 15 min was no longer enough.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: src/backend
@@ -43,7 +45,7 @@ jobs:
 
       # Protected test group "boundaries" (doc 10 §12.2). Register this job as a required
       # status check in branch protection once the workflow has run on GitHub.
-      - name: Architecture tests
+      - name: Architecture and integration tests
         run: dotnet test --solution MenuX.slnx --no-build --configuration Release
 
   frontend:
