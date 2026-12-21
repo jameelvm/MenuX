@@ -168,13 +168,17 @@ public sealed class WorkerHarness : IAsyncDisposable
 
     public Task<int> PollAsync(string queue) => _provider.GetRequiredService<SqsMessageProcessor>().PollOnceAsync(queue, waitTimeSeconds: 1);
 
-    /// <summary>Polls until a receive returns nothing.</summary>
+    /// <summary>
+    /// Polls until a receive returns nothing. Uses short polls (no wait): LocalStack answers them from one queue
+    /// copy, so an empty answer means empty, and a long poll would add a second of idle waiting to every drain.
+    /// </summary>
     public async Task<int> DrainAsync(string queue, int maxPolls = 20)
     {
         var total = 0;
+        var processor = _provider.GetRequiredService<SqsMessageProcessor>();
         for (var i = 0; i < maxPolls; i++)
         {
-            var received = await PollAsync(queue);
+            var received = await processor.PollOnceAsync(queue, waitTimeSeconds: 0);
             if (received == 0)
             {
                 return total;
