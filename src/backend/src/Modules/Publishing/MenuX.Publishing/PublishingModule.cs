@@ -1,6 +1,7 @@
 using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
+using MenuX.Infrastructure.Reconciliation;
 using MenuX.Infrastructure.Storage;
 using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.Options;
@@ -33,7 +34,8 @@ public static class PublishingModule
 
     /// <summary>
     /// Worker-only: the PUBLISH, ROLLBACK and UNPUBLISH job handler, the projection of commits (marking, manifest builder, LIVE check; slice
-    /// 5d), the suspension takedown handler and reconciler (D5-13, D5-17), and the tenant purge (snapshots and
+    /// 5d), the suspension takedown handler and reconciler (D5-13, D5-17), the location and business-profile events
+    /// (D6-14), the scheduled reconciler's sweep (D6-15), and the tenant purge (snapshots and
     /// manifests in the public data bucket, then the table). All handlers run for any tenant status: a suspended
     /// tenant's job must end FAILED and its menus must be taken down.
     /// </summary>
@@ -53,6 +55,10 @@ public static class PublishingModule
         services.AddMessageHandler<LiveCheckHandler>(QueueNames.Publishing, PublishingStore.MessageLiveCheck, TenantRequirement.AnyStatus);
         services.AddMessageHandler<PublicationCommittedHandler>(QueueNames.Events, PublishingEvents.MenuPublicationCommitted, TenantRequirement.AnyStatus);
         services.AddMessageHandler<TenantStatusChangedHandler>(QueueNames.Events, TenancyEvents.TenantStatusChanged, TenantRequirement.AnyStatus);
+        services.AddMessageHandler<LocationChangedHandler>(QueueNames.Events, TenancyEvents.LocationChanged, TenantRequirement.AnyStatus);
+        services.AddMessageHandler<TenantProfileChangedHandler>(QueueNames.Events, TenancyEvents.TenantProfileChanged, TenantRequirement.AnyStatus);
+        services.AddSingleton<PublishingWorkIndex>();
+        services.AddReconcilerSweep<PublishingReconciler>();
         services.AddSingleton<ITenantDataPurge, PublishingTenantPurge>();
         return services;
     }

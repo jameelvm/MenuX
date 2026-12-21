@@ -26,10 +26,11 @@ public sealed record LiveCheckMessage(IReadOnlyList<WaitingJob> Jobs);
 /// </param>
 public sealed record ManifestState(
     Guid LocationId, long DirtyVersion, long? BuiltVersion, long? BuiltStatusVersion, bool Dirty,
-    string? BuildLeaseOwner, DateTimeOffset? BuildLeaseUntil, string? BuiltETag, IReadOnlyList<WaitingJob> WaitingJobs);
+    string? BuildLeaseOwner, DateTimeOffset? BuildLeaseUntil, string? BuiltETag, IReadOnlyList<WaitingJob> WaitingJobs,
+    string? BuiltInputs = null);
 
-/// <summary>What a successful build stores at its clear.</summary>
-public sealed record ManifestBuilt(long Version, string ETag, long StatusVersion, DateTimeOffset At);
+/// <summary>What a successful build stores at its clear; <see cref="Inputs"/>: <see cref="Domain.ManifestDocument.Inputs"/>.</summary>
+public sealed record ManifestBuilt(long Version, string ETag, long StatusVersion, DateTimeOffset At, string Inputs);
 
 /// <summary>Per-location manifest state and the COMMITTED → LIVE transition (doc 04 §4.1; P6, P10; D5-9, D5-13, D5-19).</summary>
 public sealed partial class PublishingStore
@@ -53,7 +54,8 @@ public sealed partial class PublishingStore
                 item.TryGetValue("buildLeaseOwner", out var owner) ? owner.S : null,
                 OptionalLong(item, "buildLeaseUntil") is long until ? DateTimeOffset.FromUnixTimeMilliseconds(until) : null,
                 item.TryGetValue("builtETag", out var etag) ? etag.S : null,
-                item.TryGetValue("waitingJobs", out var waiting) ? [.. (waiting.SS ?? []).Order(StringComparer.Ordinal).Select(ParseWaiting)] : [])
+                item.TryGetValue("waitingJobs", out var waiting) ? [.. (waiting.SS ?? []).Order(StringComparer.Ordinal).Select(ParseWaiting)] : [],
+                item.TryGetValue("builtInputs", out var inputs) ? inputs.S : null)
             : null;
 
     // ---------------------------------------------------------------- marking
@@ -218,6 +220,7 @@ public sealed partial class PublishingStore
             .Set("builtVersion", Number(built.Version))
             .Set("builtETag", new(built.ETag))
             .Set("builtStatusVersion", Number(built.StatusVersion))
+            .Set("builtInputs", new(built.Inputs))
             .Set("builtAt", Iso(built.At))
             .Set("dirty", new AttributeValue { BOOL = false })
             .Remove("waitingJobs")

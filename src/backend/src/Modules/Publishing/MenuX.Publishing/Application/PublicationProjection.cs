@@ -37,24 +37,38 @@ internal sealed partial class PublicationCommittedHandler(
 
         if (job.AwaitVersions is null)
         {
-            var versions = new Dictionary<Guid, long>();
-            foreach (var location in job.AffectedLocations)
+            if (await MarkAsync(store, job, MarkReason, clock, cancellationToken).ConfigureAwait(false) is not int count)
             {
-                if (await store.MarkManifestDirtyForJobAsync(location, waiting, MarkReason, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false)
-                    is not long version)
-                {
-                    return; // the job ended or was purged meanwhile
-                }
-
-                versions[location] = version;
+                return; // the job ended or was purged meanwhile
             }
 
-            await store.TrySetAwaitVersionsAsync(job, versions, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-            LogMarked(logger, job.Id, versions.Count);
+            LogMarked(logger, job.Id, count);
         }
 
         // Builds that finished before awaitVersions was stored checked too early, so check once here.
         await liveness.CheckAsync(waiting, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Marks every affected location for the job and stores the generations as <c>awaitVersions</c> (also used by the
+    /// reconciler when this event's message ended in the DLQ). Null if the job ended or was purged meanwhile.
+    /// </summary>
+    public static async Task<int?> MarkAsync(PublishingStore store, PublishJob job, string reason, TimeProvider clock, CancellationToken ct)
+    {
+        var waiting = new WaitingJob(job.MenuId, job.Id);
+        var versions = new Dictionary<Guid, long>();
+        foreach (var location in job.AffectedLocations)
+        {
+            if (await store.MarkManifestDirtyForJobAsync(location, waiting, reason, clock.GetUtcNow(), ct).ConfigureAwait(false) is not long version)
+            {
+                return null;
+            }
+
+            versions[location] = version;
+        }
+
+        await store.TrySetAwaitVersionsAsync(job, versions, clock.GetUtcNow(), ct).ConfigureAwait(false);
+        return versions.Count;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Publish job {JobId}: {Count} location(s) marked for a manifest rebuild")]

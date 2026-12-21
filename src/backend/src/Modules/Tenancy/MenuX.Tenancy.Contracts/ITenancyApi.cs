@@ -25,11 +25,19 @@ public static class TenantStatuses
 
 /// <summary>
 /// The authoritative tenant status and its <c>status_version</c> (D5-7): the version increases on every
-/// status change, from any code path (database trigger).
+/// status change, from any code path (database trigger). <see cref="PreviousStatus"/> is the status before the
+/// last change (null for a new tenant, or one not changed since slice 6c); set by the same trigger.
 /// </summary>
-public sealed record TenantStatusSnapshot(Guid TenantId, string Status, long StatusVersion)
+public sealed record TenantStatusSnapshot(Guid TenantId, string Status, long StatusVersion, string? PreviousStatus = null)
 {
     public bool IsActive => Status == TenantStatuses.Active;
+
+    /// <summary>
+    /// The last status change made a blocked business active again (D6-12, D6-13): from <c>suspended</c>, or from
+    /// <c>pending_deletion</c> (a cancelled deletion). Catalog events are dropped while a business isn't active, so its
+    /// menus are marked "unpublished changes" once for this <see cref="StatusVersion"/>. Not for a new business.
+    /// </summary>
+    public bool IsReactivated => IsActive && PreviousStatus is TenantStatuses.Suspended or TenantStatuses.PendingDeletion;
 
     /// <summary>The tenant's data is being, or has been, purged: nothing may be written for it any more (doc 07 §7.3).</summary>
     public bool IsDeletingOrDeleted => Status is TenantStatuses.Deleting or TenantStatuses.Deleted;
@@ -55,7 +63,28 @@ public static class TenancyEvents
     /// a re-check (<see cref="ITenancyApi.RequestTenantStatusRecheckAsync"/>). Consumers re-read the status.
     /// </summary>
     public const string TenantStatusChanged = "tenancy.tenant_status_changed";
+
+    /// <summary>
+    /// Written by a database trigger in the same transaction as every change of a location's status or time zone
+    /// (D5-19 (5), D6-14). Consumers re-read the location.
+    /// </summary>
+    public const string LocationChanged = "tenancy.location_changed";
+
+    /// <summary>
+    /// Written by a database trigger in the same transaction as every change of the tenant's market pack, default
+    /// language or languages (D6-14), which every public manifest lists. Consumers re-read the tenant.
+    /// </summary>
+    public const string TenantProfileChanged = "tenancy.tenant_profile_changed";
 }
+
+/// <summary>Payload of <see cref="TenancyEvents.LocationChanged"/> (identifiers only).</summary>
+public sealed record LocationChangedEvent(Guid TenantId, Guid LocationId);
+
+/// <summary>Payload of <see cref="TenancyEvents.TenantProfileChanged"/> (identifiers only).</summary>
+public sealed record TenantProfileChangedEvent(Guid TenantId);
+
+/// <summary>One location of a tenant and what its public manifest takes from Tenancy (slice 6c).</summary>
+public sealed record PublicLocationEntry(Guid LocationId, PublicLocationState State);
 
 /// <summary>
 /// Payload of <see cref="TenancyEvents.TenantStatusChanged"/>. <see cref="RecheckReason"/> is set when the
@@ -173,6 +202,19 @@ public interface ITenancyApi
     /// tenant's status; null if the tenant doesn't exist. Database errors are thrown.
     /// </summary>
     Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// As <see cref="GetPublicLocationStateAsync"/> for every location of the tenant, in one statement (the
+    /// reconciler's input check, D6-14); empty if the tenant doesn't exist or has no locations.
+    /// </summary>
+    Task<IReadOnlyList<PublicLocationEntry>> ListPublicLocationStatesAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Worker only (platform role; throws where it isn't configured): every tenant with its status, version and
+    /// previous status, for the scheduled reconciler (D6-15) — except tenants being or already deleted, whose data
+    /// the purge removes.
+    /// </summary>
+    Task<IReadOnlyList<TenantStatusSnapshot>> ListTenantsForReconcilerAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Worker only (platform role; throws where it isn't configured): tenants the takedown reconciler must

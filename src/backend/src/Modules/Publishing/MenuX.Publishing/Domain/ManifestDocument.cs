@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using MenuX.Tenancy.Contracts;
 
@@ -40,5 +43,22 @@ public static class ManifestDocument
         }
 
         return SnapshotBuilder.Canonical(json);
+    }
+
+    /// <summary>
+    /// What a manifest takes from Tenancy (D6-14), as a short hash stored with the build (<c>builtInputs</c>): the
+    /// business's status and its version, market pack, languages, and the location's status and time zone. The
+    /// reconciler compares it with PostgreSQL, so a change whose event was lost is still rebuilt.
+    /// </summary>
+    public static string Inputs(PublicLocationState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        string[] parts =
+        [
+            "v1", state.Tenant.Status, state.Tenant.StatusVersion.ToString(CultureInfo.InvariantCulture), state.MarketPack,
+            state.DefaultLanguage, string.Join(',', state.SupportedLanguages), state.LocationStatus ?? "-", state.TimeZone ?? "-",
+        ];
+        var text = string.Join('\n', parts); // an array, not params: the architecture rule can't read inline arrays
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
     }
 }

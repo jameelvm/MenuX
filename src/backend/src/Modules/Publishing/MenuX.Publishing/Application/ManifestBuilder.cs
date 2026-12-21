@@ -177,7 +177,7 @@ internal sealed partial class ManifestDirtyHandler(
             put = await storage.PutAsync(tenantId, locationId, state.DirtyVersion, content, etag, ct).ConfigureAwait(false);
             if (put.Outcome == ManifestPutOutcome.Written)
             {
-                return new ManifestBuilt(state.DirtyVersion, put.ETag!, location.Tenant.StatusVersion, clock.GetUtcNow());
+                return new ManifestBuilt(state.DirtyVersion, put.ETag!, location.Tenant.StatusVersion, clock.GetUtcNow(), ManifestDocument.Inputs(location));
             }
 
             LogNotWritten(logger, locationId, put.Outcome, attempt);
