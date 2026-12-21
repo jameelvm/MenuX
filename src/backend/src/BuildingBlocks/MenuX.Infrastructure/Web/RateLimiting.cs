@@ -117,18 +117,14 @@ public sealed class RateLimitMiddleware(RequestDelegate next)
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(tenant);
         var settings = options.Value;
-        if (!settings.Enabled || tenant.UserId is not { } userId || !context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        if (!settings.Enabled || tenant.TenantId is not { } tenantId || !context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
         {
             await next(context).ConfigureAwait(false);
             return;
         }
 
-        List<RateLimitBucket> buckets = [new($"user:{userId:N}", TimeSpan.FromMinutes(1), settings.PerUserPerMinute)];
-        if (tenant.TenantId is { } tenantId)
-        {
-            buckets.Add(new($"business:{tenantId:N}", TimeSpan.FromMinutes(1), settings.PerBusinessPerMinute));
-        }
-
+        // The per-user limit was counted by the tenant resolution (CheckUserAsync), before the business was checked.
+        List<RateLimitBucket> buckets = [new($"business:{tenantId:N}", TimeSpan.FromMinutes(1), settings.PerBusinessPerMinute)];
         var refusal = await RateLimits.CheckAsync(store, buckets, clock, context.RequestAborted).ConfigureAwait(false);
         if (refusal is not null)
         {
@@ -145,6 +141,26 @@ public static class RateLimits
 {
     /// <summary>New QR codes per business per hour (D6-21).</summary>
     public const string QrCreate = "qr-create";
+
+    /// <summary>
+    /// Counts a signed-in user's <c>/api</c> request against the per-user limit. Called by the tenant resolution as soon
+    /// as the user is known, before the business header is checked, so requests it refuses (a malformed or foreign
+    /// business: 400, 404) use the quota too and can't be sent without limit. Null when the request may go on.
+    /// </summary>
+    public static async Task<IResult?> CheckUserAsync(HttpContext context, Guid userId)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var services = context.RequestServices;
+        var settings = services.GetRequiredService<IOptions<RateLimitOptions>>().Value;
+        if (!settings.Enabled || !context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return await CheckAsync(services.GetRequiredService<IRateLimitStore>(),
+            [new RateLimitBucket($"user:{userId:N}", TimeSpan.FromMinutes(1), settings.PerUserPerMinute)],
+            services.GetRequiredService<TimeProvider>(), context.RequestAborted).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Adds an endpoint limit counted per business (after the permission check, so only members allowed to make the

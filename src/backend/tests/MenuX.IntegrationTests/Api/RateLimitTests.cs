@@ -42,6 +42,25 @@ public sealed class RateLimitTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task Requests_refused_for_a_malformed_or_foreign_business_use_the_user_limit_too()
+    {
+        // Guessing business IDs must not be unlimited: the 400 and 404 answers of the tenant resolution count.
+        using var api = Factory(o => o.PerUserPerMinute = 4);
+        using var prober = await api.SignInAsync("rl-prober");
+        Assert.Equal(HttpStatusCode.NotFound, (await prober.SendAsync(HttpMethod.Get, "/api/tenant", Guid.NewGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await prober.SendAsync(HttpMethod.Get, "/api/tenant", Guid.NewGuid())).StatusCode);
+        using (var malformed = new HttpRequestMessage(HttpMethod.Get, "/api/tenant"))
+        {
+            malformed.Headers.Add("X-Tenant-Id", "not-a-business");
+            Assert.Equal(HttpStatusCode.BadRequest, (await prober.Http.SendAsync(malformed, Ct)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await prober.SendAsync(HttpMethod.Get, "/api/tenant", Guid.NewGuid())).StatusCode);
+        await AssertRateLimitedAsync(await prober.SendAsync(HttpMethod.Get, "/api/tenant", Guid.NewGuid()), 60);
+        await AssertRateLimitedAsync(await prober.SendAsync(HttpMethod.Get, "/api/me", null), 60);
+    }
+
+    [Fact]
     public async Task The_business_limit_is_shared_by_its_members_on_every_api_instance()
     {
         // Two API hosts with their own memory, one database: what two instances behind the load balancer are.
