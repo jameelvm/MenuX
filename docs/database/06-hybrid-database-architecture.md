@@ -137,7 +137,7 @@ Settings (product owner, 2026-11-21): every queue (`publishing`, `media`, `tenan
 
 ## 6. Public read model (store-independent)
 
-**Principle (Rev 0.2): DynamoDB holds the authoritative state. Every public S3 file is a derived projection** that can be deleted and rebuilt from it, and public files are never read to make write decisions. The authoritative publication pointer and publish failure handling are described in doc 04 §4.1 and doc 07 §3.3.
+**Principle (Rev 0.2; corrected by D6-16, 2026-12-21): DynamoDB holds the authoritative state. Every public S3 file except the published snapshots is a derived projection** that can be deleted and rebuilt from it (worker command `rebuild-public-files`, D6-17), and public files are never read to make write decisions. **Snapshots are stored content, not projections:** each holds the content of one published version, which exists only there. The database records its key and SHA-256 checksum (`VER#`, `CURRENT`) but can't recreate it, because the draft has moved on. Snapshots are protected by bucket versioning and checked by the reconciler (alarm when a live one is missing, the menu stays listed); a lost one is restored from an earlier S3 version with the same checksum (`restore-snapshots`) or the menu is republished. The authoritative publication pointer and publish failure handling are described in doc 04 §4.1 and doc 07 §3.3.
 
 ```
 s3://ms-{env}-public-data/        (served by CloudFront under /data/)
@@ -239,7 +239,8 @@ One file per location: `data/t/{tenantId}/locations/{locationId}/manifest.json`,
 | PostgreSQL | Automated backups + PITR (7–35 days); Multi-AZ | Quarterly restore drill to staging |
 | DynamoDB | PITR on all tables (35 days); on-demand backups before risky migrations | Quarterly restore to new table + verification |
 | S3 | Versioning on media and published buckets; lifecycle to IA/Glacier; optional cross-region replication | Spot-check |
-| Public projections (manifests, QR/route files) | **Rebuilt** from authoritative DynamoDB state by the reconciler. Snapshots are content-addressed from `VER#` records, or rebuilt by republishing. | Part of DR runbook |
+| Public projections (manifests, QR/route files) | **Rebuilt** from authoritative DynamoDB state: `rebuild-public-files` marks them, the builder writes them (D6-17); the reconciler repairs single lost events. | Part of DR runbook |
+| Published snapshots (stored content, D6-16) | **Not rebuildable.** Bucket versioning (verified by the reconciler); a missing live snapshot raises an alarm and is restored from an earlier version with the recorded checksum (`restore-snapshots`); if none matches, the menu is republished (a new version, from the current draft). | Part of DR runbook |
 
 Per-tenant restore (one tenant's accidental deletion) isn't possible with whole-table PITR. **Soft delete with a 30-day grace period** on menus/items covers the most common case. → confirm whether a requirement exists.
 

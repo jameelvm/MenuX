@@ -3,6 +3,7 @@ using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Reconciliation;
 using MenuX.Infrastructure.Storage;
+using MenuX.Infrastructure.Hosting;
 using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.Options;
 using MenuX.Publishing.Application;
@@ -59,6 +60,10 @@ public static class PublishingModule
         services.AddMessageHandler<TenantProfileChangedHandler>(QueueNames.Events, TenancyEvents.TenantProfileChanged, TenantRequirement.AnyStatus);
         services.AddSingleton<PublishingWorkIndex>();
         services.AddReconcilerSweep<PublishingReconciler>();
+        services.AddSingleton<SnapshotGuard>();
+        services.AddSingleton<PublicFilesRebuild>();
+        services.AddWorkerCommand<RebuildPublicFilesCommand>();
+        services.AddWorkerCommand<RestoreSnapshotsCommand>();
         services.AddSingleton<ITenantDataPurge, PublishingTenantPurge>();
         return services;
     }
