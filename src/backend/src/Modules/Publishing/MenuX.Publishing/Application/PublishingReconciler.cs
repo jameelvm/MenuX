@@ -8,8 +8,12 @@ using Microsoft.Extensions.Logging;
 
 namespace MenuX.Publishing.Application;
 
-/// <summary>Repairs of one <see cref="PublishingReconciler"/> pass, by rule.</summary>
-public sealed record PublishingRepairs(int Takedown, int StuckManifests, int WaitingJobs, int StuckJobs, int LeftoverLocks, int ChangedInputs)
+/// <summary>
+/// Repairs of one <see cref="PublishingReconciler"/> pass, by rule, and the snapshot check (D6-16), which repairs
+/// nothing: a missing snapshot is an alarm for a person, so it isn't counted in <see cref="Total"/>.
+/// </summary>
+public sealed record PublishingRepairs(
+    int Takedown, int StuckManifests, int WaitingJobs, int StuckJobs, int LeftoverLocks, int ChangedInputs, SnapshotCheck? Snapshots = null)
 {
     public int Total => Takedown + StuckManifests + WaitingJobs + StuckJobs + LeftoverLocks + ChangedInputs;
 }
@@ -31,10 +35,12 @@ public sealed record PublishingRepairs(int Takedown, int StuckManifests, int Wai
 /// REQUESTED/BUILDING → released.</item>
 /// <item><b>Changed inputs</b>: a built manifest whose stored <c>builtInputs</c> differ from PostgreSQL's current
 /// business and location state (a lost location or profile event) → marked.</item>
+/// <item><b>Snapshots</b> (slice 6d, D6-16): every live menu's snapshot exists and the bucket keeps old versions, else an
+/// alarm. Never repaired here and never hidden from guests: see <see cref="SnapshotGuard"/>.</item>
 /// </list>
 /// </summary>
 public sealed partial class PublishingReconciler(
-    IServiceScopeFactory scopes, PublishingWorkIndex work, TakedownReconciler takedown, TimeProvider clock, ILogger<PublishingReconciler> logger)
+    IServiceScopeFactory scopes, PublishingWorkIndex work, TakedownReconciler takedown, SnapshotGuard snapshots, TimeProvider clock, ILogger<PublishingReconciler> logger)
     : IReconcilerSweep
 {
     public const string InputsMarkReason = "location_inputs_changed";
@@ -60,7 +66,8 @@ public sealed partial class PublishingReconciler(
             await WaitingJobsAsync(mine, cancellationToken).ConfigureAwait(false),
             await StuckJobsAsync(mine, cancellationToken).ConfigureAwait(false),
             await LeftoverLocksAsync(mine, cancellationToken).ConfigureAwait(false),
-            await ChangedInputsAsync(mine, cancellationToken).ConfigureAwait(false));
+            await ChangedInputsAsync(mine, cancellationToken).ConfigureAwait(false),
+            await snapshots.CheckAsync(includeTenant, cancellationToken).ConfigureAwait(false));
         LogPass(logger, repairs.Takedown, repairs.StuckManifests, repairs.WaitingJobs, repairs.StuckJobs, repairs.LeftoverLocks, repairs.ChangedInputs);
         return repairs;
     }

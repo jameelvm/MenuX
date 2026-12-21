@@ -437,25 +437,42 @@ public sealed class PublishRequestTests(PostgresFixture db, PublishRequestTests.
         [.. (await RawItemsAsync(tenant)).Where(i => i["PK"].S == $"T#{tenant:D}#M#{menuId:D}" && i["SK"].S.StartsWith("JOB#", StringComparison.Ordinal))];
 
     /// <summary>Every item of the tenant in the Publishing table (strongly consistent scan).</summary>
+    /// <summary>
+    /// The tenant's Publishing items: their keys from the keys-only TenantIndex (DynamoDB Local updates indexes at
+    /// once), then the items themselves with a consistent read. Not a table scan: the shared table grows large.
+    /// </summary>
     internal static async Task<List<Dictionary<string, AttributeValue>>> RawItemsAsync(Guid tenant)
     {
-        var items = new List<Dictionary<string, AttributeValue>>();
+        var table = DynamoDbFixture.Table(PublishingTable.Name);
+        var keys = new List<Dictionary<string, AttributeValue>>();
         Dictionary<string, AttributeValue>? start = null;
         do
         {
-            var page = await DynamoDbFixture.Current.Client.ScanAsync(new ScanRequest
+            var page = await DynamoDbFixture.Current.Client.QueryAsync(new QueryRequest
             {
-                TableName = DynamoDbFixture.Table(PublishingTable.Name),
-                FilterExpression = "#t = :t",
+                TableName = table,
+                IndexName = DynamoKeys.TenantIndex,
+                KeyConditionExpression = "#t = :t",
                 ExpressionAttributeNames = new Dictionary<string, string> { ["#t"] = DynamoKeys.TenantPk },
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":t"] = new(DynamoKeys.TenantPartition(tenant)) },
-                ConsistentRead = true,
                 ExclusiveStartKey = start,
             }, Ct);
-            items.AddRange(page.Items);
+            keys.AddRange(page.Items.Select(i => new Dictionary<string, AttributeValue> { [DynamoKeys.Pk] = i[DynamoKeys.Pk], [DynamoKeys.Sk] = i[DynamoKeys.Sk] }));
             start = page.LastEvaluatedKey is { Count: > 0 } next ? next : null;
         }
         while (start is not null);
+
+        var items = new List<Dictionary<string, AttributeValue>>();
+        foreach (var chunk in keys.Chunk(100))
+        {
+            var pending = new Dictionary<string, KeysAndAttributes> { [table] = new() { Keys = [.. chunk], ConsistentRead = true } };
+            while (pending.Count > 0)
+            {
+                var response = await DynamoDbFixture.Current.Client.BatchGetItemAsync(new BatchGetItemRequest { RequestItems = pending }, Ct);
+                items.AddRange(response.Responses.GetValueOrDefault(table) ?? []);
+                pending = response.UnprocessedKeys is { Count: > 0 } left ? left : [];
+            }
+        }
 
         return items;
     }

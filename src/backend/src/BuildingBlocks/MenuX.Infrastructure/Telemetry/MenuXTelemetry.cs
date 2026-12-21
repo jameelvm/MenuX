@@ -73,4 +73,12 @@ public static class MenuXTelemetry
 
     public static readonly Counter<long> ReconcilerFailures =
         Meter.CreateCounter<long>("menux.reconciler.failures", "{sweep}", "Reconciler sweeps that failed (the next pass retries)");
+
+    // Published snapshots are stored content, not rebuildable files (slice 6d, D6-16): a missing one, or a bucket
+    // without versioning, is an alarm that needs a person (restore from S3 versioning, or republish).
+    public static readonly Counter<long> SnapshotsMissing =
+        Meter.CreateCounter<long>("menux.publishing.snapshots_missing", "{snapshot}", "Live menus whose snapshot file is missing, per reconciler pass");
+
+    public static readonly Counter<long> SnapshotVersioningOff =
+        Meter.CreateCounter<long>("menux.publishing.snapshot_versioning_off", "{check}", "Reconciler passes that found the snapshot bucket without versioning");
 }
