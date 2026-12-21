@@ -405,7 +405,7 @@ public sealed class ReactivationAndReconcilerTests(PostgresFixture db, Publishin
     [Fact]
     public async Task Only_one_worker_sweeps_at_a_time_and_a_failing_sweep_does_not_stop_the_others()
     {
-        Assert.Equal(["menus.reactivation", "publishing"], Worker.Services.GetServices<IReconcilerSweep>().Select(s => s.Name));
+        Assert.Equal(["ratelimit_cleanup", "menus.reactivation", "publishing"], Worker.Services.GetServices<IReconcilerSweep>().Select(s => s.Name));
 
         var counting = new CountingSweep();
         var reconciler = new ScheduledReconciler(

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Amazon.S3.Model;
 using MenuX.Infrastructure.Hosting;
@@ -142,6 +144,13 @@ public sealed class SnapshotAndRebuildTests(PostgresFixture db, PublishingHost h
             await RequestAsync(world, menu);
         }
 
+        // QR codes (slice 6e): active and revoked ones, and a code of each other business.
+        var activeCode = await QrAsync(active, active.Downtown, "rebuild-qr-1");
+        var revokedCode = await QrAsync(active, active.Airport, "rebuild-qr-2");
+        Assert.Equal(HttpStatusCode.OK, (await active.Owner.SendAsync(HttpMethod.Post, $"/api/qr-codes/{revokedCode}/revoke", active.Tenant)).StatusCode);
+        var suspendedCode = await QrAsync(suspended, suspended.Downtown, "rebuild-qr-3");
+        var deletingCode = await QrAsync(deleting, deleting.Downtown, "rebuild-qr-4");
+
         foreach (var world in new[] { active, suspended, deleting })
         {
             await SettleAsync(Worker, world.Tenant);
@@ -169,10 +178,30 @@ public sealed class SnapshotAndRebuildTests(PostgresFixture db, PublishingHost h
         Assert.Null(await ManifestLab.FileAsync(active.Tenant, Guid.NewGuid()));
         var neverPublished = await active.Owner.CreateLocationAsync(active.Tenant, "never");
         var deletingManifest = await ManifestStateAsync(deleting.Tenant, deleting.Downtown);
+        string[] activeRouteFiles =
+        [
+            PublicRouteStorage.QrKey(activeCode), PublicRouteStorage.QrKey(revokedCode),
+            PublicRouteStorage.RouteKey(await SlugAsync(active), "downtown"), PublicRouteStorage.RouteKey(await SlugAsync(active), "airport"),
+        ];
+        string[] suspendedRouteFiles = [PublicRouteStorage.QrKey(suspendedCode), PublicRouteStorage.RouteKey(await SlugAsync(suspended), "downtown")];
+        string[] deletingRouteFiles = [PublicRouteStorage.QrKey(deletingCode), PublicRouteStorage.RouteKey(await SlugAsync(deleting), "downtown")];
+        var routeBefore = new Dictionary<string, string?>();
+        foreach (var key in activeRouteFiles.Concat(suspendedRouteFiles))
+        {
+            routeBefore[key] = await TextAsync(key);
+        }
+
+        Assert.Equal("""{"status":"revoked"}""", routeBefore[PublicRouteStorage.QrKey(revokedCode)]);
+        Assert.Contains("\"status\":\"active\"", routeBefore[PublicRouteStorage.QrKey(suspendedCode)], StringComparison.Ordinal); // points to the taken-down manifest
 
         foreach (var (world, location) in files)
         {
             await LocalStackFixture.Current.S3.DeleteObjectAsync(ManifestLab.Bucket, ManifestStorage.Key(world.Tenant, location), Ct);
+        }
+
+        foreach (var key in activeRouteFiles.Concat(suspendedRouteFiles).Concat(deletingRouteFiles))
+        {
+            await LocalStackFixture.Current.S3.DeleteObjectAsync(ManifestLab.Bucket, key, Ct);
         }
 
         // One business: only its files come back.
@@ -185,6 +214,12 @@ public sealed class SnapshotAndRebuildTests(PostgresFixture db, PublishingHost h
         Assert.Null(await ManifestLab.FileAsync(suspended.Tenant, suspended.Downtown));
         Assert.Null(await ManifestLab.FileAsync(suspended.Tenant, suspended.Airport));
         Assert.Null(await ManifestLab.FileAsync(active.Tenant, neverPublished)); // never had a public file: none made
+        foreach (var key in activeRouteFiles)
+        {
+            Assert.Equal(routeBefore[key], await TextAsync(key));
+        }
+
+        Assert.Null(await TextAsync(suspendedRouteFiles[0]));
 
         // All businesses (limited to this test's, as the reconcilers are in tests), twice: the same files.
         bool Mine(Guid t) => t == active.Tenant || t == suspended.Tenant || t == deleting.Tenant;
@@ -192,12 +227,22 @@ public sealed class SnapshotAndRebuildTests(PostgresFixture db, PublishingHost h
         for (var run = 0; run < 2; run++)
         {
             var result = await rebuild.RunAsync(null, Ct, Mine);
-            Assert.Equal((2, 4), (result.Businesses, result.Locations)); // the business being deleted isn't counted
+            Assert.Equal((2, 4, 6), (result.Businesses, result.Locations, result.RouteFiles)); // the business being deleted isn't counted
             await SettleAsync(Worker, active.Tenant);
             await SettleAsync(Worker, suspended.Tenant);
             foreach (var (world, location) in files.Where(f => f.Item1 != deleting))
             {
                 Assert.Equal(before[location], Comparable(await ManifestLab.FileAsync(world.Tenant, location)));
+            }
+
+            foreach (var key in activeRouteFiles.Concat(suspendedRouteFiles))
+            {
+                Assert.Equal(routeBefore[key], await TextAsync(key));
+            }
+
+            foreach (var key in deletingRouteFiles)
+            {
+                Assert.Null(await TextAsync(key)); // never re-created for a business being deleted
             }
         }
 
@@ -285,6 +330,31 @@ public sealed class SnapshotAndRebuildTests(PostgresFixture db, PublishingHost h
         foreach (var version in (versions.Versions ?? []).Where(v => v.Key == key))
         {
             await LocalStackFixture.Current.S3.DeleteObjectAsync(new DeleteObjectRequest { BucketName = ManifestLab.Bucket, Key = key, VersionId = version.VersionId }, Ct);
+        }
+    }
+
+    private static async Task<string> QrAsync(PublishWorld w, Guid location, string key)
+    {
+        var response = await w.Owner.SendAsync(HttpMethod.Post, $"/api/locations/{location}/qr-codes", w.Tenant, new { name = "Table 1" },
+            headers: new Dictionary<string, string> { ["Idempotency-Key"] = key });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<MenuX.Publishing.Endpoints.QrCodeResponse>(Ct))!.Code;
+    }
+
+    private async Task<string> SlugAsync(PublishWorld w) =>
+        await Sql.ScalarAsync<string>(db.AdminConnectionString, "SELECT slug::text FROM tenancy.tenants WHERE id = @t", ("t", w.Tenant));
+
+    private static async Task<string?> TextAsync(string key)
+    {
+        try
+        {
+            using var response = await LocalStackFixture.Current.S3.GetObjectAsync(ManifestLab.Bucket, key, Ct);
+            using var reader = new StreamReader(response.ResponseStream);
+            return await reader.ReadToEndAsync(Ct);
+        }
+        catch (Amazon.S3.AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
         }
     }
 }

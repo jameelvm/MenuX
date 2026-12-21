@@ -111,6 +111,7 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
     private const string TenantPkName = "#w_tpk";
     private const string TenantSkName = "#w_tsk";
     private const string VersionName = "#w_ver";
+    private const string CreateCondition = $"attribute_not_exists({PkName})";
 
     private static readonly HashSet<string> ThrottlingCodes = new(StringComparer.Ordinal)
     {
@@ -119,7 +120,7 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
 
     /// <summary>Creates a new item (fails if it exists) with <c>version = 1</c>.</summary>
     public DynamoWrite Create(string table, DynamoItemKey key, IReadOnlyDictionary<string, AttributeValue> attributes, DynamoCondition? condition = null) =>
-        Put(table, key, attributes, version: 1, existence: $"attribute_not_exists({PkName})", expectedVersion: null, condition, allowVersionAttribute: false);
+        Put(table, key, attributes, version: 1, existence: CreateCondition, expectedVersion: null, condition, allowVersionAttribute: false);
 
     /// <summary>Replaces an existing item if its version matches; the new item gets <c>version = expected + 1</c>.</summary>
     public DynamoWrite Replace(string table, DynamoItemKey key, IReadOnlyDictionary<string, AttributeValue> attributes, long expectedVersion, DynamoCondition? condition = null) =>
@@ -148,10 +149,17 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
 
     public DynamoWrite Delete(string table, DynamoItemKey key, DynamoCondition? condition = null)
     {
-        var (tableName, keyMap) = Target(table, key);
+        var (tableName, keyMap, global) = TargetOf(table, key);
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var values = new Dictionary<string, AttributeValue>(StringComparer.Ordinal);
-        var expression = Combine(names, values, condition);
+        var parts = new List<string>();
+        if (global)
+        {
+            names[PkName] = DynamoKeys.Pk;
+            OwnerCondition(names, values, parts, mayCreate: true); // deleting a missing item changes nothing
+        }
+
+        var expression = Combine(names, values, condition, parts);
         return new DynamoWrite(new TransactWriteItem
         {
             Delete = new Delete
@@ -169,10 +177,17 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
     public DynamoWrite ConditionCheck(string table, DynamoItemKey key, DynamoCondition condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        var (tableName, keyMap) = Target(table, key);
+        var (tableName, keyMap, global) = TargetOf(table, key);
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var values = new Dictionary<string, AttributeValue>(StringComparer.Ordinal);
-        var expression = Combine(names, values, condition)!;
+        var parts = new List<string>();
+        if (global)
+        {
+            names[PkName] = DynamoKeys.Pk;
+            OwnerCondition(names, values, parts, mayCreate: true);
+        }
+
+        var expression = Combine(names, values, condition, parts)!;
         return new DynamoWrite(new TransactWriteItem
         {
             ConditionCheck = new ConditionCheck
@@ -299,7 +314,7 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
         long? expectedVersion, DynamoCondition? condition, bool allowVersionAttribute)
     {
         ArgumentNullException.ThrowIfNull(attributes);
-        var (tableName, keyMap) = Target(table, key);
+        var (tableName, keyMap, global) = TargetOf(table, key);
         foreach (var name in attributes.Keys)
         {
             EnsureCallerAttribute(name, allowVersion: allowVersionAttribute);
@@ -334,6 +349,13 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
             parts.Add($"{VersionName} = :w_ver");
         }
 
+        if (global && existence != CreateCondition)
+        {
+            // A create needs nothing more (attribute_not_exists); a replace or upsert only of this tenant's item.
+            names[PkName] = DynamoKeys.Pk;
+            OwnerCondition(names, values, parts, mayCreate: existence is null);
+        }
+
         var expression = Combine(names, values, condition, parts);
         return new DynamoWrite(new TransactWriteItem
         {
@@ -351,7 +373,7 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
     private DynamoWrite BuildUpdate(string table, DynamoItemKey key, DynamoUpdate update, long? expectedVersion, bool mustExist, DynamoCondition? condition)
     {
         ArgumentNullException.ThrowIfNull(update);
-        var (tableName, keyMap) = Target(table, key);
+        var (tableName, keyMap, global) = TargetOf(table, key);
         foreach (var name in update.Attributes)
         {
             EnsureCallerAttribute(name, allowVersion: expectedVersion is null);
@@ -414,6 +436,12 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
             sets.Add($"{VersionName} = :w_vnext");
         }
 
+        if (global)
+        {
+            names[PkName] = DynamoKeys.Pk;
+            OwnerCondition(names, values, conditions, mayCreate: !mustExist);
+        }
+
         var expression = new StringBuilder("SET ").AppendJoin(", ", sets);
         if (adds.Count > 0)
         {
@@ -443,6 +471,17 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
     /// <summary>Validates the table and key, checks tenant ownership and returns the physical table name and key map.</summary>
     private (string TableName, Dictionary<string, AttributeValue> Key) Target(string table, DynamoItemKey key)
     {
+        var (tableName, keyMap, _) = TargetOf(table, key);
+        return (tableName, keyMap);
+    }
+
+    /// <summary>
+    /// As <see cref="Target"/>, and whether the key is a global partition (<c>QR#</c>, <c>ROUTE#</c>): such an item is
+    /// changed only if its <c>TENANT_PK</c> is the current tenant's (slice 6e, TI-1 extended), so a tenant that learns
+    /// another tenant's code can't touch it.
+    /// </summary>
+    private (string TableName, Dictionary<string, AttributeValue> Key, bool Global) TargetOf(string table, DynamoItemKey key)
+    {
         ArgumentNullException.ThrowIfNull(key);
         var definition = tables.Get(table);
         DynamoKeys.ValidateKey(key.Pk, DynamoKeys.Pk);
@@ -460,7 +499,15 @@ public sealed class DynamoItemWriter(IAmazonDynamoDB dynamo, DynamoTableRegistry
         {
             [DynamoKeys.Pk] = new(key.Pk),
             [DynamoKeys.Sk] = new(key.Sk),
-        });
+        }, global);
+    }
+
+    /// <summary>A global item may only be changed by its tenant: <c>TENANT_PK = :w_owner</c> (or absent, where the write may create it).</summary>
+    private void OwnerCondition(Dictionary<string, string> names, Dictionary<string, AttributeValue> values, List<string> parts, bool mayCreate)
+    {
+        names[TenantPkName] = DynamoKeys.TenantPk;
+        values[":w_owner"] = new(TenantPk());
+        parts.Add(mayCreate ? $"(attribute_not_exists({PkName}) OR {TenantPkName} = :w_owner)" : $"{TenantPkName} = :w_owner");
     }
 
     private Guid TenantId() =>

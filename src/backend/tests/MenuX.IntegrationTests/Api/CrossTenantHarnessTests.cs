@@ -51,9 +51,14 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
                 headers: new Dictionary<string, string> { ["Idempotency-Key"] = "harness-job-a" }))
             .Content.ReadFromJsonAsync<MenuX.Publishing.Endpoints.PublishJobResponse>(TestContext.Current.CancellationToken))!.JobId;
 
+        var codeA = (await (await ownerA.SendAsync(HttpMethod.Post, $"/api/locations/{locationA}/qr-codes", tenantA, new { name = "Table 1" },
+                headers: new Dictionary<string, string> { ["Idempotency-Key"] = "harness-qr-a" }))
+            .Content.ReadFromJsonAsync<MenuX.Publishing.Endpoints.QrCodeResponse>(TestContext.Current.CancellationToken))!.Code;
+
         // Tenant A's resources, by route parameter name.
-        var samples = new Dictionary<string, Guid>(StringComparer.Ordinal)
+        var samples = new Dictionary<string, object>(StringComparer.Ordinal)
         {
+            ["code"] = codeA,
             ["locationId"] = locationA,
             ["membershipId"] = membershipA,
             ["itemId"] = itemA,
@@ -96,6 +101,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["POST /api/menus/{menuId:guid}/publish"] = new { expectedDraftVersion = 3 },
             ["POST /api/menus/{menuId:guid}/rollback"] = new { publishNumber = 1, expectedPointerRevision = 1 },
             ["POST /api/menus/{menuId:guid}/unpublish"] = new { expectedPointerRevision = 1 },
+            ["POST /api/locations/{locationId:guid}/qr-codes"] = new { name = "Hijacked" },
         };
 
         // Required headers, for the same reason (a missing Idempotency-Key is 400 before 404 by D5-18).
@@ -104,6 +110,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["POST /api/menus/{menuId:guid}/publish"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
             ["POST /api/menus/{menuId:guid}/rollback"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
             ["POST /api/menus/{menuId:guid}/unpublish"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
+            ["POST /api/locations/{locationId:guid}/qr-codes"] = new Dictionary<string, string> { ["Idempotency-Key"] = "harness-outsider" },
         };
 
         var endpoints = _api.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -130,7 +137,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
                 continue;
             }
 
-            var url = parameters.Aggregate(route, (u, p) => System.Text.RegularExpressions.Regex.Replace(u, "[{]" + p + "(:[^}]*)?[}]", samples[p].ToString()));
+            var url = parameters.Aggregate(route, (u, p) => System.Text.RegularExpressions.Regex.Replace(u, "[{]" + p + "(:[^}]*)?[}]", samples[p].ToString()!));
             bodies.TryGetValue(key, out var body);
             headers.TryGetValue(key, out var header);
 
@@ -164,6 +171,8 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var group = await ownerA.GetJsonAsync<MenuX.Catalog.Endpoints.ModifierGroupResponse>($"/api/catalog/modifier-groups/{groupA}", tenantA);
         Assert.Equal(("Sauce", 1L, "active"), (group.Name["en-US"], group.Version, group.Status));
         var menu = await ownerA.GetJsonAsync<MenuX.Menus.Endpoints.MenuDraftResponse>($"/api/menus/{menuA}", tenantA);
+        var codes = await ownerA.GetJsonAsync<MenuX.Publishing.Endpoints.QrCodeListResponse>($"/api/locations/{locationA}/qr-codes", tenantA);
+        Assert.Equal([(codeA, "ACTIVE", "Table 1")], codes.Codes.Select(c => (c.Code, c.Status, c.Name))); // not revoked, renamed or added to
         Assert.Equal(("Lunch", 3L, "draft", 1), (menu.Name["en-US"], menu.DraftVersion, menu.Status, menu.Sections[0].Items.Count));
     }
 }

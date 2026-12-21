@@ -176,8 +176,33 @@ internal sealed class PublishingTenantPurge(IAmazonS3 s3, IOptions<S3Options> s3
         var objects = await S3PrefixPurge.PurgeOnceAsync(
             s3, s3Options.Value.BucketName(PublishingTable.PublicDataBucket), SnapshotStorage.TenantPrefix(tenantId), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        return objects > 0
-            ? objects
+        if (objects > 0)
+        {
+            return objects;
+        }
+
+        // QR and route files live outside the tenant prefix (doc 07 §7.3 step 1): deleted by the item keys, before the items.
+        // The QR code registry keeps the codes' hashes (D6-22): they are never issued again.
+        var files = await PurgeRouteFilesOnceAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        return files > 0
+            ? files
             : await DynamoTenantPurge.PurgeTableOnceAsync(scopes, PublishingTable.Name, tenantId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<long> PurgeRouteFilesOnceAsync(Guid tenantId, CancellationToken ct)
+    {
+        var scope = PlatformTenantScope.Create(scopes, tenantId);
+        await using (scope.ConfigureAwait(false))
+        {
+            var store = scope.ServiceProvider.GetRequiredService<PublishingStore>();
+            var storage = new PublicRouteStorage(s3, s3Options);
+            long deleted = 0;
+            foreach (var key in await store.ListPublicRouteKeysForPurgeAsync(ct).ConfigureAwait(false))
+            {
+                deleted += await storage.RemoveOnceAsync(PublicRouteProjectionHandler.FileKey(key), ct).ConfigureAwait(false);
+            }
+
+            return deleted;
+        }
     }
 }

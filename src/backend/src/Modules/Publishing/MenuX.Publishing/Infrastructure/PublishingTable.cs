@@ -7,9 +7,8 @@ namespace MenuX.Publishing.Infrastructure;
 /// <c>ACTIVEJOB</c> lock and jobs in <c>T#t#M#m</c>; per-location <c>PUB#</c> index and <c>MANIFEST</c> state
 /// in <c>T#t#L#l</c>. Publishing writes <c>OUTBOX</c> items here (principle 13),
 /// drained by the DynamoDB outbox relay.
-/// GSI1 is created now because a local table can't gain an index later; it lists QR codes and routes per
-/// tenant. [D] The global key prefixes <c>QR#</c>/<c>ROUTE#</c> are registered with the QR/route slice, not
-/// before: until then the writer accepts only <c>T#{tenant}</c> partitions here.
+/// GSI1 lists QR codes and routes per tenant. The global key prefixes <c>QR#</c>/<c>ROUTE#</c> (public lookups by code
+/// or slug, doc 07 §4) are registered since slice 6e; the writer changes such an item only for the tenant that owns it.
 /// </summary>
 public static class PublishingTable
 {
@@ -22,5 +21,5 @@ public static class PublishingTable
     public const string PublicDataBucket = "public-data";
 
     public static DynamoTableDefinition Definition { get; } =
-        new(Name, HasGsi1: true, HasOutbox: true);
+        new(Name, HasGsi1: true, GlobalKeyPrefixes: ["QR#", "ROUTE#"], HasOutbox: true);
 }

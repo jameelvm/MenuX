@@ -144,9 +144,10 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
   data/t/{tenantId}/snapshots/{sha256}.json                   # immutable, content-addressed menu snapshot; long cache
   data/t/{tenantId}/locations/{locationId}/manifest.json      # projection: live menus, schedules, snapshot URLs, tenant status, builtVersion; Cache-Control max-age=30 (invalidated only on suspension/deletion)
   data/t/{tenantId}/locations/{locationId}/availability.json  # sold-out overlay; ~10 s TTL  [A]
-  data/qr/{code}.json                                         # projection of the QR item: tenantId, locationId, slugs, manifest path, status
-  data/routes/{tenantSlug}/{locationSlug}.json                # projection of the ROUTE item: tenantId, locationId, manifest path (or redirect after a slug rename)
+  data/qr/{code}.json                                         # projection of the QR item: status, tenantId, locationId, slugs, manifest path; revoked: only {"status":"revoked"}; max-age=300
+  data/routes/{tenantSlug}/{locationSlug}.json                # projection of the ROUTE item: tenantId, locationId, slugs, manifest path (or redirect after a slug rename); max-age=300
 ```
+- **QR and route files (slice 6e, D6-20):** written by the worker from the `QR#`/`ROUTE#` items, never read back; an older write can't overwrite a newer one (revision check, doc 07 P7). A suspension leaves them unchanged (the manifest they point to is taken down); a deactivated location keeps them; a business purge deletes every version of each by key. No print files are stored: SVG and PNG are generated on request.
 - Snapshot JSON is fully denormalized: sections, items, resolved overrides, image renditions, allergens, all languages. Schema v1: §6.1.
 - Size limit (D5-18): 500 KB of serialized content; a larger snapshot fails the publish job (`snapshot_too_large`), never truncated. Splitting per language is not built.
 - **Why tenantId, not slug, in the data paths:** slugs can change; IDs don't. Public URLs use slugs, which are resolved through the route projection files.

@@ -26,7 +26,7 @@ public sealed class RebuildPublicFilesCommand(PublicFilesRebuild rebuild) : IWor
         }
 
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-            $"Marked {result.Locations} location(s) of {result.Businesses} business(es) for a rebuild; the running worker rebuilds them.")).ConfigureAwait(false);
+            $"Marked {result.Locations} location(s) of {result.Businesses} business(es) and {result.RouteFiles} QR/route file(s) for a rebuild; the running worker rebuilds them.")).ConfigureAwait(false);
         return 0;
     }
 }

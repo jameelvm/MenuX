@@ -8,6 +8,7 @@ using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.Options;
 using MenuX.Publishing.Application;
 using MenuX.Publishing.Contracts;
+using MenuX.Publishing.Domain;
 using MenuX.Publishing.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,6 +31,13 @@ public static class PublishingModule
         services.AddScoped<PublishingStore>();
         services.AddScoped<PublishRequestService>();
         services.AddScoped<IMenuPublicationApi, MenuPublicationApi>();
+
+        // QR codes (slice 6e; ADR-11, D6-20…D6-22).
+        services.AddOptions<PublicSiteOptions>().BindConfiguration(PublicSiteOptions.Section);
+        services.TryAddSingleton<IQrCodeGenerator, RandomQrCodeGenerator>(); // tests may register their own
+        services.TryAddSingleton<IQrCodeRegistry, PostgresQrCodeRegistry>();
+        services.AddScoped<QrCodeService>();
+        services.AddScoped<PublicRouteStorage>();
         return services;
     }
 
@@ -54,6 +62,7 @@ public static class PublishingModule
         services.AddMessageHandler<PublishJobHandler>(QueueNames.Publishing, PublishingStore.MessagePublishJobRequested, TenantRequirement.AnyStatus);
         services.AddMessageHandler<ManifestDirtyHandler>(QueueNames.Publishing, PublishingStore.MessageManifestDirty, TenantRequirement.AnyStatus);
         services.AddMessageHandler<LiveCheckHandler>(QueueNames.Publishing, PublishingStore.MessageLiveCheck, TenantRequirement.AnyStatus);
+        services.AddMessageHandler<PublicRouteProjectionHandler>(QueueNames.Publishing, PublishingStore.MessagePublicRouteProject, TenantRequirement.AnyStatus);
         services.AddMessageHandler<PublicationCommittedHandler>(QueueNames.Events, PublishingEvents.MenuPublicationCommitted, TenantRequirement.AnyStatus);
         services.AddMessageHandler<TenantStatusChangedHandler>(QueueNames.Events, TenancyEvents.TenantStatusChanged, TenantRequirement.AnyStatus);
         services.AddMessageHandler<LocationChangedHandler>(QueueNames.Events, TenancyEvents.LocationChanged, TenantRequirement.AnyStatus);

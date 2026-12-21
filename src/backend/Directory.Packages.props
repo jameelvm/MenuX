@@ -19,6 +19,10 @@
     <!-- Image processing (week 3, media; decided 2026-11-21, MIT): decode JPEG/PNG/WebP, resize, encode WebP. -->
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <!-- QR codes (slice 6e; decided 2026-11-21, MIT): SVG and PNG generated on request, no System.Drawing. -->
+    <PackageVersion Include="QRCoder" Version="1.10.0" />
+    <!-- Tests only (slice 6e, Apache-2.0): decodes generated QR images to check the encoded address. -->
+    <PackageVersion Include="ZXing.Net" Version="0.16.11" />
     <!-- Observability (week 2 slice 5): OpenTelemetry → OTLP (Aspire Dashboard locally; ADOT collector → CloudWatch/X-Ray in week 11). -->
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />

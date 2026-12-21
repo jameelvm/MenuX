@@ -42,7 +42,7 @@ public sealed class FaultMatrixTests(FaultMatrixHost host, ITestOutputHelper out
 
     public static TheoryData<string> Scenarios => [.. ScenarioNames];
 
-    private static readonly string[] ScenarioNames = ["publish", "unchanged", "rollback", "unpublish", "build", "takedown", "reactivation"];
+    private static readonly string[] ScenarioNames = ["publish", "unchanged", "rollback", "unpublish", "build", "takedown", "reactivation", "qr-create", "qr-revoke"];
 
     [Theory]
     [MemberData(nameof(Scenarios))]
@@ -172,7 +172,7 @@ public sealed class FaultMatrixTests(FaultMatrixHost host, ITestOutputHelper out
 
     // ---------------------------------------------------------------- scenarios
 
-    private sealed record Run(string Scenario, PublishWorld World, Guid MenuA, Guid MenuB);
+    private sealed record Run(string Scenario, PublishWorld World, Guid MenuA, Guid MenuB, string? Code = null);
 
     /// <summary>A fresh business with menu A at both locations and menu B at downtown, in the state the scenario starts from.</summary>
     private async Task<Run> ArrangeAsync(string scenario)
@@ -181,9 +181,16 @@ public sealed class FaultMatrixTests(FaultMatrixHost host, ITestOutputHelper out
         var a = await MenuAsync(w, w.Downtown, w.Airport);
         var b = await MenuAsync(w, w.Downtown);
         var run = new Run(scenario, w, a.Id, b.Id);
-        if (scenario == "publish")
+        if (scenario is "publish" or "qr-create")
         {
             return run;
+        }
+
+        if (scenario == "qr-revoke")
+        {
+            await RequestQrUntilAcceptedAsync(run, null);
+            await RecoverAsync(run);
+            return run with { Code = (await ItemsAsync(w.Tenant)).Values.Single(i => i["SK"].S == PublishingStore.QrPrefix)["PK"].S[3..] };
         }
 
         await RequestAsync(w, a.Id);
@@ -229,6 +236,12 @@ public sealed class FaultMatrixTests(FaultMatrixHost host, ITestOutputHelper out
             case "reactivation":
                 await TestDb.SetTenantStatusAsync(DbOf(host), w.Tenant, TenantStatuses.Active);
                 break;
+            case "qr-create":
+                await RequestQrUntilAcceptedAsync(run, null);
+                break;
+            case "qr-revoke":
+                await RequestQrUntilAcceptedAsync(run, run.Code);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null);
         }
@@ -272,6 +285,42 @@ public sealed class FaultMatrixTests(FaultMatrixHost host, ITestOutputHelper out
             if (attempt == 3)
             {
                 throw new InvalidOperationException($"{operation} still failing after {attempt} attempts");
+            }
+        }
+    }
+
+    /// <summary>Creates a QR code at downtown (<paramref name="code"/> null) or revokes one, as a client retrying with the same key.</summary>
+    private static async Task RequestQrUntilAcceptedAsync(Run run, string? code)
+    {
+        var w = run.World;
+        var key = PublishRequestTests.NewKey();
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var response = code is null
+                    ? await w.Owner.SendAsync(HttpMethod.Post, $"/api/locations/{w.Downtown}/qr-codes", w.Tenant, new { name = "Table 1" },
+                        headers: new Dictionary<string, string> { ["Idempotency-Key"] = key })
+                    : await w.Owner.SendAsync(HttpMethod.Post, $"/api/qr-codes/{code}/revoke", w.Tenant);
+                if (response.IsSuccessStatusCode)
+                {
+                    return;
+                }
+
+                if ((int)response.StatusCode < 500)
+                {
+                    throw new InvalidOperationException($"QR request answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+                }
+            }
+#pragma warning disable CA1031 // a failed request is tried again; a 4xx is not
+            catch (Exception e) when (attempt < 3 && e is not InvalidOperationException)
+#pragma warning restore CA1031
+            {
+            }
+
+            if (attempt == 3)
+            {
+                throw new InvalidOperationException($"QR request still failing after {attempt} attempts");
             }
         }
     }
@@ -344,7 +393,7 @@ public sealed class FaultMatrixTests(FaultMatrixHost host, ITestOutputHelper out
             && !items.Values.Any(i => i.TryGetValue("SK", out var sk) && sk.S == "MANIFEST" && i.TryGetValue("dirty", out var d) && d.BOOL == true)
             && !items.Values.Any(i => i.TryGetValue("SK", out var sk) && sk.S.StartsWith("JOB#", StringComparison.Ordinal)
                 && i["status"].S is JobStatuses.Requested or JobStatuses.Building or JobStatuses.Committed)
-            && !items.Values.Any(i => i.TryGetValue("GSI2PK", out var g) && g.S == "WORK#OUTBOX");
+            && !items.Values.Any(i => i.TryGetValue("GSI2PK", out var g) && g.S is "WORK#OUTBOX" or PublishingStore.ProjectionWorkPartition);
     }
 
     // ---------------------------------------------------------------- the checks
@@ -383,7 +432,38 @@ public sealed class FaultMatrixTests(FaultMatrixHost host, ITestOutputHelper out
         return new Outcome(
             Menu(run.MenuA) + $" flag={flagA}", Menu(run.MenuB) + $" flag={flagB}",
             await Location(w.Downtown), await Location(w.Airport),
-            $"reactivation={reactivation?.GetValueOrDefault("handledStatusVersion")?.N ?? "-"}");
+            $"reactivation={reactivation?.GetValueOrDefault("handledStatusVersion")?.N ?? "-"} {await QrOutcomeAsync(items)}");
+    }
+
+    /// <summary>
+    /// The QR codes, routes and their public files, without the random code (slice 6e): one code per accepted
+    /// request, its revision written to its file, its file's content.
+    /// </summary>
+    private static async Task<string> QrOutcomeAsync(Dictionary<string, Dictionary<string, AttributeValue>> items)
+    {
+        var parts = new List<string>();
+        foreach (var item in items.Values.Where(i => i["SK"].S is PublishingStore.QrPrefix or PublishingStore.RoutePrefix).OrderBy(i => i["SK"].S, StringComparer.Ordinal))
+        {
+            var isQr = item["SK"].S == PublishingStore.QrPrefix;
+            var file = isQr
+                ? PublicRouteStorage.QrKey(item["PK"].S[3..])
+                : PublicRouteStorage.RouteKey(item["tenantSlug"].S, item["locationSlug"].S);
+            var content = await SnapshotBytesAsync(file) is { } bytes ? System.Text.Encoding.UTF8.GetString(bytes) : "no file";
+            if (isQr)
+            {
+                content = content.Replace(item["PK"].S[3..], "<code>", StringComparison.Ordinal);
+            }
+
+            // Each run has its own business: its IDs and slug are not part of the result.
+            content = System.Text.RegularExpressions.Regex.Replace(
+                content.Replace(item["tenantSlug"].S, "<slug>", StringComparison.Ordinal),
+                "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "*");
+
+            parts.Add($"{item["SK"].S}:{item.GetValueOrDefault("status")?.S} rev{item["revision"].N}/{item.GetValueOrDefault("projectedRevision")?.N ?? "-"} {content}");
+        }
+
+        var keys = items.Keys.Count(k => k.Contains("|QRIDEMP#", StringComparison.Ordinal));
+        return $"qr[{string.Join("; ", parts)}] keys={keys}";
     }
 
     /// <summary>

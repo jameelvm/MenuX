@@ -17,6 +17,9 @@
     <PackageReference Include="Npgsql.OpenTelemetry" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Web\Migrations\*.sql" LogicalName="MenuX.RateLimit.Migrations.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MenuX.SharedKernel\MenuX.SharedKernel.csproj" />
   </ItemGroup>
 </Project>

@@ -2,6 +2,8 @@ using MenuX.Audit.Infrastructure;
 using MenuX.Host.Migrator;
 using MenuX.Identity.Infrastructure;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Web;
+using MenuX.Publishing.Infrastructure;
 using MenuX.Tenancy.Infrastructure;
 
 // Usage: set MENUX_OWNER_CONNECTION (schema-owner role), then run this project.
@@ -26,6 +28,8 @@ namespace MenuX.Host.Migrator
             TenancyMigrations.Definition,
             IdentityMigrations.Definition,
             AuditMigrations.Definition,
+            RateLimitMigrations.Definition,
+            PublishingMigrations.Definition,
         ];
     }
 }

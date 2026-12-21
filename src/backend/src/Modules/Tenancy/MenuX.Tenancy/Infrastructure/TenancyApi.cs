@@ -284,6 +284,25 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
         }
     }
 
+    public async Task<LocationRoute?> GetLocationRouteAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default)
+    {
+        var (connection, transaction) = await TenantSession.BeginAsync(
+            dataSource, new TenantContextValues(tenantId, null), cancellationToken).ConfigureAwait(false);
+        await using (connection)
+        await using (transaction)
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT t.slug, l.slug FROM tenancy.tenants t JOIN tenancy.locations l ON l.tenant_id = t.id AND l.id = @l WHERE t.id = @t",
+                connection, transaction);
+            command.Parameters.AddWithValue("t", tenantId);
+            command.Parameters.AddWithValue("l", locationId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                ? new LocationRoute(tenantId, locationId, reader.GetString(0), reader.GetString(1))
+                : null;
+        }
+    }
+
     public async Task<IReadOnlyList<PublicLocationEntry>> ListPublicLocationStatesAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
         var (connection, transaction) = await TenantSession.BeginAsync(

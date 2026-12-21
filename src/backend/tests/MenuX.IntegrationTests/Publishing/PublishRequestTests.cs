@@ -542,6 +542,9 @@ internal sealed class SwitchableTenancy(ITenancyApi inner, TenancyFaults faults)
     public Task<IReadOnlyList<Guid>> ListTenantLocationIdsAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
         inner.ListTenantLocationIdsAsync(tenantId, cancellationToken);
 
+    public Task<LocationRoute?> GetLocationRouteAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default) =>
+        inner.GetLocationRouteAsync(tenantId, locationId, cancellationToken);
+
     public Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default) =>
         inner.GetPublicLocationStateAsync(tenantId, locationId, cancellationToken);
 

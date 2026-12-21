@@ -92,6 +92,7 @@ public static class PublishingEndpoints
         menus.MapGet("/versions", VersionsAsync).RequireTenant()
             .WithName("ListPublishedVersions").WithSummary("Published versions, newest first (?cursor=)")
             .Produces<PublishedVersionListResponse>().ProducesValidationProblem();
+        api.MapQrCodeEndpoints();
         return api;
     }
 

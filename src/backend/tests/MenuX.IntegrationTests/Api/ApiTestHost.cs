@@ -34,6 +34,11 @@ public sealed class ApiFactory(PostgresFixture db, Action<IServiceCollection>? c
             ["ConnectionStrings:App"] = db.App(),
             ["Oidc:Authority"] = "https://test.idp/realms/menux",
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = string.Empty, // tests capture telemetry in memory; no collector
+            // Tests drive far more requests per minute than a person (race and scope tests); the real limits are
+            // set and checked in RateLimitTests (D6-21).
+            ["RateLimits:PerUserPerMinute"] = "1000000",
+            ["RateLimits:PerBusinessPerMinute"] = "1000000",
+            ["RateLimits:QrCreatePerBusinessPerHour"] = "1000000",
         }).AddInMemoryCollection(Dynamo.DynamoDbFixture.HostSettings).AddInMemoryCollection(Worker.LocalStackFixture.HostSettings));
         builder.ConfigureTestServices(services =>
         {

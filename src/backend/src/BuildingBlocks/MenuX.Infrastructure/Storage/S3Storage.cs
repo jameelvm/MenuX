@@ -111,8 +111,30 @@ public static class S3PrefixPurge
             throw new ArgumentException("A purge prefix must end with '/'.", nameof(prefix));
         }
 
+        return await DeleteVersionsAsync(s3, bucket, prefix, exactKey: null, maxKeys, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Deletes up to <paramref name="maxKeys"/> versions (delete markers included) of exactly one object, for files
+    /// kept outside a tenant prefix (QR and route files, slice 6e). Callers repeat until it returns 0.
+    /// </summary>
+    public static async Task<int> PurgeKeyOnceAsync(IAmazonS3 s3, string bucket, string key, int maxKeys = 1000, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(s3);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (key.EndsWith('/'))
+        {
+            throw new ArgumentException("A single object key can't end with '/'.", nameof(key));
+        }
+
+        return await DeleteVersionsAsync(s3, bucket, key, exactKey: key, maxKeys, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<int> DeleteVersionsAsync(IAmazonS3 s3, string bucket, string prefix, string? exactKey, int maxKeys, CancellationToken cancellationToken)
+    {
         var page = await s3.ListVersionsAsync(new ListVersionsRequest { BucketName = bucket, Prefix = prefix, MaxKeys = maxKeys }, cancellationToken).ConfigureAwait(false);
-        var versions = (page.Versions ?? []).Select(v => new KeyVersion { Key = v.Key, VersionId = v.VersionId }).ToList();
+        var versions = (page.Versions ?? []).Where(v => exactKey is null || v.Key == exactKey)
+            .Select(v => new KeyVersion { Key = v.Key, VersionId = v.VersionId }).ToList();
         if (versions.Count == 0)
         {
             return 0;

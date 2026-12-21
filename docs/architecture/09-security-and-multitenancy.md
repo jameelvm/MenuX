@@ -144,15 +144,15 @@ CREATE POLICY tenant_isolation ON ordering.orders
 | Surface | Control | Initial setting (tune with real traffic) |
 |---------|---------|------------------------------------------|
 | Malformed QR codes | **CloudFront Function** returns 404 at the edge unless the code matches `^[A-Za-z0-9_-]{22}$` | Free; never reaches S3 |
-| Public paths `/q/*`, `/m/*`, `/data/*` | AWS WAF **rate-based rule per client IP** | Generous, e.g., about 1,000 requests per 5 minutes per IP, then a temporary block (shared venue Wi-Fi and carrier NAT) |
+| Public paths `/q/*`, `/m/*`, `/data/*` | AWS WAF **rate-based rule per client IP** | About 1,000 requests per 5 minutes per IP (planning value, D6-21; ADR-11 accepted 2026-12-21), then a temporary block (shared venue Wi-Fi and carrier NAT). Pending AWS |
 | QR guessing (`/data/qr/*` misses) | CloudFront standard logs → scheduled query/metric of 403/404 per IP → **alarm** (MVP-1). Manual block via a WAF IP set. **Automatic blocking: phase 2.** | e.g., > 50 misses per 5 minutes from one IP |
 | Origin load from misses | CloudFront caches 403/404 for `/data/qr/*` (S3 without list permission returns 403 for missing objects) | 60 s |
-| Admin API | ASP.NET Core rate limiter per user and per tenant (token bucket); `429` + `Retry-After` | Stricter for QR creation (e.g., 100/hour/tenant) and publish (one active job per menu by design) |
+| Admin API (slice 6e, D6-21) | Shared PostgreSQL counters (`ratelimit.counters`), fixed windows, one atomic upsert per request; `429` + `Retry-After` + code `rate_limited`; a failing counter store fails the request | 300 requests per user per minute, 1,000 per business per minute, 100 new QR codes per business per hour (settings `RateLimits`); publish: one active job per menu by design |
 | Sign-up and login | WAF rate rule + AWS WAF CAPTCHA/challenge on sign-up; identity provider limits | — |
 | Background work | Consumer concurrency limits per queue; per-tenant fairness; DLQ after 5 failed receives, 14-day retention | — |
 
 - **WAF for CloudFront is a global-scope web ACL that must be created in `us-east-1`**, whatever the application region (Terraform note).
-- The ASP.NET Core rate limiter is **in-memory per instance**. With several API tasks the effective limit is per task × task count. That's acceptable for MVP-1; exact global limits would need a shared store.
+- ~~The ASP.NET Core rate limiter is in-memory per instance~~ (replaced 2026-12-21, D6-21): the admin limits use shared PostgreSQL counters, so every API instance enforces the same limit (tested with two API hosts). A worker sweep deletes expired windows. The edge check (`infrastructure/cloudfront/qr-viewer-request.js`) is tested locally with `node --test`; deploying it, the WAF rules and the guessing alarm are pending AWS.
 
 ## 5. Application security baseline
 | Area | Control |

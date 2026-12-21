@@ -27,7 +27,7 @@ Needs [D] (doc 14 MVP-1 scope: QR codes, 128-bit, PNG/SVG, PDF is flex; doc 04 Â
 | **Net.Codecrete.QrCodeGenerator** | 3.2.1 (2026-09-07) | MIT | SVG and PNG via a small helper; a port of Nayuki's reference implementation | Small and correct; fewer output helpers |
 | **ZXing.Net** | 0.16.11 (2025-10-25) | Apache-2.0 | Many barcode formats; rendering through binding packages | Broader than needed; mainly useful for decoding. [R] Use for **tests** (decode the generated QR and compare the URL), not generation. |
 
-**[R] Recommendation:** **QRCoder** (MIT) for generation, with a test that decodes the output (for example with ZXing.Net in the test project only) and checks the exact URL.
+**[R] Recommendation:** **QRCoder** (MIT) for generation, with a test that decodes the output (for example with ZXing.Net in the test project only) and checks the exact URL. *Slice 6e (2026-12-21): QRCoder 1.10.0 added to Publishing (`PngByteQRCode`, `SvgQRCode`; no System.Drawing), ZXing.Net 0.16.11 to the integration tests only (decodes the PNG through SkiaSharp).*
 
 ## 2a. Admin web fonts (added 2026-12-06)
 
