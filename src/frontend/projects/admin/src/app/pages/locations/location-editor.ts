@@ -63,6 +63,9 @@ import { DeactivateDialog } from './status-dialog';
             } @else {
               <span class="chip chip-dot">{{ 'locations.status.inactive' | t }}</span>
             }
+            <a class="btn" [routerLink]="['/locations', current.id, 'qr-codes']">{{
+              'qr.title' | t
+            }}</a>
           }
         </div>
 

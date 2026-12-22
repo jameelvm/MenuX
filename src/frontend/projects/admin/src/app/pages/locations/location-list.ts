@@ -103,6 +103,11 @@ export interface LocationListState {
             <div class="row row-tight location-actions">
               <a
                 class="btn btn-small btn-quiet"
+                [routerLink]="['/locations', location.id, 'qr-codes']"
+                >{{ 'qr.title' | t }}<span class="visually-hidden"> {{ location.name }}</span></a
+              >
+              <a
+                class="btn btn-small btn-quiet"
                 [routerLink]="['/locations', location.id]"
                 [attr.aria-label]="'locations.editNamed' | t: { name: location.name }"
                 >{{ 'common.edit' | t }}</a
