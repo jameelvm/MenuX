@@ -48,7 +48,7 @@ public sealed partial class OutboxSchemas
 
     public static bool IsValidName(string schema) => schema is not null && SchemaName().IsMatch(schema);
 
-    [GeneratedRegex("^[a-z][a-z_]{0,30}$")]
+    [GeneratedRegex(@"^[a-z][a-z_]{0,30}\z")]
     private static partial Regex SchemaName();
 }
 
