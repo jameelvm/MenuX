@@ -2343,3 +2343,93 @@ adm-publish-panel {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- QR codes (week 6, slice 6f) */
+
+.qr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
+}
+
+.qr-main {
+  flex: 1 1 280px;
+}
+
+.qr-row h2.item-name {
+  font-size: inherit;
+}
+
+.qr-address {
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.qr-actions {
+  gap: var(--space-1);
+}
+
+.qr-revoked {
+  margin-block-start: var(--space-5);
+}
+
+.qr-preview {
+  display: grid;
+  place-items: center;
+  min-block-size: 240px;
+}
+
+.qr-preview img {
+  inline-size: 240px;
+  block-size: 240px;
+}
+
+.qr-outputs .btn {
+  flex: 1 1 auto;
+}
+
+.qr-sheet {
+  display: none;
+}
+
+/* Only the sheet is printed, and only while a code is open; other pages print as before. */
+@media print {
+  body:has(.qr-sheet) {
+    background: #fff;
+  }
+
+  body:has(.qr-sheet) :is(.topbar, .footer, .skip-link, .no-print, .dialog) {
+    display: none !important;
+  }
+
+  .qr-sheet {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8mm;
+    padding-block-start: 20mm;
+    color: #000;
+    text-align: center;
+    break-inside: avoid;
+  }
+
+  .qr-sheet img {
+    inline-size: 100mm;
+    block-size: 100mm;
+  }
+
+  .qr-sheet-business {
+    margin: 0;
+    font-size: 28pt;
+    font-weight: 700;
+  }
+
+  .qr-sheet-location {
+    margin: 0;
+    font-size: 18pt;
+  }
+}

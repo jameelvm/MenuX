@@ -52,6 +52,10 @@ export const routes: Routes = [
           },
           { path: 'locations/new', loadComponent: locationEditor },
           { path: 'locations/:locationId', loadComponent: locationEditor },
+          {
+            path: 'locations/:locationId/qr-codes',
+            loadComponent: () => import('./pages/qr-codes/qr-codes').then((m) => m.QrCodes),
+          },
         ],
       },
     ],
