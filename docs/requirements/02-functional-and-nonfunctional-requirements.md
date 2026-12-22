@@ -130,8 +130,8 @@ Cross-cutting AI requirements [R]: AI output is always a **suggestion stored as 
 ### 2.1 Performance
 | ID | Requirement | Proposed target |
 |----|-------------|-----------------|
-| NFR-PERF-01 | Public menu first contentful paint on 4G mid-range phone | < 1.5 s p75 |
-| NFR-PERF-02 | Public menu payload (excluding images) | < 150 KB gzipped JS+JSON for initial view |
+| NFR-PERF-01 | Public menu first contentful paint on 4G mid-range phone (measured as in doc 04 §6.2.1) | < 1.5 s p75 (guest app budget confirmed 2026-12-22, D7-4) |
+| NFR-PERF-02 | Public menu payload (excluding images) for the initial view, **compressed transfer size** (definition: doc 04 §6.2.1) | < 150 KB (confirmed 2026-12-22, D7-4) |
 | NFR-PERF-03 | QR resolution file (`/data/qr/{code}.json`) served from the CDN | < 100 ms p95 at edge, cache hit |
 | NFR-PERF-04 | Admin API read latency | < 300 ms p95 |
 | NFR-PERF-05 | Publish → visible to customers | < 60 s |

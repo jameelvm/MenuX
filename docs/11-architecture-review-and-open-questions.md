@@ -17,7 +17,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 | 02 | Modular monolith | **Accepted** (original brief) | 0.2 |
 | 03 | Hybrid DynamoDB + PostgreSQL | **Accepted** (Rev 0.2) | 0.2 |
 | 04 | Customers read static projections, never the database | **Proposed** (Rev 0.3 draft; recommended with amendments) | 0.3 |
-| 05 | Public app: static prerendered shell + client-side data | **Proposed** (Rev 0.3 draft; recommended with amendments) | 0.3 |
+| 05 | Public app: static prerendered shell + client-side data | **Accepted** (2026-12-22, product owner; option A, D7-1…D7-6) | 0.3 |
 | 06 | Fargate; Cognito in AWS, Keycloak locally; BFF session | **Accepted** (2026-11-21, product owner) | 0.3 |
 | 07 | Catalog and Menu Authoring as separate modules | **Accepted** (Rev 0.2) | 0.2 |
 | 08 | AI suggestions require human approval | **Proposed** (Rev 0.3 draft; recommended with amendments) | 0.3 |
@@ -53,10 +53,18 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **Rev 0.3 amendments:** **separate hostnames** for the public menu (no cookies) and the admin app + API (X-5); a cache-control table per file type (doc 04 §4.1); **TTL-based manifest refresh (~30 s)** with invalidation only on revocation, slug rename, suspension and deletion (PUB-12); the CloudFront Function rejects malformed QR codes at the edge.
 
 ### ADR-05: Public app hosting
-- **Status:** Proposed (Rev 0.3 draft; recommended with amendments, pending confirmation). *Note 2026-12-06 (doc 13 §1g, D4-2):* the admin-app part (P2: static Angular app, runtime `en`/`ar` dictionaries, right-to-left) is approved; this ADR stays Proposed until the week-7 public guest app decision.
+- **Status:** **Accepted** (product owner, 2026-12-22, explicit; option A; doc 13 §1j D7-1…D7-6), with the Rev 0.3 amendments below. Was Proposed (Rev 0.3 draft); the admin-app part (P2) was approved on 2026-12-06 (D4-2).
+- **Options compared:** **A** static app that renders published JSON in the browser (chosen) · **B** a server that renders each page (out of scope: a second runtime and compute in the guest path, against ADR-04) · **C** HTML rendered by the worker at publish time (the first fallback, see the revisit trigger).
 - **Decision:** Angular static build: a prerendered app shell plus client-side rendering of CDN JSON, hosted on S3 + CloudFront. A CloudFront Function rewrites `/q/*` and `/m/*` to the shell. No SSR server. Static prerendering (build time, shell only) and dynamic SSR (per request, rejected) are distinguished in doc 04 §6.2.
 - **Rev 0.3 amendments:** guest-facing UI labels come from **runtime JSON dictionaries**, not per-locale builds; a supported-browser matrix that includes **in-app browsers**; an architecture lint rule so the public project can't import admin libraries or large UI kits.
-- **Revisit trigger:** if the performance budget fails, or SEO/link previews become requirements → evaluate publish-time rendering first, dynamic SSR last.
+- **Accepted with these clarifications (2026-12-22)** [S]:
+  - **Separate, lightweight build:** the guest app never imports admin application code, admin UI libraries or unnecessary dependencies; checked automatically (D7-2).
+  - **Data only from published static files** through S3/CloudFront. Guest requests never reach PostgreSQL, DynamoDB or the admin API (D7-3; same rule as ADR-04).
+  - **Performance budgets kept.** The 150 KB target is the **compressed transfer size**; real performance is measured on representative 4G connections (D7-4; definition in doc 04 §6.2.1).
+  - **One build for English and Arabic**, right-to-left included; no separate deployments (D7-5).
+  - **Supported browsers documented and tested**, in-app browsers of camera and messaging apps included (D7-6; matrix in doc 04 §6.2.2).
+- **Revisit trigger:** evaluate **option C** if the performance target fails, or if restaurant-specific search results or rich WhatsApp/social link previews become launch requirements. **Option B stays out of scope** unless there is a compelling architectural reason.
+- **Not covered by this acceptance:** AWS deployment, the region (ADR-17), production publishing, further week-7 scope.
 
 ### ADR-06: Hosting and identity
 - **Status:** **Accepted** (product owner, 2026-11-21; with the Rev 0.3 amendments below; P3, P11).
@@ -250,7 +258,7 @@ Still open: C1 for the remaining P-items (by the week in doc 13 §1c), ADR-17 (P
 | T1 | DynamoDB LeadingKeys session policies | **Required gate before onboarding any real pilot tenant** (draft 2026-11-21; doc 10 §12.5) | — |
 | T3 | ~~.NET Aspire AppHost~~ | — | **Decided (W3, 2026-11-21): plain Docker Compose** |
 | T4 | Search beyond in-memory filtering | When item counts exceed ~2–5k per tenant | Not needed |
-| T5 | Publish-time HTML rendering | After the week-7 performance budget | Not needed |
+| T5 | Publish-time HTML rendering (ADR-05 option C) | If an ADR-05 revisit trigger occurs: the performance target fails, or restaurant-specific search results or rich link previews become launch requirements | Not needed |
 | T8 | Version verification results | Week 1 | Must be recorded |
 | T9 | Edit-conflict UI in the admin app (FR-MENU-09; doc 10 week 4 "conflict UI") | Before the admin editor screens (week 4) | **Approved 2026-12-06 (doc 13 §1g, D4-3): option A.** API returns `version` with each editable item and takes it back on save; a failed version check returns `409 Conflict` with an error code; the admin app shows "changed by someone else", reloads the latest version with one click and keeps the editor's unsaved values visible to re-apply. No automatic merge (option B), no live updates (option C). |
 | T10 | Media upload method in the AWS phase (doc 09 §5; FR-MEDIA-03) | Before the first AWS test deployment (weeks 9–12) | **Approved 2026-12-06 (doc 13 §1f, D3-7): presigned `POST`** for direct browser-to-S3 uploads, with backend authorization and post-upload verification. Design as proposed: a policy that fixes the key, `Content-Type`, `content-length-range` 1…`Media:MaxUploadBytes`, an `upload=unconfirmed` tag and a 15-minute expiry, so S3 itself refuses oversize files; a lifecycle rule expires unconfirmed uploads; confirmation removes the tag and records the object's `VersionId`, and the worker processes that version, so a later overwrite can't change what was measured. Keep presigned `PUT` locally until then (current implementation, unchanged). (Alternative not chosen: keep `PUT` plus tag, version pinning and size checks.) |

@@ -28,12 +28,12 @@ Not for routine coding inside an existing pattern: use menux-dotnet-backend, men
 
 **When sources disagree:** the dated decision in doc 13 and the ADR's own section win over index tables, document headers and older text. If they still conflict, stop and report both passages.
 
-## ADR status (snapshot 2026-12-18; check doc 11 before relying on it)
+## ADR status (snapshot 2026-12-18, ADR-05 updated 2026-12-22; check doc 11 before relying on it)
 
-- **Accepted:** 01, 02, 03, 04, 06, 07, 09, 10, 12, 13, 14, 16, 18, 19
-- **Proposed, not settled:** 05 (public app; week 7), 08 and 15 (AI; phase 2), 11 (QR and rate limiting; week 6), 17 (region; before the pilot environment)
+- **Accepted:** 01, 02, 03, 04, 05, 06, 07, 09, 10, 12, 13, 14, 16, 18, 19
+- **Proposed, not settled:** 08 and 15 (AI; phase 2), 11 (QR and rate limiting; week 6), 17 (region; before the pilot environment)
 
-If a task depends on a Proposed ADR, say so and ask before building. Parts may already be approved separately: P2 (static admin app) is approved while ADR-05 stays Proposed.
+If a task depends on a Proposed ADR, say so and ask before building. Parts may already be approved separately: ADR-17's markets are decided while its region stays Proposed.
 
 ## Invariants
 

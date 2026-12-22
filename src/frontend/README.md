@@ -4,7 +4,8 @@ Angular 22 workspace with two applications:
 
 - `admin`: the business admin app (P2, approved 2026-12-06: static Angular app rendered in the browser,
   runtime `en`/`ar` UI dictionaries, right-to-left from day one).
-- `public`: the guest menu app (ADR-05 still Proposed; built in week 7).
+- `public`: the guest menu app (ADR-05 accepted 2026-12-22: static app, separate build, no admin code;
+  built in week 7).
 
 ## Running the admin app locally
 
