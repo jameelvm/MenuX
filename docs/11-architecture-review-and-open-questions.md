@@ -23,7 +23,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 | 08 | AI suggestions require human approval | **Proposed** (Rev 0.3 draft; recommended with amendments) | 0.3 |
 | 09 | Tenant data enumeration and deletion via TenantIndex | **Accepted** (2026-12-02, product owner; with TI-1…TI-13 and F5) | 0.3 |
 | 10 | Authoritative publication pointer + publish state machine | **Proposed** (Rev 0.3 draft; with PUB-1…PUB-14) | 0.3 |
-| 11 | QR identifiers (128-bit) and rate limiting | **Proposed** (Rev 0.3 draft; recommended with amendments) | 0.3 |
+| 11 | QR identifiers (128-bit) and rate limiting | **Accepted** (2026-12-21, product owner; D6-20…D6-22) | 0.3 |
 | 12 | Ordering and online payments out of MVP-1; SaaS billing deferred (U7) | **Accepted** (Rev 0.2; U7 approved 2026-11-21) | 0.3 |
 | 13 | Multiple locations per tenant; outlets = locations (U4) | **Accepted** (Rev 0.2; U4 approved 2026-11-21) | 0.3 |
 | 14 | Food businesses first; no retail inventory | **Accepted** (Rev 0.2) | 0.2 |
@@ -89,8 +89,14 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **Rev 0.3 note (updated 2026-11-21):** per-location serialization uses a lease on the `MANIFEST` item, not an SQS FIFO queue. ADR-18 (accepted) uses SQS **standard** queues, so the lease stays and PUB-2 (the FIFO dedup-ID defect) stays resolved by not using FIFO.
 
 ### ADR-11: QR identifiers and rate limiting
-- **Status:** Proposed (Rev 0.3 draft; recommended with amendments, pending confirmation).
-- **Decision:** 128 random bits (base64url, 22 characters) from a cryptographically secure generator. WAF per-IP rate rules on public paths. Edge rejection of malformed codes. 403/404 negative caching. **QR-miss alarms in MVP-1, automatic IP blocking in phase 2.** The CloudFront-scope WAF web ACL lives in `us-east-1`. ASP.NET rate limiter on the admin API.
+- **Status:** **Accepted** (product owner, 2026-12-21, explicit; doc 13 §1i D6-20…D6-22). Was Proposed (Rev 0.3 draft).
+- **Decision:** 128 random bits (base64url, 22 characters) from a cryptographically secure generator. WAF per-IP rate rules on public paths. Edge rejection of malformed codes. 403/404 negative caching. **QR-miss alarms in MVP-1, automatic IP blocking in phase 2.** The CloudFront-scope WAF web ACL lives in `us-east-1`. ~~ASP.NET rate limiter on the admin API~~ (replaced 2026-12-21: shared PostgreSQL counters, below).
+- **Accepted with these decisions (2026-12-21):**
+  - **Codes never reused** [S]: also not after revocation or the business's deletion. A permanent registry `publishing.qr_code_hashes` holds the SHA-256 of every code ever issued (never the code itself, never the business); a code is reserved there atomically before it is used, and the registry survives revocation and deletion (D6-22).
+  - **What a code is** [S]: it identifies a location; a location has any number of codes, each with a short owner-chosen name ("Table 4"); no menu-specific or table-ordering codes in MVP-1. Revoking is permanent (the public file becomes `{"status":"revoked"}`). A deactivated location keeps its codes; a suspension doesn't rewrite QR files (they point to the manifest the takedown makes unavailable); deleting a business removes its codes' items and files. SVG and PNG generated on request (error correction Q, 4-module quiet zone), no stored print files; the encoded address is `{public address}/q/{code}` with a configurable public address (D6-20).
+  - **Admin API limits** [S]: 300 requests per user per minute, 1,000 per business per minute, 100 new codes per business per hour; `429` with `Retry-After`; enforced across API instances by shared PostgreSQL counters (one atomic upsert per window; expired windows deleted by a worker sweep) instead of the in-process ASP.NET rate limiter, which counts per instance (D6-21).
+  - **Management rights** [S]: `qr.manage` and the location scope for creating and revoking; every member of the business can view the list and print a code.
+  - **Public side** [S]: the edge format check is written and tested locally; deploying it, the WAF rules and the guessing alarm waits for the AWS phase (pending AWS). Initial public limit about 1,000 requests per 5 minutes per IP, a planning value.
 
 ### ADR-12: Ordering and online payments out of MVP-1
 - **Status:** Accepted (Rev 0.2 #7). **SaaS billing deferred beyond MVP-1** (U7, product owner, 2026-11-21): no Stripe subscriptions in MVP-1; `tenants.plan_key` + static plan limits. **Billing readiness (2026-11-23):** restaurant use will require an active subscription or an eligible free trial; `tenancy.tenants` keeps a commercial-state mirror (`subscription_status`, `trial_ends_at`) and one access-policy seam (`ITenantAccessPolicy`, currently allow-all). Trial, pricing and access rules are **not** defined yet. The design keeps `plan_key` linkable to the deferred `billing` schema (`plans.key`, `subscriptions`) when billing is introduced (doc 08 §4.3).

@@ -1,3 +1,4 @@
+using MenuX.Infrastructure.Web;
 using MenuX.Tenancy;
 using MenuX.Host.Api.Bff;
 using MenuX.Host.Api.Tenancy;
@@ -51,6 +52,9 @@ builder.Services
 // Admin BFF: server-side OIDC (Keycloak locally, Cognito in AWS) + HttpOnly session cookie (ADR-06).
 builder.Services.AddMenuXBff(builder.Configuration);
 
+// Shared admin API limits (D6-21): PostgreSQL counters, so they hold across API instances.
+builder.Services.AddMenuXRateLimits();
+
 var app = builder.Build();
 
 app.UseMenuXCorrelation();
@@ -58,6 +62,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseMenuXTenantTelemetry();
+app.UseMenuXRateLimits();
 
 if (app.Environment.IsDevelopment())
 {

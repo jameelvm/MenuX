@@ -302,7 +302,8 @@ Why skipping a menu whose `changeSeq` moved is safe: the catalog change was comm
 - a built manifest whose `builtInputs` differ from PostgreSQL → marked (D6-14);
 - Menus' sweep: a reactivated business whose `REACTIVATION` record is missing or older → every menu marked (D6-12).
 - the snapshot check (slice 6d, D6-16): every live menu's snapshot exists and the bucket keeps old versions, else an alarm (`menux.publishing.snapshots_missing`, `menux.publishing.snapshot_versioning_off`). It repairs nothing and never hides the menu: snapshots are stored content, not rebuildable files.
-Projection-pending `QR#`/`ROUTE#` items come with the QR slice. Everything it repairs is rebuildable from authoritative state, so reconciling is always safe; a failing sweep doesn't stop the others.
+- QR and route files (slice 6e, D6-20): a `QR#`/`ROUTE#` item whose file is pending over 15 minutes gets a new projection message (doc 07 P12).
+Everything it repairs is rebuildable from authoritative state, so reconciling is always safe; a failing sweep doesn't stop the others.
 
 **Operator commands** (slice 6d; `dotnet MenuX.Host.Worker.dll <command> [--business <id>]`, run instead of the background services; no HTTP endpoint):
 - `rebuild-public-files` (D6-17): marks every location that has a public file, of all businesses or one, so the normal builder rewrites it from the database. Idempotent; a location never published gets no file; suspended businesses stay taken down; businesses being or already deleted are skipped. Used after public files were lost or damaged (projection rebuild, doc 10 §12.2 group 5).
@@ -325,10 +326,10 @@ Projection-pending `QR#`/`ROUTE#` items come with the QR slice. Everything it re
 
 ### 4.2 QR and route resolution (static)
 1. `/q/{code}` → a **CloudFront Function** checks the code against `^[A-Za-z0-9_-]{22}$`. Malformed codes get `404` at the edge; valid ones are rewritten to the app shell `/index.html`.
-2. The app fetches `/data/qr/{code}.json` (TTL 300 s; 403/404 cached 60 s). It contains `tenantId`, `locationId`, slugs, the manifest path, an optional menu, and `status`.
+2. The app fetches `/data/qr/{code}.json` (TTL 300 s; 403/404 cached 60 s). It contains `status`, `tenantId`, `locationId`, slugs and the manifest path (no menu: a code identifies a location, D6-20).
 3. The app navigates client-side to `/m/{tenantSlug}/{locationSlug}`, fetches the manifest, then the snapshot.
 - Shared links to `/m/...` read `/data/routes/{tenantSlug}/{locationSlug}.json` instead.
-- QR and route files are projections of the authoritative `QR#`/`ROUTE#` items (doc 07 §3.3). A revoked code's file is overwritten with `{"status":"revoked"}` only and invalidated.
+- QR and route files are projections of the authoritative `QR#`/`ROUTE#` items (doc 07 §3.3). A revoked code's file is overwritten with `{"status":"revoked"}` only and invalidated (the CloudFront invalidation is pending AWS; locally the file's 300 s cache applies). Built in slice 6e (backend; D6-20…D6-22); the guest pages are week 7 (ADR-05).
 - Trade-off: three small sequential CDN fetches after the shell. If the performance budget fails, publish-time HTML rendering is the first option (§6.2).
 - Code format and rate limiting: doc 07 §3.3.1, doc 09 §4.5–4.6.
 

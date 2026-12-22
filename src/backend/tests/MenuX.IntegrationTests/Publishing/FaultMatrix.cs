@@ -221,6 +221,10 @@ internal static partial class Calls
                 var tenantArg = args.OfType<Guid>().Take(1).ToList();
                 return tenantArg.Count == 0 ? null
                     : (new ExternalCall("", service, operation, "", operation == nameof(ITenancyApi.RunWhileTenantActiveAsync)), tenantArg);
+            case "registry" or "ratelimit":
+                // PostgreSQL calls that name no business (slice 6e): the QR code registry and the admin API counters.
+                // They belong to the business under test: the matrix runs one business at a time.
+                return plan.Tenant is { } current ? (new ExternalCall("", service, operation, "", Write: true), [current]) : null;
             case "sqs" when operation is "GetQueueUrl" or "ReceiveMessage":
                 return null; // not one business's call (receipts are remembered from the response)
             case "sqs" when args.FirstOrDefault() is DeleteMessageRequest or ChangeMessageVisibilityRequest || operation is "DeleteMessage" or "ChangeMessageVisibility":
@@ -238,6 +242,13 @@ internal static partial class Calls
         }
 
         var tenants = strings.SelectMany(s => GuidPattern().Matches(s).Select(m => Guid.Parse(m.Value))).ToHashSet();
+        if (tenants.Count == 0 && plan.Tenant is { } underTest && strings.Any(IsGlobalRoute))
+        {
+            // QR and route items and files are keyed by code or slug, not by business (slice 6e); a revoked file names
+            // nothing at all. They belong to the business under test.
+            tenants.Add(underTest);
+        }
+
         if (tenants.Count == 0)
         {
             return null;
@@ -252,6 +263,10 @@ internal static partial class Calls
         };
         return (new ExternalCall("", service, operation, target, write), tenants);
     }
+
+    private static bool IsGlobalRoute(string value) =>
+        value.StartsWith("QR#", StringComparison.Ordinal) || value.StartsWith("ROUTE#", StringComparison.Ordinal)
+        || value.StartsWith("data/qr/", StringComparison.Ordinal) || value.StartsWith("data/routes/", StringComparison.Ordinal);
 
     public static void RememberReceipts(ReceiveMessageResponse response, FaultPlan plan)
     {
@@ -310,7 +325,15 @@ internal static partial class Calls
     }
 
     private static string Normalize(string value) =>
-        HashPattern().Replace(TimePattern().Replace(GuidPattern().Replace(value, "*"), "~"), "#hash");
+        RouteFilePattern().Replace(QrFilePattern().Replace(
+            HashPattern().Replace(TimePattern().Replace(GuidPattern().Replace(value, "*"), "~"), "#hash"), "data/qr/*.json"), "data/routes/*/");
+
+    // QR and route files are named by code and business slug, which differ in every run (slice 6e).
+    [GeneratedRegex(@"data/qr/[A-Za-z0-9_-]{22}\.json")]
+    private static partial Regex QrFilePattern();
+
+    [GeneratedRegex("data/routes/[^/ ]+/")]
+    private static partial Regex RouteFilePattern();
 
     private static void Collect(object? value, List<string> strings, int depth)
     {
@@ -452,6 +475,8 @@ public sealed class FaultMatrixHost(PostgresFixture db, LocalStackFixture localS
         }
 
         Replace<ITenancyApi>(services, inner => FaultProxy.Wrap(inner, Plan, host, "postgres"));
+        Replace<MenuX.Publishing.Infrastructure.IQrCodeRegistry>(services, inner => FaultProxy.Wrap(inner, Plan, host, "registry"));
+        Replace<MenuX.Infrastructure.Web.IRateLimitStore>(services, inner => FaultProxy.Wrap(inner, Plan, host, "ratelimit"));
     }
 
     private static void Replace<T>(IServiceCollection services, Func<T, T> wrap)

@@ -10,7 +10,8 @@ namespace MenuX.Publishing.Application;
 /// <param name="Businesses">Businesses whose locations were looked at.</param>
 /// <param name="Locations">Locations marked for a rebuild.</param>
 /// <param name="SkippedBusiness">Set when the one requested business was not rebuilt, with the reason.</param>
-public sealed record PublicFilesRebuildResult(int Businesses, int Locations, string? SkippedBusiness = null);
+/// <summary><see cref="RouteFiles"/>: QR and route files requested again (slice 6e).</summary>
+public sealed record PublicFilesRebuildResult(int Businesses, int Locations, string? SkippedBusiness = null, int RouteFiles = 0);
 
 /// <summary>
 /// Rebuilds the public files from the authoritative state (slice 6d, D6-17; doc 10 §12.2 group 5): marks every location
@@ -53,6 +54,7 @@ public sealed partial class PublicFilesRebuild(IServiceScopeFactory scopes, Time
 
         var businesses = 0;
         var locations = 0;
+        var routeFiles = 0;
         foreach (var tenant in tenants.Where(t => (tenantId is null || t.TenantId == tenantId) && (includeTenant?.Invoke(t.TenantId) ?? true)))
         {
             businesses++;
@@ -77,15 +79,29 @@ public sealed partial class PublicFilesRebuild(IServiceScopeFactory scopes, Time
                     await store.MarkManifestDirtyAsync(location.LocationId, MarkReason, clock.GetUtcNow(), ct).ConfigureAwait(false);
                     locations++;
                 }
+
+                // QR and route files (slice 6e): each existing item writes its file again, from its current state.
+                foreach (var key in await store.ListPublicRouteItemsAsync(ct).ConfigureAwait(false))
+                {
+                    if (await tenancy.GetTenantStatusAsync(tenant.TenantId, ct).ConfigureAwait(false) is not { IsDeletingOrDeleted: false })
+                    {
+                        break;
+                    }
+
+                    if (await store.TryRequestProjectionAsync(key, clock.GetUtcNow(), ct).ConfigureAwait(false))
+                    {
+                        routeFiles++;
+                    }
+                }
             }
         }
 
-        LogRebuild(logger, businesses, locations);
-        return new PublicFilesRebuildResult(businesses, locations);
+        LogRebuild(logger, businesses, locations, routeFiles);
+        return new PublicFilesRebuildResult(businesses, locations, RouteFiles: routeFiles);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Public-file rebuild: {Locations} location(s) of {Businesses} business(es) marked")]
-    private static partial void LogRebuild(ILogger logger, int businesses, int locations);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Public-file rebuild: {Locations} location(s) of {Businesses} business(es) marked, {RouteFiles} QR/route file(s) requested")]
+    private static partial void LogRebuild(ILogger logger, int businesses, int locations, int routeFiles);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Public-file rebuild of tenant {TenantId} skipped: {Reason}")]
     private static partial void LogSkipped(ILogger logger, Guid tenantId, string reason);

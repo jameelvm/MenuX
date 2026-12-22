@@ -77,6 +77,9 @@ public static class TenancyEvents
     public const string TenantProfileChanged = "tenancy.tenant_profile_changed";
 }
 
+/// <summary>The slugs in a location's public address <c>/m/{TenantSlug}/{LocationSlug}</c> (slice 6e).</summary>
+public sealed record LocationRoute(Guid TenantId, Guid LocationId, string TenantSlug, string LocationSlug);
+
 /// <summary>Payload of <see cref="TenancyEvents.LocationChanged"/> (identifiers only).</summary>
 public sealed record LocationChangedEvent(Guid TenantId, Guid LocationId);
 
@@ -202,6 +205,12 @@ public interface ITenancyApi
     /// tenant's status; null if the tenant doesn't exist. Database errors are thrown.
     /// </summary>
     Task<PublicLocationState?> GetPublicLocationStateAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The public route of a location (slice 6e, D6-20): the business's and the location's slugs, read fresh under the
+    /// tenant's row-level security whatever its status; null if either doesn't exist. QR and route files carry them.
+    /// </summary>
+    Task<LocationRoute?> GetLocationRouteAsync(Guid tenantId, Guid locationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// As <see cref="GetPublicLocationStateAsync"/> for every location of the tenant, in one statement (the

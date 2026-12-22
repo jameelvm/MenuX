@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MenuX.Host.Api.Bff;
 using MenuX.Identity.Contracts;
 using MenuX.Infrastructure.Tenancy;
+using MenuX.Infrastructure.Web;
 using MenuX.Tenancy.Contracts;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -47,6 +48,13 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
         {
             // Disabled, or never provisioned (e.g. login rejected for an unverified email).
             await WriteProblemAsync(context, StatusCodes.Status403Forbidden, "No active MenuX account for this sign-in.");
+            return;
+        }
+
+        // The per-user admin API limit (D6-21), before the business is checked: refused lookups count too.
+        if (await RateLimits.CheckUserAsync(context, userId.Value) is { } refusal)
+        {
+            await refusal.ExecuteAsync(context);
             return;
         }
 

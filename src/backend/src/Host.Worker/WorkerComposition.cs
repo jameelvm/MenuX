@@ -1,3 +1,4 @@
+using MenuX.Infrastructure.Web;
 using MenuX.Audit;
 using MenuX.Catalog;
 using MenuX.Identity;
@@ -34,6 +35,7 @@ public static class WorkerComposition
         services.AddMenuXDynamo(configuration, provisionOnStart: runBackgroundServices);
         services.AddDynamoOutboxRelay(runBackgroundServices);
         services.AddMenuXReconciler(configuration, runBackgroundServices); // the modules add their sweeps (D6-15)
+        services.AddRateLimitCleanup(); // expired admin API counters (D6-21)
         services.AddMenuXS3(configuration, provisionOnStart: runBackgroundServices);
 
         services

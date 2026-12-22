@@ -10,5 +10,6 @@
     <ProjectReference Include="..\Modules\Tenancy\MenuX.Tenancy\MenuX.Tenancy.csproj" />
     <ProjectReference Include="..\Modules\Identity\MenuX.Identity\MenuX.Identity.csproj" />
     <ProjectReference Include="..\Modules\Audit\MenuX.Audit\MenuX.Audit.csproj" />
+    <ProjectReference Include="..\Modules\Publishing\MenuX.Publishing\MenuX.Publishing.csproj" />
   </ItemGroup>
 </Project>

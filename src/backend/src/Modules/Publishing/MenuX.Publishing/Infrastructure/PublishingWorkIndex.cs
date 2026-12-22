@@ -6,6 +6,9 @@ using Microsoft.Extensions.Options;
 
 namespace MenuX.Publishing.Infrastructure;
 
+/// <summary>A QR or route item waiting for its public file: its tenant (from the WorkIndex sort key) and its key.</summary>
+public sealed record ProjectionWorkEntry(Guid TenantId, DynamoItemKey Key);
+
 /// <summary>An item the WorkIndex lists: its tenant and the entity ID in its partition key (menu or location), and its sort key.</summary>
 public sealed record WorkEntry(Guid TenantId, Guid PartitionId, string SortKey);
 
@@ -41,6 +44,46 @@ public sealed class PublishingWorkIndex(IAmazonDynamoDB dynamo, IOptions<DynamoO
                 if (Parse(item[DynamoKeys.Pk].S) is var (tenant, id))
                 {
                     entries.Add(new WorkEntry(tenant, id, item[DynamoKeys.Sk].S));
+                }
+            }
+
+            start = page.LastEvaluatedKey is { Count: > 0 } next ? next : null;
+        }
+        while (start is not null);
+
+        return entries;
+    }
+
+    /// <summary>
+    /// QR and route items pending in <c>WORK#PROJ</c> since before <paramref name="before"/> (slice 6e). Their partition
+    /// key is global, so the tenant comes from the sort key <c>{time}#{tenantId}</c>.
+    /// </summary>
+    public async Task<IReadOnlyList<ProjectionWorkEntry>> ListProjectionsOlderThanAsync(DateTimeOffset before, CancellationToken ct)
+    {
+        var entries = new List<ProjectionWorkEntry>();
+        Dictionary<string, AttributeValue>? start = null;
+        do
+        {
+            var page = await dynamo.QueryAsync(new QueryRequest
+            {
+                TableName = options.Value.TableName(PublishingTable.Name),
+                IndexName = DynamoKeys.WorkIndex,
+                KeyConditionExpression = "#p = :p AND #s < :before",
+                ExpressionAttributeNames = new Dictionary<string, string> { ["#p"] = DynamoKeys.Gsi2Pk, ["#s"] = DynamoKeys.Gsi2Sk },
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":p"] = new(PublishingStore.ProjectionWorkPartition),
+                    [":before"] = new(before.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
+                },
+                ExclusiveStartKey = start,
+            }, ct).ConfigureAwait(false);
+            foreach (var item in page.Items ?? [])
+            {
+                var sortKey = item[DynamoKeys.Gsi2Sk].S;
+                var hash = sortKey.LastIndexOf('#');
+                if (hash > 0 && Guid.TryParse(sortKey.AsSpan(hash + 1), CultureInfo.InvariantCulture, out var tenant))
+                {
+                    entries.Add(new ProjectionWorkEntry(tenant, new DynamoItemKey(item[DynamoKeys.Pk].S, item[DynamoKeys.Sk].S)));
                 }
             }
 

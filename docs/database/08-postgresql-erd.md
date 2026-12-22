@@ -209,6 +209,10 @@ Open: is the platform the merchant of record or a marketplace facilitator? Do pl
 **audit_events** (partitioned by month on `occurred_at`): id, tenant_id NULL (NULL = platform-level), actor_type (user/staff/system/support), actor_id, action (`menu.published`, `member.role_changed`, `support.access_granted`, ...), target_type, target_id, ip, user_agent, correlation_id, metadata jsonb, occurred_at.
 Retention: 1 year hot (proposed), then exported to S3 (Object Lock for tamper evidence). App role has INSERT only.
 
+### 4.7a `publishing` and `ratelimit` (slice 6e, 2026-12-21)
+- **publishing.qr_code_hashes** (D6-22): code_hash bytea PK (SHA-256 of the code, 32 bytes), reserved_at. Permanent registry of every QR code ever issued; no tenant column, so no RLS: it holds nothing about a business. `menux_app` may only INSERT (`ON CONFLICT DO NOTHING`); no role reads, updates or deletes it at run time; the business purge doesn't touch it. Owned by Publishing, whose other data is in DynamoDB.
+- **ratelimit.counters** (D6-21): bucket text (`user:{id}`, `business:{id}`, `qr-create:{id}`), window_start timestamptz, hits int, expires_at; PK (bucket, window_start). Shared admin API counters, one atomic upsert per request. Not tenant data (no RLS): IDs only. `menux_app` SELECT/INSERT/UPDATE; `menux_platform` deletes expired rows (worker sweep). Owned by the infrastructure building block.
+
 ### 4.8 Messaging (per schema)
 - `<schema>.outbox`: id, **queue**, type, **tenant_id NULL**, payload jsonb, occurred_at, published_at NULL, attempts. Partial index on unsent rows. [D] week 2: `queue` routes the message and `tenant_id` becomes the SQS `tenantId` attribute without parsing the payload. `menux_app` may only INSERT, and only for the selected tenant (RLS `WITH CHECK`); the relay (`menux_platform`) reads and marks rows.
 - `<schema>.inbox` (processed messages): message_id, handler, **tenant_id NULL**, processed_at; PK **(message_id, handler)**. [D] week 2: one event can feed several in-process handlers; `tenant_id` lets RLS scope inbox rows like other tenant rows.

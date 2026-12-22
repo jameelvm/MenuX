@@ -4,6 +4,10 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Infrastructure\Migrations\*.sql" LogicalName="MenuX.Publishing.Migrations.%(Filename)%(Extension)" />
+    <PackageReference Include="QRCoder" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MenuX.Publishing.Contracts\MenuX.Publishing.Contracts.csproj" />
     <ProjectReference Include="..\..\Tenancy\MenuX.Tenancy.Contracts\MenuX.Tenancy.Contracts.csproj" />
     <ProjectReference Include="..\..\Menus\MenuX.Menus.Contracts\MenuX.Menus.Contracts.csproj" />

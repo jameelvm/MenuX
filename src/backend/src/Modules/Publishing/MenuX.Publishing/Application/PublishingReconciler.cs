@@ -13,9 +13,10 @@ namespace MenuX.Publishing.Application;
 /// nothing: a missing snapshot is an alarm for a person, so it isn't counted in <see cref="Total"/>.
 /// </summary>
 public sealed record PublishingRepairs(
-    int Takedown, int StuckManifests, int WaitingJobs, int StuckJobs, int LeftoverLocks, int ChangedInputs, SnapshotCheck? Snapshots = null)
+    int Takedown, int StuckManifests, int WaitingJobs, int StuckJobs, int LeftoverLocks, int ChangedInputs, SnapshotCheck? Snapshots = null,
+    int StuckProjections = 0)
 {
-    public int Total => Takedown + StuckManifests + WaitingJobs + StuckJobs + LeftoverLocks + ChangedInputs;
+    public int Total => Takedown + StuckManifests + WaitingJobs + StuckJobs + LeftoverLocks + ChangedInputs + StuckProjections;
 }
 
 /// <summary>
@@ -37,6 +38,8 @@ public sealed record PublishingRepairs(
 /// business and location state (a lost location or profile event) → marked.</item>
 /// <item><b>Snapshots</b> (slice 6d, D6-16): every live menu's snapshot exists and the bucket keeps old versions, else an
 /// alarm. Never repaired here and never hidden from guests: see <see cref="SnapshotGuard"/>.</item>
+/// <item><b>Stuck QR and route files</b> (slice 6e): an item waiting for its public file longer than
+/// <see cref="JobStuckAfter"/> → a new projection message.</item>
 /// </list>
 /// </summary>
 public sealed partial class PublishingReconciler(
@@ -67,7 +70,8 @@ public sealed partial class PublishingReconciler(
             await StuckJobsAsync(mine, cancellationToken).ConfigureAwait(false),
             await LeftoverLocksAsync(mine, cancellationToken).ConfigureAwait(false),
             await ChangedInputsAsync(mine, cancellationToken).ConfigureAwait(false),
-            await snapshots.CheckAsync(includeTenant, cancellationToken).ConfigureAwait(false));
+            await snapshots.CheckAsync(includeTenant, cancellationToken).ConfigureAwait(false),
+            await StuckProjectionsAsync(mine, cancellationToken).ConfigureAwait(false));
         LogPass(logger, repairs.Takedown, repairs.StuckManifests, repairs.WaitingJobs, repairs.StuckJobs, repairs.LeftoverLocks, repairs.ChangedInputs);
         return repairs;
     }
@@ -132,6 +136,17 @@ public sealed partial class PublishingReconciler(
         }
 
         return repaired;
+    }
+
+    private async Task<int> StuckProjectionsAsync(Func<Guid, bool> mine, CancellationToken ct)
+    {
+        var entries = await work.ListProjectionsOlderThanAsync(clock.GetUtcNow() - JobStuckAfter, ct).ConfigureAwait(false);
+        var keys = entries.ToDictionary(e => e.Key.Pk, e => e.Key, StringComparer.Ordinal);
+        // The partition key rides in the entry's sort-key slot; ForEachAsync scopes and skips deleted businesses.
+        return await ForEachAsync(
+            [.. entries.Select(e => new WorkEntry(e.TenantId, Guid.Empty, e.Key.Pk))], mine,
+            async (entry, s, ct) => await s.Store.TryRequestProjectionAsync(keys[entry.SortKey], clock.GetUtcNow(), ct).ConfigureAwait(false), ct)
+            .ConfigureAwait(false);
     }
 
     private async Task<int> LeftoverLocksAsync(Func<Guid, bool> mine, CancellationToken ct)
