@@ -405,6 +405,6 @@ public static partial class TenancyEndpoints
 
     private static LocationResponse ToResponse(Location l) => new(l.Id, l.Slug, l.Name, l.LocationType, l.Timezone, l.Currency, l.Status);
 
-    [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]{1,48})[a-z0-9]$")]
+    [GeneratedRegex(@"^[a-z0-9](?:[a-z0-9-]{1,48})[a-z0-9]\z")]
     private static partial Regex SlugPattern();
 }

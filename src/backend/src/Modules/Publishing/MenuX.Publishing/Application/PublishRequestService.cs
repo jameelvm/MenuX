@@ -395,6 +395,6 @@ public sealed partial class PublishRequestService(
     private static bool Failed(List<CancellationReason> reasons, int index) =>
         index < reasons.Count && reasons[index].Code == "ConditionalCheckFailed";
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{8,64}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{8,64}\z", RegexOptions.CultureInvariant)]
     private static partial Regex KeyPattern();
 }
