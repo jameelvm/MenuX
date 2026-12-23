@@ -29,9 +29,13 @@ services:
       retries: 20
 
   dynamodb:
-    # In-memory: local data is recreated from table definitions and seed scripts (added in later weeks).
+    # On disk, so menus survive a restart (they must match the files kept for LocalStack below).
+    # root: Docker creates the volume for root, and the image's own user couldn't write to it. Local only.
     image: amazon/dynamodb-local:3.3.2
-    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    user: root
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/var/lib/dynamodb-local"]
+    volumes:
+      - dynamodb-data:/var/lib/dynamodb-local
     ports:
       - "127.0.0.1:${DYNAMODB_PORT:-8000}:8000"
 
@@ -50,8 +54,15 @@ services:
       AWS_DEFAULT_REGION: ${AWS_REGION:-us-east-1}
     ports:
       - "127.0.0.1:${LOCALSTACK_PORT:-4566}:4566"
+    volumes:
+      # LocalStack Community forgets S3 on a restart: these scripts put the files back at start and copy changes
+      # to the volume every few seconds (latest versions only; queues are not kept).
+      - ./infrastructure/local/localstack/10-s3-persistence.sh:/etc/localstack/init/ready.d/10-s3-persistence.sh:ro
+      - ./infrastructure/local/localstack/s3_persistence.py:/opt/menux/s3_persistence.py:ro
+      - s3-data:/var/lib/menux-s3
     healthcheck:
-      test: ['CMD-SHELL', 'curl -fs http://localhost:4566/_localstack/health | grep -Eq "\"s3\": \"(running|available)\"" && curl -fs http://localhost:4566/_localstack/health | grep -Eq "\"sqs\": \"(running|available)\""']
+      # Healthy only once the files are back, so a failed restore is visible.
+      test: ['CMD-SHELL', 'test -f /tmp/menux-s3-restored && curl -fs http://localhost:4566/_localstack/health | grep -Eq "\"s3\": \"(running|available)\"" && curl -fs http://localhost:4566/_localstack/health | grep -Eq "\"sqs\": \"(running|available)\""']
       interval: 5s
       timeout: 3s
       retries: 30
@@ -94,3 +105,5 @@ services:
 
 volumes:
   postgres-data:
+  dynamodb-data:
+  s3-data:
