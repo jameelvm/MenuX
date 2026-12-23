@@ -9,7 +9,7 @@ description: Use when creating, changing, styling or reviewing Angular code unde
 
 Angular 22 workspace with two apps: `admin` (prefix `adm`, in use) and `public` (prefix `pub`, still a placeholder). **Every admin screen works in English and Arabic, shows every state, and lets the API decide authorization.**
 
-**Stop before building guest features in `public`:** ADR-05 is Proposed until the week-7 decision. Check its status with menux-architecture. `public` must not import admin code or a large UI kit.
+**Guest features in `public`:** ADR-05 is accepted (2026-12-22, doc 13 §1j), but build only what an approved week-7 plan covers. `public` is a separate lightweight build: no admin code, admin UI library or unnecessary dependency; data only from published static files, never the API; budget and browser matrix in doc 04 §6.2.1–6.2.2.
 
 ## Where things go (`projects/admin/src/app`)
 

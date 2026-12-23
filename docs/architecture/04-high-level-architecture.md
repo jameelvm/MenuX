@@ -404,7 +404,7 @@ The single-account learning environment (§5.2) was designed for learning, not f
 ### 6.1 Modular monolith vs. microservices
 **Choose the modular monolith.** Microservices would add distributed transactions, service discovery and N deploy pipelines to a product that has neither the team size nor proven scale to justify them. The modules are designed so that the most likely candidates to split out later (Public read, Ordering, AI worker) can be extracted.
 
-### 6.2 Public application hosting (resolved in Rev 0.2, ADR-05)
+### 6.2 Public application hosting (ADR-05, accepted 2026-12-22)
 
 **Rendering modes compared:**
 
@@ -415,15 +415,48 @@ The single-account learning environment (§5.2) was designed for learning, not f
 | **Client-side rendering (CSR)** | The browser renders from JSON | Works with static hosting; content appears after the JS and JSON load. |
 | **Publish-time rendering** (future option) | The worker renders HTML per menu at publish time and writes it to S3 | Static hosting, fast first paint and SEO, but needs a rendering pipeline and regeneration of all pages on every app release. |
 
-**Decision (MVP-1):** an Angular **static build** (static output mode, no server bundle), producing a **prerendered app shell** plus **CSR** of the CDN JSON (manifest, snapshot). **No SSR server.**
+**Decision (MVP-1; accepted by the product owner 2026-12-22, option A, doc 13 §1j):** an Angular **static build** (static output mode, no server bundle), producing a **prerendered app shell** plus **CSR** of the CDN JSON (manifest, snapshot). **No SSR server.**
 - Hosting: S3 bucket for the app plus CloudFront. A **CloudFront Function** rewrites `/q/*` and `/m/*` to `/index.html`. Hashed assets are cached as immutable; `index.html` has a short TTL with revalidation.
 - **Don't** use distribution-wide 403/404 → `index.html` custom error responses. They would turn missing data files into HTML `200` responses and hide real errors.
 - Shell requirements: inline critical CSS, skeleton UI, zoneless change detection, no heavy UI component library, strict bundle budgets enforced in CI, all text from JSON (no tenant data in the shell).
 - The admin portal is also a static CSR SPA (it needs no SEO), on its own hostname (X-5).
+- **Separate build (D7-2):** `projects/public` is its own Angular build. It imports no admin application code, admin UI library or unnecessary dependency; an automated check fails the build otherwise.
+- **Data path (D7-3):** the guest app fetches only published static files (QR, route, manifest, snapshot, images) from the public hostname. It has no client for the admin API, and no guest request reaches PostgreSQL or DynamoDB (ADR-04).
+- **One build for `en` and `ar` (D7-5):** the language is chosen at run time, right-to-left included; no build or deployment per language.
 - **Rev 0.3 amendments (ADR-05):** guest UI labels come from **runtime JSON dictionaries** loaded with the shell (Angular's compile-time i18n would need one build per locale); a supported-browser matrix that includes **in-app browsers** opened from camera and messaging apps; an architecture lint rule forbidding imports from admin libraries or large UI kits in the public project.
 - **Arabic and right-to-left (ADR-19, accepted 2026-12-02):** both apps support right-to-left from day one (CSS logical properties, `dir` per language, mirrored icons), with `en` + `ar` dictionaries and an Arabic web font inside the bundle budget; RTL and Arabic rendering are tested in CI.
 - Verify the exact Angular configuration names (output mode, per-route render modes) for the Angular version chosen at environment preparation (doc 10 §3).
-- **Revisit trigger:** if the reference low-end device fails NFR-PERF-01 in week 6, or SEO/link previews become a requirement → evaluate publish-time rendering first (it keeps static hosting); consider dynamic SSR last.
+- **Revisit trigger (2026-12-22):** the performance target fails (§6.2.1), or restaurant-specific search results or rich WhatsApp/social link previews become launch requirements → evaluate **publish-time rendering** (option C; it keeps static hosting). Dynamic SSR (option B) stays out of scope unless there is a compelling architectural reason.
+
+#### 6.2.1 Guest app performance budget (D7-4)
+
+| Budget | Target | Definition |
+|--------|--------|------------|
+| Transfer size (NFR-PERF-02) | < 150 KB | **Compressed** bytes sent over the network (gzip or Brotli, as delivered), 1 KB = 1,000 bytes [D]. First visit with an empty cache, from opening the QR address until the menu is shown. Counts everything except images [D]: HTML, CSS, JavaScript, the UI dictionary, web fonts (ADR-19: the Arabic font is inside the budget) and the QR, manifest and snapshot files. |
+| First contentful paint (NFR-PERF-01) | < 1.5 s at the 75th percentile | Mid-range phone on 4G. |
+
+- **Uncompressed size is not the budget.** Angular's build budgets check raw sizes, so they are only an early warning; the CI check measures compressed bytes.
+- [D] The menu itself counts, and a snapshot may be up to 500 KB uncompressed (doc 06 §6.1), so the check runs against a fixed **reference menu** in English and in Arabic. Its size is set in the week-7 plan.
+- **Measuring, in two steps.** (1) Week 7, on every change: Lighthouse in CI with a throttled 4G mobile profile (the exact profile is recorded with the tool version), 75th percentile over repeated runs. (2) A real mid-range phone on a real 4G connection. This needs a public address, so it is **pending AWS** (weeks 9–12, doc 10 §12.7) and must pass before the pilot. Until then a real phone on the local network checks behaviour, not 4G speed.
+- [R] Also report the time until the **menu** is visible: the first paint can be only the loading skeleton. No target is set for it yet.
+
+#### 6.2.2 Supported browsers of the guest app (D7-6)
+
+[R] Proposed matrix. How each app opens a link differs by app version and phone settings, so the last column decides, not the assumption. Minimum versions are fixed at the start of week 7 from the supported-browser list of the Angular version in use, and recorded in `versions.md` and the project's browser list.
+
+| Group | How guests get there | Support | Tested by |
+|-------|----------------------|---------|-----------|
+| Safari on iPhone | Camera app | Full | WebKit in CI + real phone |
+| Chrome on Android | Camera app, Google Lens | Full | Chromium in CI + real phone |
+| Samsung Internet | Camera app on Samsung phones | Full | Real phone |
+| In-app browser of a camera or scanner app (iPhone, Android) | The app opens the link itself | Full | Real phones |
+| In-app browser of WhatsApp, Instagram and Facebook (iPhone, Android) | Link in a chat, profile or post | Full | Real phones |
+| Current Chrome, Edge, Firefox and Safari on a computer | Shared link | Works; not optimized | Chromium and WebKit in CI, short manual check |
+| Older browsers, or JavaScript switched off | Any | A readable message instead of an empty page | CI |
+
+- **"Full" means, in English and Arabic:** the QR link opens the menu; layout direction, language switch and Arabic font are right; schedules use the location's time zone; the "unavailable" and "no longer valid" pages show; photos load; it works when the app blocks storage or cookies.
+- **Record for every real-phone check:** phone, system version, app and version, date, result. In-app browsers can't be reproduced reliably in CI, so this list is repeated before the pilot and before the UAE launch [R].
+- Status 2026-12-22: documented; nothing tested yet (the guest app is built in week 7).
 
 ### 6.3 ECS Fargate vs. Lambda for the API
 - Fargate: steady cost (~2 tasks always running), no cold starts, simple long-lived connections (SSE/WebSockets for order board), standard ASP.NET hosting.

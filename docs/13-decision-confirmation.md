@@ -6,7 +6,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 >
 > The §4 changes have been drafted into docs 01–11 as proposals (Rev 0.3 draft); they take effect only after confirmation.
 >
-> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. **Week-3 closing decisions 2026-12-06 (§1f):** F3 (catalog change events), T10 (presigned POST in the AWS phase), upload policy, market-pack values stay assumptions. **Week-4 gate decided 2026-12-06 (§1g):** P15/U6, P2 (admin app), T9, F4, wider week-4 UI scope, schedule rules; ADR-05 stays Proposed. **Week-5 gate decided 2026-12-09 (§1h):** ADR-10 accepted with the `changeSeq` publish-race mechanism, P17/U11, ADR-04 accepted, version retention (b) with cleanup deferred. C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
+> **Week 1:** week-1 foundation work is approved (W1–W3, §1b). **Week-2 gate decided 2026-11-21 (§1d):** C5, ADR-06, ADR-18 (SQS), U4, U7. **Week-3 gate decided 2026-12-02 (§1e):** ADR-09 (P5), C4 + ADR-19 (F6, F7), P12/U3, P14/U5, U10; ADR-17 stays Proposed. **Week-3 closing decisions 2026-12-06 (§1f):** F3 (catalog change events), T10 (presigned POST in the AWS phase), upload policy, market-pack values stay assumptions. **Week-4 gate decided 2026-12-06 (§1g):** P15/U6, P2 (admin app), T9, F4, wider week-4 UI scope, schedule rules; ADR-05 stays Proposed. **Week-5 gate decided 2026-12-09 (§1h):** ADR-10 accepted with the `changeSeq` publish-race mechanism, P17/U11, ADR-04 accepted, version retention (b) with cleanup deferred. **Week 7, decided 2026-12-22 (§1j):** ADR-05 accepted (guest app, option A). C1 stays open for the other P-items; later work waits only for the specific decisions it needs (§1c).
 
 ---
 
@@ -15,7 +15,7 @@ Revision 0.3 (draft) · Date: 2026-11-21 · Basis: [doc 12](12-architecture-sign
 | # | Decision | Reference | Note |
 |---|----------|-----------|------|
 | P1 | **Approved 2026-12-09 (§1h, D5-4).** ADR-04 static public projections, **with doc 12 changes** | doc 12 §2 | Separate hostnames (X-5), cache-control table |
-| P2 | **Approved for the admin app 2026-12-06 (§1g, D4-2); public guest app open until week 7.** ADR-05 static Angular shell + CSR, **with changes** | doc 12 §2 | Runtime UI dictionaries (`en` + `ar`), in-app browser matrix; **Arabic/RTL from day one** (draft 2026-11-21) |
+| P2 | **Approved: admin app 2026-12-06 (§1g, D4-2), guest app 2026-12-22 (§1j, D7-1…D7-6).** ADR-05 static Angular shell + CSR, **with changes** | doc 12 §2 | Runtime UI dictionaries (`en` + `ar`), in-app browser matrix; **Arabic/RTL from day one** (draft 2026-11-21) |
 | P3 | **Approved 2026-11-21.** ADR-06 Fargate + Cognito (Keycloak locally), **with changes** | doc 12 §2 | Provider-neutral identity columns (X-2), token contract tests |
 | P4 | ADR-08 AI suggestions need human approval, **with changes** | doc 12 §2 | No allergen inference; AI inputs under the tenant prefix |
 | P5 | **Approved 2026-12-02 (§1e, D3-1).** ADR-09 TenantIndex deletion, **with TI-1…TI-13** and F5 | doc 12 §3 | TI-5 restated for ADR-18 (no Streams) |
@@ -259,6 +259,22 @@ Reason (found while planning slice 5e): the catalog event handler finds the affe
 
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
+### 1j. Week-7 decision: ADR-05 only (product owner, 2026-12-22)
+
+Claude presented three options for the guest app and recommended A; the product owner **approved option A in writing** with the clarifications below. **ADR-05 changes from Proposed to Accepted** (P2 now also for the guest app).
+
+- **D7-1 — Option A.** [S] A static Angular app on S3 and CloudFront that shows the published menu files in the browser; no page-rendering server.
+- **D7-2 — Separate, lightweight build.** [S] The guest app doesn't import admin application code, admin UI libraries or unnecessary dependencies; an automatic check enforces it.
+- **D7-3 — Only published static files.** [S] Menu data comes from the existing published files through S3/CloudFront. Guest requests never access PostgreSQL, DynamoDB or the admin APIs.
+- **D7-4 — Performance budgets.** [S] The proposed budgets are kept, the 150 KB target must say whether it is compressed, and performance is measured on representative 4G connections. [D] **It is the compressed transfer size**, on a first visit, for everything except images. Definition and measurement: doc 04 §6.2.1. The measurement on a real 4G connection is pending AWS and required before the pilot.
+- **D7-5 — English and Arabic from one build**, right-to-left included; no separate deployments. [S]
+- **D7-6 — Supported browsers documented and tested**, relevant in-app browsers of camera and messaging apps included. [S] The matrix in doc 04 §6.2.2 is a recommendation [R]; the tests run when the app exists.
+- **Revisit.** [S] Option C (pages rendered at publish time) if the performance target fails, or if restaurant-specific search results or rich WhatsApp/social link previews become launch requirements. Option B (a rendering server) stays out of scope unless there is a compelling architectural reason.
+
+**Limits of this approval** [S]: only ADR-05 and these decisions. It doesn't authorize AWS deployment, the region (ADR-17), production publishing or additional week-7 scope, and it reopens no earlier decision.
+
+**Still open for the week-7 plan:** the order of menus guests see (D5-19 (4)); the price-display policy, including a price override on an item with variants (doc 06 §6.1); how guests' browsers reach the images (doc 06 §6.1); the guest address of a published location without a QR code (D6-20); the reference menu for the budget.
+
 ### 1i. Week-6 decisions (product owner, 2026-12-20)
 Slice 6a (unpublish and rollback, API) approved by the product owner in writing on 2026-12-20 with all six proposed rules below. **ADR-11 stays Proposed** (QR codes; its decision comes before slice 6e) and production publishing stays off. Already decided before: a rollback restores content, schedule and locations (PUB-7) and leaves the draft alone, so the menu shows "unpublished changes" (D5-15).
 
@@ -318,7 +334,7 @@ Restated by Claude and confirmed by the product owner **exactly as written** bel
 
 **D4-2 — P2 → Approved for the admin app**
 - Static Angular application rendered in the browser, runtime `en`/`ar` UI dictionaries, right-to-left support from day one.
-- **ADR-05 (public app hosting) stays Proposed**; the public guest app decision stays open until week 7.
+- **ADR-05 (public app hosting) stays Proposed**; the public guest app decision stays open until week 7. *(Decided 2026-12-22, §1j.)*
 
 **D4-3 — T9 → Approved (option A)**
 - The API returns `version` with each editable item and takes it back on save; a failed version check returns `409 Conflict` with an error code.
@@ -375,7 +391,7 @@ Stated by the product owner in writing on 2026-12-06, after a written proposal f
 | 4 | **Decided 2026-12-06 (§1g):** P15/U6 (schedules + date overrides, sold-out via publish); P2 for the admin app (ADR-05 itself stays Proposed); T9; F4; wider week-4 UI scope; schedule rules. **F3 decided 2026-12-06 (§1f).** Slice (f) Locations screen added 2026-12-07 (D4-8). |
 | 5 | **Decided 2026-12-09 (§1h):** ADR-10 accepted (P6, PUB-1…14, F4) with the `changeSeq` publish-race mechanism (D5-2); P17/U11 (no approval workflow); ADR-04 accepted (static guest path, manifest TTL — P1, P9); version retention option (b), implementation deferred (D5-5) |
 | 6 | **Decided 2026-12-21 (§1i D6-20…D6-22):** ADR-11 accepted (QR, rate limits, alarm-only blocking — P7, P10) |
-| 7 | ADR-05 public app (P2) |
+| 7 | **ADR-05 decided 2026-12-22 (§1j):** accepted, option A (P2). The week-7 plan and its open questions (§1j) are still to be approved |
 | 9 | Test deployments in `us-east-1` (decided 2026-11-21, doc 10 §12.6); G2 pilot-account choice (recommended by then) |
 | Pilot | **ADR-17 region decision, before the pilot environment** (§12.5 phase A; informed by the week-1 feasibility check and current AWS status); §12.5 schedule; G1–G12 checklist; each residual risk E-3a…E-3e accepted separately (doc 04 §5.3); success measures CM1–CM6 |
 | Phase 2 | ADR-08, ADR-15 |
