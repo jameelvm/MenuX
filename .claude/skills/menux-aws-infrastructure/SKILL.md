@@ -129,11 +129,12 @@ Also set each main queue's visibility timeout longer than its slowest handler. T
 
 ## Local stack
 
-Run `docker compose up -d` from the repository root, with `.env` copied from `.env.example`. Services: PostgreSQL, DynamoDB Local (in memory), LocalStack (S3, SQS), Keycloak, Mailpit, Aspire Dashboard.
+Run `docker compose up -d` from the repository root, with `.env` copied from `.env.example`. Services: PostgreSQL, DynamoDB Local (on a volume), LocalStack (S3 kept on a volume, SQS not), Keycloak, Mailpit, Aspire Dashboard.
 
 - Keep ports on `127.0.0.1`, image versions pinned, credentials fake and data synthetic.
 - Keep LocalStack at 4.14.0: later images need an auth token. Record any version change in `docs/architecture/versions.md`.
-- The worker creates local tables, buckets and queues when it starts.
+- The worker creates local tables, buckets and queues when it starts; restart it after restarting LocalStack.
+- Sample restaurant: `node infrastructure/local/demo-data/seed.mjs` (see `src/frontend/README.md`).
 - An emulator result isn't proof of AWS behaviour. Record such checks as "pending AWS".
 
 ## Common mistakes

@@ -32,6 +32,24 @@ The Keycloak realm allows `https://localhost:4200/signin-oidc` since week 4. Key
 only when it doesn't exist yet: after pulling this change, recreate the container once
 (`docker compose up -d --force-recreate keycloak`; local test data in Keycloak is reset).
 
+## Sample restaurant and local data
+
+With the local services, the API and the worker running:
+
+```bash
+node infrastructure/local/demo-data/seed.mjs
+```
+
+It creates "Palm Court Kitchen (demo)" through the normal API: 60 invented items in 8 sections, English and
+Arabic, with drawn placeholder photos, a published menu and a QR code. Sign in as `owner.a@example.test` to see
+it. It is safe to repeat: it adds what is missing and never overwrites or deletes anything. The Arabic texts are drafts.
+
+Local menus, photos and published files survive a Docker restart: DynamoDB Local writes to a volume, and
+LocalStack's S3 files are copied to a volume every 3 seconds and put back at start (`infrastructure/local/localstack`;
+latest versions only, a change in the last seconds before a crash can be lost). Queues are not kept: **restart the
+worker after restarting LocalStack**, because it creates them when it starts. `docker compose down -v` deletes all
+local data, including PostgreSQL.
+
 ## Interface languages and right-to-left
 
 - UI texts live in `projects/admin/public/i18n/en.json` and `ar.json` and are loaded at run time
