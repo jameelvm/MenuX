@@ -270,10 +270,20 @@ Why skipping a menu whose `changeSeq` moved is safe: the catalog change was comm
 
 **Open points for slice 5c (D5-16):** tenant profile, location time zone and image-processing completion can change the published menu without a draft edit or catalog event. 5c lists every snapshot input with its owner and change signal; each one is tracked (event → `changeSeq`) or resolved outside the snapshot; production-readiness gate before the pilot environment.
 
+#### Public photo copies (D7-10, D7-11; decided 2026-12-23, built in slice 7a)
+The media bucket is private, resized photos included; guests read **copies** in the public-data bucket.
+- **Copy after the commit, before the manifest.** Once a PUBLISH or ROLLBACK is committed, the worker copies the resized photos named in that version's snapshot; only then may a manifest point to the version. A failed or superseded job copies nothing, so no unpublished photo becomes public.
+- **Address.** `data/t/{tenantId}/photos/{assetId}/{size}.webp`, derived from the rendition key in the snapshot; the snapshot format doesn't change.
+- **Removal.** A copy is removed only when no LIVE menu **and no retained version that can still be restored** references the photo (retention: D5-5, below; a version whose snapshot was purged no longer counts, and a photo deleted in Media can't be restored, D6-4). Until the D5-5 cleanup exists, every version is retained. The check must be safe against a publish or restore running at the same time. The private original and the resized photos in the media bucket are never touched.
+- **Repair.** Copies are projections: the reconciler and `rebuild-public-files` restore missing ones from the media bucket and remove leftovers.
+- **Suspension** keeps the copies (like snapshots, D5-14); **deletion** purges them with the tenant prefix.
+- Protected tests: failure at each step, publish and restore against removal, a copy kept while a retained version references it, cross-tenant isolation, purge.
+
 #### Other triggers that mark manifests dirty
 - **Suspension, reactivation, deletion scheduling or cancellation:** the suspension takedown handler (above) marks all of the tenant's locations dirty. The builder outputs "unavailable" for blocked tenants, and those manifest paths are **invalidated** for fast takedown.
 - **Location status or time-zone change (D6-14, slice 6c):** a database trigger writes `tenancy.location_changed` in the same transaction; Publishing marks that location dirty. An inactive location gets "unavailable"; the location **stays on its menus** (no draft change, D6-14 corrects the earlier text), so reactivating it shows the menus again without a republish.
 - **Business market pack, default language or languages (D6-14):** `tenancy.tenant_profile_changed` (trigger) → every location of the business is marked.
+- **Business or location name, tax setting or price note (D7-9, D7-14; slice 7a):** the same events and triggers, extended to these fields.
 - **Lost events:** each build stores `builtInputs`, a hash of what it took from Tenancy (business status and version, market pack, languages, location status and time zone); the reconciler marks a location whose current inputs differ.
 - **Tenant being deleted:** builders write nothing (doc 07 §7.3).
 
@@ -285,7 +295,7 @@ Why skipping a menu whose `changeSeq` moved is safe: the catalog change was comm
 | Worker crash before claim | REQUESTED | SQS redelivers after the visibility timeout | "Publishing…" | Previous version |
 | Worker crash during build | BUILDING, lease expires | Reclaimed; same draft → same hash | Delay | Previous version |
 | Draft edited after the click | SUPERSEDED, lock released | Review and publish again | Message | Previous version |
-| Validation error | FAILED, lock released | Fix the draft, publish again (new job) | Error list | Previous version |
+| Validation error (also a price conflict, D7-8) | FAILED, lock released | Fix the draft, publish again (new job) | Error list | Previous version |
 | S3 PUT fails | BUILDING | Retry with backoff; 5 attempts → FAILED + alarm | Delay or error | Previous version |
 | Tenant blocked during publish | FAILED, lock released | — | "Account not active" | Unavailable or previous |
 | Commit transient error | BUILDING | Retry | Delay | Previous version |
@@ -321,6 +331,7 @@ Everything it repairs is rebuildable from authoritative state, so reconciling is
 | `index.html` | `no-cache` (revalidate) | Deploy |
 | `data/t/{t}/snapshots/{hash}.json` | `max-age=31536000, immutable` | — |
 | `manifest.json` | `max-age=30` | Suspension, deletion |
+| `data/t/{t}/photos/…` (D7-10, slice 7a) | Set in slice 7a | Removal, deletion |
 | `data/qr/{code}.json`, `data/routes/…` | `max-age=300` | Revoke, rename, deletion |
 | 403/404 on `data/qr/*` | Error caching 60 s | — |
 
@@ -436,8 +447,8 @@ The single-account learning environment (§5.2) was designed for learning, not f
 | First contentful paint (NFR-PERF-01) | < 1.5 s at the 75th percentile | Mid-range phone on 4G. |
 
 - **Uncompressed size is not the budget.** Angular's build budgets check raw sizes, so they are only an early warning; the CI check measures compressed bytes.
-- [D] The menu itself counts, and a snapshot may be up to 500 KB uncompressed (doc 06 §6.1), so the check runs against a fixed **reference menu** in English and in Arabic. Its size is set in the week-7 plan.
-- **Measuring, in two steps.** (1) Week 7, on every change: Lighthouse in CI with a throttled 4G mobile profile (the exact profile is recorded with the tool version), 75th percentile over repeated runs. (2) A real mid-range phone on a real 4G connection. This needs a public address, so it is **pending AWS** (weeks 9–12, doc 10 §12.7) and must pass before the pilot. Until then a real phone on the local network checks behaviour, not 4G speed.
+- [D] The menu itself counts, and a snapshot may be up to 500 KB uncompressed (doc 06 §6.1), so the check runs against a fixed **reference menu** in English and in Arabic. It is the 60-item sample menu in `infrastructure/local/demo-data/menu.mjs` (D7-13), about 10 KB compressed.
+- **Measuring, in two steps.** (1) Week 7, on every change: Lighthouse in CI with a throttled 4G mobile profile (the exact profile is recorded with the tool version), 75th percentile over repeated runs. (2) A real mid-range phone on a real 4G connection. This needs a public address, so it is **pending AWS** (weeks 9–12, doc 10 §12.7) and must pass before the pilot. The iPhone and Android tests are also done before the pilot, not in week 7 (D7-15); on the local network they check behaviour, not 4G speed.
 - [R] Also report the time until the **menu** is visible: the first paint can be only the loading skeleton. No target is set for it yet.
 
 #### 6.2.2 Supported browsers of the guest app (D7-6)
