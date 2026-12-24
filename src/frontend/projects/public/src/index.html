@@ -2,12 +2,60 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Public</title>
+    <title>Menu</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d0a0a" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <!-- The first paint, before any other file arrives. No restaurant data and no script here (doc 09: strict CSP). -->
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        background: #fbf9f6;
+        color: #1d1514;
+        font-family: system-ui, sans-serif;
+      }
+      .shell i {
+        display: block;
+        block-size: 96px;
+        margin: 16px;
+        border-radius: 16px;
+        background: rgb(130 100 90 / 18%);
+      }
+      .shell .shell-hero {
+        block-size: 300px;
+        margin: 0;
+        border-radius: 0;
+        background: #0d0a0a;
+      }
+      .no-script {
+        padding: 22px;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #161112;
+          color: #f7f0ea;
+        }
+      }
+    </style>
   </head>
   <body>
-    <pub-root></pub-root>
+    <pub-root>
+      <div class="shell"><i class="shell-hero"></i><i></i><i></i><i></i></div>
+    </pub-root>
+    <noscript>
+      <div class="no-script">
+        <p>
+          This menu needs JavaScript. Please switch it on in your browser, or ask the staff for a
+          menu.
+        </p>
+        <p lang="ar" dir="rtl">
+          تحتاج هذه القائمة إلى JavaScript. يُرجى تفعيله في المتصفح، أو طلب القائمة من الموظفين.
+        </p>
+      </div>
+    </noscript>
   </body>
 </html>

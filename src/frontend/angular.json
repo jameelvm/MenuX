@@ -105,15 +105,19 @@
                 "input": "projects/public/public"
               }
             ],
-            "styles": ["projects/public/src/styles.scss"]
+            "styles": [
+              "@fontsource-variable/readex-pro/wght.css",
+              "@fontsource/noto-serif/latin-700.css",
+              "projects/public/src/styles.scss"
+            ]
           },
           "configurations": {
             "production": {
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "500kB",
-                  "maximumError": "1MB"
+                  "maximumWarning": "200kB",
+                  "maximumError": "250kB"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -121,6 +125,11 @@
                   "maximumError": "8kB"
                 }
               ],
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": false
+              },
               "outputHashing": "all"
             },
             "development": {
@@ -141,7 +150,11 @@
               "buildTarget": "public:build:development"
             }
           },
-          "defaultConfiguration": "development"
+          "defaultConfiguration": "development",
+          "options": {
+            "proxyConfig": "projects/public/proxy.conf.json",
+            "port": 4300
+          }
         },
         "test": {
           "builder": "@angular/build:unit-test"

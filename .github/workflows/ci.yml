@@ -72,6 +72,9 @@ jobs:
       - name: Right-to-left CSS check (NFR-ACC-03)
         run: node scripts/check-rtl-css.mjs
 
+      - name: Guest app import check (ADR-05, D7-2)
+        run: node scripts/check-guest-imports.mjs && node --test scripts/check-guest-imports.test.mjs
+
       - name: QR edge-format check (slice 6e; deployed in the AWS phase)
         working-directory: .
         run: node --test "infrastructure/cloudfront/*.test.mjs"
