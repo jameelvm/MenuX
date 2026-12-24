@@ -326,6 +326,36 @@ svg {
   }
 }
 
+/* Open or closed now: words first, colour only supports them. */
+.hours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.hours b {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.hours.open b {
+  background: #17643a;
+}
+
+.menu-head .hours {
+  margin-block-start: 10px;
+}
+
+.menu-link .hours {
+  margin-block-start: 8px;
+}
+
 /* ---- Moving around: bar (phone, tablet), side list (computer), tiles ---- */
 
 .bar {
@@ -714,6 +744,30 @@ main {
 
 .rows li + li {
   border-block-start: 1px solid var(--line);
+}
+
+/* Always visible (FR-QR-08), so never inside "Options and extras". */
+.dish .allergens {
+  margin-block-start: 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.diet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-block-start: 6px;
+}
+
+.diet li {
+  padding: 1px 9px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--extra);
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 .sold-out .photo {

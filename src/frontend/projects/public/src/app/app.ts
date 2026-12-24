@@ -1,4 +1,4 @@
-import { DOCUMENT, Component, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { routingFile } from './address';
 import {
   GuestFiles,
@@ -10,6 +10,7 @@ import {
   photoSource,
 } from './guest-files';
 import { MenuView } from './menu-view';
+import { Hours, hoursAt } from './schedule';
 import { Texts } from './texts';
 
 /** Pages without a menu; each has a title and a text in the dictionaries. */
@@ -19,6 +20,12 @@ interface Place {
   readonly tenantId: string;
   readonly manifest: Manifest;
   readonly menus: readonly MenuEntry[];
+}
+
+interface ListedMenu {
+  readonly menuId: string;
+  readonly name: string;
+  readonly hours: Hours | null;
 }
 
 /**
@@ -52,6 +59,35 @@ export class App {
         : null;
   });
 
+  /** The time, once a minute, so a page left on the table follows the opening hours. */
+  private readonly now = signal(new Date());
+
+  /**
+   * Menus that are open now first, then the closed ones, each group by name as shown; if none is open, by their next
+   * opening, menus without one last (D7-7).
+   */
+  protected readonly menus = computed<readonly ListedMenu[]>(() => {
+    const place = this.place();
+    const listed = (place?.menus ?? []).map((entry, index) => ({
+      menuId: entry.menuId,
+      name: this.texts.of(entry.name) || this.texts.t('menus.unnamed', { number: index + 1 }),
+      hours: hoursAt(entry.schedule, place?.manifest.timeZone, this.now()),
+    }));
+    const byName = (a: ListedMenu, b: ListedMenu) =>
+      a.name.localeCompare(b.name, this.texts.language());
+    const closed = (menu: ListedMenu) => (menu.hours?.open === false ? 1 : 0);
+    const next = (menu: ListedMenu) => menu.hours?.next ?? Number.MAX_SAFE_INTEGER;
+    return listed.every(closed)
+      ? listed.sort((a, b) => next(a) - next(b) || byName(a, b))
+      : listed.sort((a, b) => closed(a) - closed(b) || byName(a, b));
+  });
+  protected readonly allClosed = computed(() =>
+    this.menus().every((menu) => menu.hours?.open === false),
+  );
+  protected readonly hours = computed(
+    () => this.menus().find((menu) => menu.menuId === this.menu()?.menuId)?.hours ?? null,
+  );
+
   /** The first dish photo of the open menu fills the top of the page: owners decide the order of their dishes. */
   protected readonly cover = computed(() => {
     const place = this.place();
@@ -72,6 +108,8 @@ export class App {
   private request = 0;
 
   constructor() {
+    const timer = setInterval(() => this.now.set(new Date()), 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
     void this.load();
   }
 
@@ -141,10 +179,6 @@ export class App {
     void this.texts.choose((event.target as HTMLSelectElement).value);
   }
 
-  protected nameOf(entry: MenuEntry, index: number): string {
-    return this.texts.of(entry.name) || this.texts.t('menus.unnamed', { number: index + 1 });
-  }
-
   private async locate(fresh: boolean): Promise<Place | Notice> {
     const key = routingFile(this.window.location.pathname);
     const route = key && (await this.files.read<RouteFile>(key, fresh));
@@ -163,16 +197,8 @@ export class App {
     }
     checkVersion(manifest);
     return manifest.status === 'available'
-      ? { tenantId: route.tenantId, manifest, menus: this.sorted(manifest) }
+      ? { tenantId: route.tenantId, manifest, menus: manifest.menus ?? [] }
       : 'unavailable';
-  }
-
-  /** Alphabetical for now; menus that are open come first with slice 7d (D7-7). */
-  private sorted(manifest: Manifest): readonly MenuEntry[] {
-    const language = manifest.defaultLanguage;
-    const name = (menu: MenuEntry) =>
-      (language && menu.name?.[language]) || Object.values(menu.name ?? {})[0] || '';
-    return [...(manifest.menus ?? [])].sort((a, b) => name(a).localeCompare(name(b), language));
   }
 
   /** The menu to show: the only one, or the one in the address; null shows the list. */
@@ -194,6 +220,7 @@ export class App {
   }
 
   private start(): number {
+    this.now.set(new Date());
     this.loading.set(true);
     this.notice.set(null);
     this.menu.set(null);

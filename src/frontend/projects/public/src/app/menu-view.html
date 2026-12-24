@@ -67,6 +67,14 @@
               <bdi>{{ description }}</bdi>
             </p>
           }
+          @if (hours(); as state) {
+            <p class="hours" [class.open]="state.open" role="status">
+              <b>{{ texts.openText(state) }}</b>
+              @if (texts.opensText(state); as opens) {
+                <span>{{ opens }}</span>
+              }
+            </p>
+          }
         </div>
         <label class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -152,6 +160,16 @@
                 }
                 @if (item.calories !== null) {
                   <p class="muted">{{ texts.t('item.calories', { count: item.calories }) }}</p>
+                }
+                @if (item.dietary?.length) {
+                  <ul class="diet" [attr.aria-label]="texts.t('item.dietary')">
+                    @for (code of item.dietary; track code) {
+                      <li>{{ texts.code('dietary', code) }}</li>
+                    }
+                  </ul>
+                }
+                @if (allergens(item); as list) {
+                  <p class="allergens">{{ texts.t('item.allergens', { list }) }}</p>
                 }
                 @if (item.soldOut) {
                   <p class="badge">{{ texts.t('item.soldOut') }}</p>

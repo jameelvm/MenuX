@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { Localized, MenuItem, Money, Snapshot, photoSource } from './guest-files';
 import { formatDelta, formatMoney } from './money';
+import { Hours } from './schedule';
 import { Texts } from './texts';
 
 /**
@@ -29,6 +30,8 @@ export class MenuView {
   readonly menu = input.required<Snapshot>();
   readonly tenantId = input.required<string>();
   readonly business = input.required<string>();
+  /** Null when the menu has no schedule: then nothing is said about opening. */
+  readonly hours = input<Hours | null>(null);
 
   protected readonly query = signal('');
   protected readonly current = signal<string | null>(null);
@@ -101,6 +104,10 @@ export class MenuView {
    */
   protected price(item: MenuItem): string {
     return item.price && !item.variants.length ? this.money(item.price) : '';
+  }
+
+  protected allergens(item: MenuItem): string {
+    return this.texts.list((item.allergens ?? []).map((code) => this.texts.code('allergen', code)));
   }
 
   protected money(money: Money): string {

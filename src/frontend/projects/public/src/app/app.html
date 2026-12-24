@@ -96,15 +96,25 @@
         {{ texts.t('menus.back') }}
       </button>
     }
-    <pub-menu [menu]="open" [tenantId]="here.tenantId" [business]="business()" />
+    <pub-menu [menu]="open" [tenantId]="here.tenantId" [business]="business()" [hours]="hours()" />
   } @else {
     <main class="menus">
-      <h2>{{ texts.t('menus.title') }}</h2>
+      <h2>{{ texts.t(allClosed() ? 'hours.closed' : 'menus.title') }}</h2>
       <ul>
-        @for (entry of here.menus; track entry.menuId) {
+        @for (entry of menus(); track entry.menuId) {
           <li>
             <button type="button" class="menu-link" (click)="show(entry.menuId)">
-              <bdi>{{ nameOf(entry, $index) }}</bdi>
+              <bdi>{{ entry.name }}</bdi>
+              @if (entry.hours; as hours) {
+                <span class="hours" [class.open]="hours.open">
+                  @if (hours.open || !allClosed()) {
+                    <b>{{ texts.openText(hours) }}</b>
+                  }
+                  @if (texts.opensText(hours); as opens) {
+                    <span>{{ opens }}</span>
+                  }
+                </span>
+              }
             </button>
           </li>
         }
