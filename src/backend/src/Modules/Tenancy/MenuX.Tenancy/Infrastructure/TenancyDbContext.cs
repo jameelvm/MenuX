@@ -33,6 +33,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options,
         {
             e.ToTable("locations");
             e.HasKey(l => new { l.TenantId, l.Id });
+            e.Property(l => l.PriceDisplay).HasColumnType("jsonb");
             e.HasOne<Tenant>().WithMany().HasForeignKey(l => l.TenantId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(l => l.TenantId == tenantContext.TenantId);
         });

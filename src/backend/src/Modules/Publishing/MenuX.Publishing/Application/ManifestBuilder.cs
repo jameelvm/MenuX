@@ -46,7 +46,8 @@ internal sealed class NoManifestBuildObserver : IManifestBuildObserver
 /// </list>
 /// </summary>
 internal sealed partial class ManifestDirtyHandler(
-    PublishingStore store, ManifestStorage storage, ITenancyApi tenancy, TimeProvider clock, IManifestBuildObserver observer,
+    PublishingStore store, ManifestStorage storage, SnapshotStorage snapshots, PhotoCopies photos, ITenancyApi tenancy, TimeProvider clock,
+    IManifestBuildObserver observer,
     ILogger<ManifestDirtyHandler> logger) : IMessageHandler
 {
     /// <summary>[A] Build lease (doc 04 §4.1 step 1).</summary>
@@ -157,6 +158,7 @@ internal sealed partial class ManifestDirtyHandler(
             }
 
             var menus = location.IsAvailable ? await store.ListLiveMenusAsync(locationId, ct).ConfigureAwait(false) : [];
+            menus = await PrepareMenusAsync(locationId, menus, lease, ct).ConfigureAwait(false);
             var content = ManifestDocument.Render(state.DirtyVersion, location, menus);
             await observer.OnStepAsync(ManifestBuildStep.AfterRead, locationId, ct).ConfigureAwait(false);
 
@@ -196,6 +198,31 @@ internal sealed partial class ManifestDirtyHandler(
         await store.TryReleaseManifestAsync(locationId, lease.Owner, enqueue: true, ct).ConfigureAwait(false);
         LogGaveWay(logger, locationId);
         return null;
+    }
+
+    /// <summary>
+    /// Before the manifest points to a live menu: the public copies of its photos (D7-10), and its name from the
+    /// snapshot if the commit didn't store it (before slice 7a, D7-14). A missing snapshot never hides the menu
+    /// (D6-16): it is listed without either. If the lease is lost here, the check that follows ends the build.
+    /// </summary>
+    private async Task<IReadOnlyList<PublicationPointer>> PrepareMenusAsync(
+        Guid locationId, IReadOnlyList<PublicationPointer> menus, Lease lease, CancellationToken ct)
+    {
+        var prepared = new List<PublicationPointer>();
+        var used = new List<SnapshotPhoto>();
+        foreach (var menu in menus)
+        {
+            var content = await snapshots.GetAsync(menu.SnapshotKey, ct).ConfigureAwait(false);
+            if (content is not null)
+            {
+                used.AddRange(StoredSnapshot.Photos(content));
+            }
+
+            prepared.Add(menu.Name is null && content is not null ? menu with { Name = StoredSnapshot.Name(content) } : menu);
+        }
+
+        await photos.EnsureAsync(used, () => RenewIfDueAsync(locationId, lease, ct), ct).ConfigureAwait(false);
+        return prepared;
     }
 
     private enum ClearResult
@@ -321,6 +348,7 @@ internal sealed partial class ManifestDirtyHandler(
         }
 
         await storage.RemoveAsync(store.TenantId, locationId, ct).ConfigureAwait(false);
+        await photos.RemoveAllAsync(ct).ConfigureAwait(false);
         LogDiscarded(logger, locationId, state?.WaitingJobs.Count ?? 0);
     }
 

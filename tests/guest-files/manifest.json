@@ -1,0 +1,40 @@
+{
+  "businessName": "Palm Court Kitchen",
+  "defaultLanguage": "en-US",
+  "generation": 7,
+  "languages": [
+    "en-US",
+    "ar-AE"
+  ],
+  "locationName": "Downtown",
+  "marketPack": "us",
+  "menus": [
+    {
+      "menuId": "01930000-0000-7000-8000-000000000001",
+      "name": {
+        "ar-AE": "غداء",
+        "en-US": "Lunch"
+      },
+      "publishNumber": 4,
+      "schedule": {
+        "dateOverrides": [],
+        "weekly": [
+          {
+            "day": 1,
+            "end": "15:00",
+            "start": "11:00"
+          }
+        ]
+      },
+      "snapshotKey": "data/t/01930000-0000-7000-8000-00000000aaaa/snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+    }
+  ],
+  "priceNote": {
+    "ar-AE": "الأسعار بالدولار الأمريكي.",
+    "en-US": "Prices are in US dollars."
+  },
+  "schemaVersion": 1,
+  "status": "available",
+  "taxInclusive": true,
+  "timeZone": "America/New_York"
+}

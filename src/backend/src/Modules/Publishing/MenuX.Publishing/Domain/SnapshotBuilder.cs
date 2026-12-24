@@ -13,6 +13,10 @@ public static class PublishErrorCodes
     public const string ItemMissing = "item_missing";
     public const string ItemArchived = "item_archived";
     public const string PriceMissing = "price_missing";
+
+    /// <summary>D7-8: a menu price on a visible item with sizes; the owner removes the menu price or the sizes.</summary>
+    public const string PriceConflict = "price_conflict";
+
     public const string ImageUnavailable = "image_unavailable";
     public const string TooManyLocations = "too_many_locations";
     public const string SnapshotTooLarge = "snapshot_too_large";
@@ -100,6 +104,12 @@ public static class SnapshotBuilder
                 if (price is null && item.Variants.Count == 0)
                 {
                     errors.Add(new(PublishErrorCodes.PriceMissing, "An item on this menu has no price. Add a price in the catalog or a menu price.", item.Id));
+                }
+
+                if (placement.PriceOverride is not null && item.Variants.Count > 0)
+                {
+                    errors.Add(new(PublishErrorCodes.PriceConflict,
+                        "An item on this menu has sizes and also a menu price. Remove the menu price, or remove the sizes in the catalog.", item.Id));
                 }
 
                 PublishImage? image = null;

@@ -1,0 +1,8 @@
+{
+  "status": "active",
+  "tenantId": "01930000-0000-7000-8000-00000000aaaa",
+  "locationId": "01930000-0000-7000-8000-00000000bbbb",
+  "tenantSlug": "palm-court",
+  "locationSlug": "downtown",
+  "manifest": "data/t/01930000-0000-7000-8000-00000000aaaa/locations/01930000-0000-7000-8000-00000000bbbb/manifest.json"
+}

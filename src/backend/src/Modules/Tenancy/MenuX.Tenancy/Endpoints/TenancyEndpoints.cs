@@ -79,11 +79,17 @@ public static partial class TenancyEndpoints
 
     public sealed record UpdateTenantRequest(string? DisplayName, string? LegalName, IReadOnlyList<string>? SupportedLanguages);
 
-    public sealed record LocationResponse(Guid Id, string Slug, string Name, string? LocationType, string Timezone, string Currency, string Status);
+    public sealed record LocationResponse(Guid Id, string Slug, string Name, string? LocationType, string Timezone, string Currency, string Status, PriceDisplayDto PriceDisplay);
 
-    public sealed record CreateLocationRequest(string? Slug, string? Name, string? LocationType, string? Timezone, string? Currency);
+    public sealed record CreateLocationRequest(string? Slug, string? Name, string? LocationType, string? Timezone, string? Currency, PriceDisplayDto? PriceDisplay = null);
 
-    public sealed record UpdateLocationRequest(string? Name, string? LocationType, string? Timezone, string? Status);
+    public sealed record UpdateLocationRequest(string? Name, string? LocationType, string? Timezone, string? Status, PriceDisplayDto? PriceDisplay = null);
+
+    /// <summary>
+    /// The location's tax setting and price note (D7-9). <c>taxInclusive</c> is null until the owner chooses; guests then
+    /// see no tax statement. In an update the whole object replaces the stored one; leave it out to keep that.
+    /// </summary>
+    public sealed record PriceDisplayDto(bool? TaxInclusive, Dictionary<string, string>? PriceNote);
 
     // ---------------------------------------------------------------- tenants
 
@@ -269,12 +275,13 @@ public static partial class TenancyEndpoints
             errors["timezone"] = ["An IANA time zone such as America/New_York."];
         }
 
+        var parent = await db.Tenants.SingleAsync(t => t.Id == tenant.TenantId, ct);
+        var priceDisplay = PriceDisplay(request.PriceDisplay, parent, errors);
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
         }
 
-        var parent = await db.Tenants.SingleAsync(t => t.Id == tenant.TenantId, ct);
         var now = DateTimeOffset.UtcNow;
         var location = new Location
         {
@@ -286,6 +293,7 @@ public static partial class TenancyEndpoints
             Timezone = request.Timezone!,
             Currency = string.IsNullOrWhiteSpace(request.Currency) ? parent.DefaultCurrency : request.Currency.Trim().ToUpperInvariant(),
             Status = "active",
+            PriceDisplay = (priceDisplay ?? LocationPriceDisplay.None).ToJson(),
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -334,6 +342,12 @@ public static partial class TenancyEndpoints
             errors["status"] = ["active or inactive."];
         }
 
+        LocationPriceDisplay? priceDisplay = null;
+        if (request.PriceDisplay is not null)
+        {
+            priceDisplay = PriceDisplay(request.PriceDisplay, await db.Tenants.SingleAsync(t => t.Id == tenant.TenantId, ct), errors);
+        }
+
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -343,6 +357,7 @@ public static partial class TenancyEndpoints
         location.LocationType = request.LocationType is null ? location.LocationType : (request.LocationType.Trim() is { Length: > 0 } t ? t : null);
         location.Timezone = request.Timezone ?? location.Timezone;
         location.Status = request.Status ?? location.Status;
+        location.PriceDisplay = priceDisplay?.ToJson() ?? location.PriceDisplay;
         location.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await audit.RecordAsync(new AuditEntry("location.updated", "location", location.Id.ToString()), ct);
@@ -350,6 +365,42 @@ public static partial class TenancyEndpoints
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>[A] Longest price note per language: a footnote, not a text page.</summary>
+    private const int MaxPriceNoteLength = 300;
+
+    /// <summary>The validated setting; blank notes are dropped, only the business's languages are accepted.</summary>
+    private static LocationPriceDisplay? PriceDisplay(PriceDisplayDto? dto, Tenant tenant, Dictionary<string, string[]> errors)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        var note = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (language, value) in dto.PriceNote ?? [])
+        {
+            if (!tenant.SupportedLanguages.Contains(language, StringComparer.Ordinal))
+            {
+                errors["priceDisplay.priceNote"] = [$"Language '{language}' is not one of the business's languages ({string.Join(", ", tenant.SupportedLanguages)})."];
+                return null;
+            }
+
+            var text = value?.Trim() ?? string.Empty;
+            if (text.Length > MaxPriceNoteLength)
+            {
+                errors["priceDisplay.priceNote"] = [$"At most {MaxPriceNoteLength} characters per language."];
+                return null;
+            }
+
+            if (text.Length > 0)
+            {
+                note[language] = text;
+            }
+        }
+
+        return new LocationPriceDisplay(dto.TaxInclusive, note);
+    }
 
     private static Dictionary<string, string[]>? ValidateCreate(CreateTenantRequest request)
     {
@@ -403,7 +454,12 @@ public static partial class TenancyEndpoints
         t.Id, t.Slug, t.LegalName, t.DisplayName, t.BusinessType, t.CountryCode, t.DefaultCurrency, t.DefaultLanguage,
         t.SupportedLanguages, t.Status, t.PlanKey, t.MarketPack, t.SubscriptionStatus, t.TrialEndsAt);
 
-    private static LocationResponse ToResponse(Location l) => new(l.Id, l.Slug, l.Name, l.LocationType, l.Timezone, l.Currency, l.Status);
+    private static LocationResponse ToResponse(Location l)
+    {
+        var display = LocationPriceDisplay.Parse(l.PriceDisplay);
+        return new(l.Id, l.Slug, l.Name, l.LocationType, l.Timezone, l.Currency, l.Status,
+            new PriceDisplayDto(display.TaxInclusive, new Dictionary<string, string>(display.Note, StringComparer.Ordinal)));
+    }
 
     [GeneratedRegex(@"^[a-z0-9](?:[a-z0-9-]{1,48})[a-z0-9]\z")]
     private static partial Regex SlugPattern();

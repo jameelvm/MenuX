@@ -14,9 +14,9 @@ namespace MenuX.Publishing.Application;
 /// </summary>
 public sealed record PublishingRepairs(
     int Takedown, int StuckManifests, int WaitingJobs, int StuckJobs, int LeftoverLocks, int ChangedInputs, SnapshotCheck? Snapshots = null,
-    int StuckProjections = 0)
+    int StuckProjections = 0, int PhotoCopies = 0)
 {
-    public int Total => Takedown + StuckManifests + WaitingJobs + StuckJobs + LeftoverLocks + ChangedInputs + StuckProjections;
+    public int Total => Takedown + StuckManifests + WaitingJobs + StuckJobs + LeftoverLocks + ChangedInputs + StuckProjections + PhotoCopies;
 }
 
 /// <summary>
@@ -40,6 +40,8 @@ public sealed record PublishingRepairs(
 /// alarm. Never repaired here and never hidden from guests: see <see cref="SnapshotGuard"/>.</item>
 /// <item><b>Stuck QR and route files</b> (slice 6e): an item waiting for its public file longer than
 /// <see cref="JobStuckAfter"/> → a new projection message.</item>
+/// <item><b>Photo copies</b> (slice 7a, D7-10): missing public copies of live menus' photos are made again, and copies of
+/// deleted photos that no live menu uses are removed: see <see cref="Application.PhotoCopies"/>.</item>
 /// </list>
 /// </summary>
 public sealed partial class PublishingReconciler(
@@ -71,8 +73,10 @@ public sealed partial class PublishingReconciler(
             await LeftoverLocksAsync(mine, cancellationToken).ConfigureAwait(false),
             await ChangedInputsAsync(mine, cancellationToken).ConfigureAwait(false),
             await snapshots.CheckAsync(includeTenant, cancellationToken).ConfigureAwait(false),
-            await StuckProjectionsAsync(mine, cancellationToken).ConfigureAwait(false));
-        LogPass(logger, repairs.Takedown, repairs.StuckManifests, repairs.WaitingJobs, repairs.StuckJobs, repairs.LeftoverLocks, repairs.ChangedInputs);
+            await StuckProjectionsAsync(mine, cancellationToken).ConfigureAwait(false),
+            await PhotoCopiesAsync(mine, cancellationToken).ConfigureAwait(false));
+        LogPass(logger, repairs.Takedown, repairs.StuckManifests, repairs.WaitingJobs, repairs.StuckJobs, repairs.LeftoverLocks, repairs.ChangedInputs,
+            repairs.PhotoCopies);
         return repairs;
     }
 
@@ -201,6 +205,28 @@ public sealed partial class PublishingReconciler(
         return marked;
     }
 
+    private async Task<int> PhotoCopiesAsync(Func<Guid, bool> mine, CancellationToken ct)
+    {
+        IReadOnlyList<TenantStatusSnapshot> tenants;
+        var listing = scopes.CreateAsyncScope();
+        await using (listing.ConfigureAwait(false))
+        {
+            tenants = await listing.ServiceProvider.GetRequiredService<ITenancyApi>().ListTenantsForReconcilerAsync(ct).ConfigureAwait(false);
+        }
+
+        var repaired = 0;
+        foreach (var tenant in tenants.Where(t => mine(t.TenantId)))
+        {
+            var scope = PlatformTenantScope.Create(scopes, tenant.TenantId); // a tenant ID from the registry
+            await using (scope.ConfigureAwait(false))
+            {
+                repaired += await scope.ServiceProvider.GetRequiredService<PhotoCopies>().SweepAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        return repaired;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private sealed record TenantScopeServices(IServiceProvider Services, PublishingStore Store);
@@ -238,6 +264,7 @@ public sealed partial class PublishingReconciler(
         entry.SortKey.StartsWith("JOB#", StringComparison.Ordinal) && Guid.TryParse(entry.SortKey.AsSpan(4), out var id) ? id : null;
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "Publishing reconciler: {Takedown} takedown, {StuckManifests} stuck manifest(s), {WaitingJobs} waiting job(s), {StuckJobs} stuck job(s), {LeftoverLocks} leftover lock(s), {ChangedInputs} changed input(s)")]
-    private static partial void LogPass(ILogger logger, int takedown, int stuckManifests, int waitingJobs, int stuckJobs, int leftoverLocks, int changedInputs);
+        Message = "Publishing reconciler: {Takedown} takedown, {StuckManifests} stuck manifest(s), {WaitingJobs} waiting job(s), {StuckJobs} stuck job(s), {LeftoverLocks} leftover lock(s), {ChangedInputs} changed input(s), {PhotoCopies} photo copies")]
+    private static partial void LogPass(ILogger logger, int takedown, int stuckManifests, int waitingJobs, int stuckJobs, int leftoverLocks, int changedInputs,
+        int photoCopies);
 }

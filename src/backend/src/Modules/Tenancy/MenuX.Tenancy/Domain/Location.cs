@@ -11,6 +11,9 @@ public sealed class Location
     public string Timezone { get; set; } = "America/New_York";
     public string Currency { get; set; } = "USD";
     public string Status { get; set; } = "active";
+
+    /// <summary>JSON of <see cref="Contracts.LocationPriceDisplay"/> (D7-9); <c>{}</c> = nothing chosen.</summary>
+    public string PriceDisplay { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

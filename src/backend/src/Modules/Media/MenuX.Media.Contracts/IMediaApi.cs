@@ -21,6 +21,13 @@ public interface IMediaApi
     /// unprocessed.
     /// </summary>
     Task<IReadOnlyList<PublishImage>> GetReadyImagesAsync(IReadOnlyCollection<Guid> assetIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Within the current tenant: the bytes of one resized photo (WebP), for the public copy of a published photo (D7-10).
+    /// Null if the file doesn't exist (deleted), or if <paramref name="key"/> isn't a resized file of this tenant's asset;
+    /// originals are never returned. The media bucket itself stays private.
+    /// </summary>
+    Task<byte[]?> ReadRenditionAsync(Guid assetId, string key, CancellationToken cancellationToken = default);
 }
 
 public sealed record PublishRendition(int Width, int Height, string Key);

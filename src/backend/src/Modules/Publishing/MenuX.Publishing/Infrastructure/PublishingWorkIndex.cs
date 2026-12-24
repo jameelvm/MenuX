@@ -54,6 +54,10 @@ public sealed class PublishingWorkIndex(IAmazonDynamoDB dynamo, IOptions<DynamoO
         return entries;
     }
 
+    /// <summary>Whether a publish, rollback or unpublish of the tenant holds a menu lock (<c>ACTIVEJOB</c>).</summary>
+    public async Task<bool> HasActiveJobAsync(Guid tenantId, DateTimeOffset now, CancellationToken ct) =>
+        (await ListOlderThanAsync(PublishingStore.ActiveJobWorkPartition, now + TimeSpan.FromHours(1), ct).ConfigureAwait(false)).Any(e => e.TenantId == tenantId);
+
     /// <summary>
     /// QR and route items pending in <c>WORK#PROJ</c> since before <paramref name="before"/> (slice 6e). Their partition
     /// key is global, so the tenant comes from the sort key <c>{time}#{tenantId}</c>.

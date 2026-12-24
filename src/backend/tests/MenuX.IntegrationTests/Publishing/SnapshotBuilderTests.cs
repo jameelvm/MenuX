@@ -20,6 +20,7 @@ public sealed class SnapshotBuilderTests
     private static readonly Guid Burger = Guid.Parse("01930000-0000-7000-8000-0000000000b1");
     private static readonly Guid Fries = Guid.Parse("01930000-0000-7000-8000-0000000000b2");
     private static readonly Guid Shake = Guid.Parse("01930000-0000-7000-8000-0000000000b3");
+    private static readonly Guid Soda = Guid.Parse("01930000-0000-7000-8000-0000000000b4");
     private static readonly Guid Image = Guid.Parse("01930000-0000-7000-8000-0000000000c1");
     private static readonly Guid Sauces = Guid.Parse("01930000-0000-7000-8000-0000000000d1");
     private static readonly Guid OldSauces = Guid.Parse("01930000-0000-7000-8000-0000000000d2");
@@ -67,7 +68,7 @@ public sealed class SnapshotBuilderTests
         {
             ("menu name", SnapshotBuilder.Build(Source() with { Name = Text(("en-US", "Dinner")) }, Items(), Images())),
             ("sold out", SnapshotBuilder.Build(Source() with { Placements = [.. Source().Placements.Select(p => p with { SoldOut = p.ItemId == Fries })] }, Items(), Images())),
-            ("override", SnapshotBuilder.Build(Source() with { Placements = [.. Source().Placements.Select(p => p.ItemId == Fries ? p with { PriceOverride = new(300, "USD") } : p)] }, Items(), Images())),
+            ("override", SnapshotBuilder.Build(Source() with { Placements = [.. Source().Placements.Select(p => p.ItemId == Soda ? p with { PriceOverride = new(300, "USD") } : p)] }, Items(), Images())),
             ("section order", SnapshotBuilder.Build(Source() with { Sections = [.. Source().Sections.Select(x => x.Id == Mains ? x with { Rank = "z" } : x)] }, Items(), Images())),
             ("item order", SnapshotBuilder.Build(Source() with { Placements = [.. Source().Placements, new MenuPublishPlacement(Mains, Fries, "0", null, false, false)] }, Items(), Images())),
             ("catalog price", SnapshotBuilder.Build(Source(), [.. Items().Select(i => i.Id == Burger ? i with { Price = new(1300, "USD") } : i)], Images())),
@@ -99,7 +100,7 @@ public sealed class SnapshotBuilderTests
         var sections = root.GetProperty("sections").EnumerateArray().ToList();
         Assert.Equal([Mains, Sides], sections.Select(s => s.GetProperty("id").GetGuid()));
         Assert.Equal([Burger], sections[0].GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
-        Assert.Equal([Fries], sections[1].GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
+        Assert.Equal([Fries, Soda], sections[1].GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
 
         var burger = sections[0].GetProperty("items")[0];
         Assert.Equal(1250, burger.GetProperty("price").GetProperty("amount").GetInt64());
@@ -111,10 +112,34 @@ public sealed class SnapshotBuilderTests
         Assert.Equal([320, 640], burger.GetProperty("image").GetProperty("renditions").EnumerateArray().Select(r => r.GetProperty("width").GetInt32()));
 
         var fries = sections[1].GetProperty("items")[0];
-        Assert.Equal(450, fries.GetProperty("price").GetProperty("amount").GetInt64()); // the menu override wins
-        Assert.True(fries.GetProperty("priceOverridden").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, fries.GetProperty("price").ValueKind); // each size has its own price (D7-8)
+        Assert.False(fries.GetProperty("priceOverridden").GetBoolean());
         Assert.Equal(JsonValueKind.Null, fries.GetProperty("image").ValueKind);
-        Assert.Equal(2, fries.GetProperty("variants").GetArrayLength()); // kept as data ([A] price display, week 7)
+        Assert.Equal([300, 450], fries.GetProperty("variants").EnumerateArray().Select(v => v.GetProperty("price").GetProperty("amount").GetInt64()));
+
+        var soda = sections[1].GetProperty("items")[1];
+        Assert.Equal(250, soda.GetProperty("price").GetProperty("amount").GetInt64()); // the menu price wins
+        Assert.True(soda.GetProperty("priceOverridden").GetBoolean());
+        Assert.False(StoredSnapshot.HasPriceConflict(result.Content!));
+    }
+
+    [Fact]
+    public void A_menu_price_on_a_visible_item_with_sizes_is_a_conflict_and_a_hidden_one_is_not()
+    {
+        MenuPublishSource Conflict(bool hidden, bool hiddenSection) => Source() with
+        {
+            Sections = [.. Source().Sections.Select(s => s.Id == Sides ? s with { Hidden = hiddenSection } : s)],
+            Placements = [.. Source().Placements.Select(p => p.ItemId == Fries ? p with { PriceOverride = new(400, "USD"), Hidden = hidden } : p)],
+        };
+
+        var error = Assert.Single(SnapshotBuilder.Build(Conflict(false, false), Items(), Images()).Errors);
+        Assert.Equal((PublishErrorCodes.PriceConflict, (Guid?)Fries), (error.Code, error.ItemId));
+        Assert.True(SnapshotBuilder.Build(Conflict(true, false), Items(), Images()).IsValid); // guests don't see it
+        Assert.True(SnapshotBuilder.Build(Conflict(false, true), Items(), Images()).IsValid);
+
+        // Resolved on purpose, either way.
+        Assert.True(SnapshotBuilder.Build(Source(), Items(), Images()).IsValid);
+        Assert.True(SnapshotBuilder.Build(Conflict(false, false), [.. Items().Select(i => i.Id == Fries ? i with { Variants = [] } : i)], Images()).IsValid);
     }
 
     // ---- reading a stored snapshot for a rollback (D6-4) -------------------------------------------------
@@ -198,6 +223,12 @@ public sealed class SnapshotBuilderTests
 
     // ---- fixtures ----------------------------------------------------------------------------------
 
+    internal static MenuPublishSource ExampleSource() => Source();
+
+    internal static PublishCatalogItem[] ExampleItems() => Items();
+
+    internal static PublishImage[] ExampleImages() => Images();
+
     private static Dictionary<string, string> Text(params (string Language, string Value)[] values) =>
         values.ToDictionary(v => v.Language, v => v.Value, StringComparer.Ordinal);
 
@@ -217,7 +248,8 @@ public sealed class SnapshotBuilderTests
         [
             new(Mains, Burger, "a", null, false, false),
             new(Mains, Shake, "b", null, true, false), // hidden placement
-            new(Sides, Fries, "a", new MenuPublishPrice(450, "USD"), false, false),
+            new(Sides, Fries, "a", null, false, false),
+            new(Sides, Soda, "aa", new MenuPublishPrice(250, "USD"), false, false),
             new(Hidden, Shake, "a", null, false, false), // in a hidden section
         ]);
 
@@ -235,6 +267,7 @@ public sealed class SnapshotBuilderTests
                 new PublishVariant(Guid.Parse("01930000-0000-7000-8000-0000000000f3"), Text(("en-US", "Large")), new PublishPrice(450, "USD"), null),
             ],
             [], [], [], null, null, null, null, null),
+        new(Soda, "active", Text(("en-US", "Soda"), ("ar-AE", "صودا")), Text(), new PublishPrice(200, "USD"), [], [], [], [], null, null, null, null, null),
         new(Shake, "active", Text(("en-US", "Shake")), Text(), new PublishPrice(500, "USD"), [], [], ["milk"], [], null, null, null, null, null),
     ];
 

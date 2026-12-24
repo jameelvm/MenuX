@@ -266,7 +266,8 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
         await using (transaction)
         {
             await using var command = new NpgsqlCommand(
-                "SELECT t.status, t.status_version, t.market_pack, t.default_language, t.supported_languages, l.status, l.timezone " +
+                "SELECT t.status, t.status_version, t.market_pack, t.default_language, t.supported_languages, l.status, l.timezone, " +
+                "t.display_name, l.name, l.price_display::text " +
                 "FROM tenancy.tenants t LEFT JOIN tenancy.locations l ON l.tenant_id = t.id AND l.id = @l WHERE t.id = @t",
                 connection, transaction);
             command.Parameters.AddWithValue("t", tenantId);
@@ -280,7 +281,9 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
             return new PublicLocationState(
                 new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1)),
                 reader.GetString(2), reader.GetString(3), reader.GetFieldValue<string[]>(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6));
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8),
+                LocationPriceDisplay.Parse(reader.IsDBNull(9) ? null : reader.GetString(9)));
         }
     }
 
@@ -311,7 +314,8 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
         await using (transaction)
         {
             await using var command = new NpgsqlCommand(
-                "SELECT t.status, t.status_version, t.market_pack, t.default_language, t.supported_languages, l.id, l.status, l.timezone, t.previous_status " +
+                "SELECT t.status, t.status_version, t.market_pack, t.default_language, t.supported_languages, l.id, l.status, l.timezone, t.previous_status, " +
+                "t.display_name, l.name, l.price_display::text " +
                 "FROM tenancy.tenants t JOIN tenancy.locations l ON l.tenant_id = t.id WHERE t.id = @t ORDER BY l.id",
                 connection, transaction);
             command.Parameters.AddWithValue("t", tenantId);
@@ -321,7 +325,8 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
             {
                 entries.Add(new PublicLocationEntry(reader.GetGuid(5), new PublicLocationState(
                     new TenantStatusSnapshot(tenantId, reader.GetString(0), reader.GetInt64(1), reader.IsDBNull(8) ? null : reader.GetString(8)),
-                    reader.GetString(2), reader.GetString(3), reader.GetFieldValue<string[]>(4), reader.GetString(6), reader.GetString(7))));
+                    reader.GetString(2), reader.GetString(3), reader.GetFieldValue<string[]>(4), reader.GetString(6), reader.GetString(7),
+                    reader.GetString(9), reader.GetString(10), LocationPriceDisplay.Parse(reader.GetString(11)))));
             }
 
             return entries;

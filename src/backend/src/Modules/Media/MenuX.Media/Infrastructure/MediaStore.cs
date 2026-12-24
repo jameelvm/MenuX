@@ -73,13 +73,15 @@ public sealed class MediaStore(IAmazonDynamoDB dynamo, DynamoItemWriter writer, 
     /// <summary>S3 key of the uploaded source (private; never served).</summary>
     public static string SourceKey(Guid tenantId, Guid assetId) => $"t/{tenantId:D}/uploads/{assetId:D}/original";
 
-    /// <summary>S3 key of a WebP rendition (served through CloudFront later; doc 09).</summary>
+    /// <summary>S3 key of a WebP rendition (private; guests read public copies of published photos, D7-10).</summary>
     public static string RenditionKey(Guid tenantId, Guid assetId, int width) =>
-        string.Create(CultureInfo.InvariantCulture, $"t/{tenantId:D}/processed/{assetId:D}/{width}.webp");
+        string.Create(CultureInfo.InvariantCulture, $"{ProcessedPrefix(tenantId, assetId)}{width}.webp");
+
+    public static string ProcessedPrefix(Guid tenantId, Guid assetId) => $"t/{tenantId:D}/processed/{assetId:D}/";
 
     /// <summary>All objects of one asset live under these two prefixes.</summary>
     public static IReadOnlyList<string> AssetPrefixes(Guid tenantId, Guid assetId) =>
-        [$"t/{tenantId:D}/uploads/{assetId:D}/", $"t/{tenantId:D}/processed/{assetId:D}/"];
+        [$"t/{tenantId:D}/uploads/{assetId:D}/", ProcessedPrefix(tenantId, assetId)];
 
     public static string TenantPrefix(Guid tenantId) => $"t/{tenantId:D}/";
 

@@ -67,6 +67,7 @@ public sealed record PublishJob(
 /// <summary>The authoritative publication pointer (<c>CURRENT</c>; ADR-10).</summary>
 /// <param name="Schedule">Canonical JSON of the published schedule (null = always available), compared as a string.</param>
 /// <param name="RolledBackTo">The version a ROLLBACK restored; null after a PUBLISH or UNPUBLISH.</param>
+/// <param name="Name">The published menu name by language (D7-14); null for a commit before slice 7a: the snapshot has it.</param>
 /// <remarks>
 /// While UNPUBLISHED, the snapshot fields still describe the last live content; <c>PublishedAt</c> and
 /// <c>PublishedBy</c> are the unpublish.
@@ -86,10 +87,12 @@ public sealed record PublicationPointer(
     DateTimeOffset PublishedAt,
     Guid PublishedBy,
     Guid JobId,
-    long? RolledBackTo = null);
+    long? RolledBackTo = null,
+    IReadOnlyDictionary<string, string>? Name = null);
 
 /// <summary>An immutable published version (<c>VER#n</c>). A rollback adds a new one; it never changes an old one.</summary>
 /// <param name="RolledBackTo">The version this one restored, if a ROLLBACK created it.</param>
+/// <param name="HasPriceConflict">D7-8, <see cref="StoredSnapshot.HasPriceConflict"/>; null for a version from before slice 7a.</param>
 public sealed record PublishedVersion(
     long PublishNumber,
     string SnapshotKey,
@@ -102,7 +105,8 @@ public sealed record PublishedVersion(
     DateTimeOffset PublishedAt,
     Guid PublishedBy,
     Guid JobId,
-    long? RolledBackTo = null);
+    long? RolledBackTo = null,
+    bool? HasPriceConflict = null);
 
 /// <summary>The per-menu lock (<c>ACTIVEJOB</c>); exists only while a job is non-terminal.</summary>
 public sealed record ActiveJobLock(Guid JobId, string Type, long? DraftVersion, long? TargetPublishNumber = null);

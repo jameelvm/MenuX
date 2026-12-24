@@ -5608,6 +5608,16 @@
               "null",
               "string"
             ]
+          },
+          "priceDisplay": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceDisplayDto"
+              }
+            ]
           }
         }
       },
@@ -6139,7 +6149,8 @@
           "locationType",
           "timezone",
           "currency",
-          "status"
+          "status",
+          "priceDisplay"
         ],
         "type": "object",
         "properties": {
@@ -6167,6 +6178,9 @@
           },
           "status": {
             "type": "string"
+          },
+          "priceDisplay": {
+            "$ref": "#/components/schemas/PriceDisplayDto"
           }
         }
       },
@@ -6965,6 +6979,30 @@
           }
         }
       },
+      "PriceDisplayDto": {
+        "required": [
+          "taxInclusive",
+          "priceNote"
+        ],
+        "type": "object",
+        "properties": {
+          "taxInclusive": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "priceNote": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "PriceDto": {
         "required": [
           "amount",
@@ -7164,7 +7202,8 @@
           "itemCount",
           "publishedAt",
           "publishedBy",
-          "rolledBackTo"
+          "rolledBackTo",
+          "hasPriceConflict"
         ],
         "type": "object",
         "properties": {
@@ -7215,6 +7254,9 @@
               "string"
             ],
             "format": "int64"
+          },
+          "hasPriceConflict": {
+            "type": "boolean"
           }
         }
       },
@@ -7902,6 +7944,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "priceDisplay": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceDisplayDto"
+              }
             ]
           }
         }

@@ -49,11 +49,13 @@ public sealed class ManifestProjectionTests(PostgresFixture db, PublishingHost h
                 schemaVersion = 1,
                 generation = file.Json["generation"]!.GetValue<long>(),
                 status = "available",
+                businessName = "Test Bistro",
+                locationName = "Downtown", // the helper names every location so
                 timeZone = "America/New_York",
                 defaultLanguage = "en-US",
                 languages = new[] { "en-US" },
                 marketPack = file.Json["marketPack"]!.GetValue<string>(),
-                menus = new[] { new { menuId = menu.Id, publishNumber = 1, snapshotKey = current["snapshotKey"].S, schedule = (object?)null } },
+                menus = new[] { new { menuId = menu.Id, name = MenuChangeRoutes.Text("Lunch"), publishNumber = 1, snapshotKey = current["snapshotKey"].S, schedule = (object?)null } },
             });
             Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(expected, file.Json), file.Json.ToJsonString());
             Assert.Equal(("public, max-age=30", "application/json"), (file.CacheControl, file.ContentType));

@@ -283,23 +283,46 @@ public sealed class MenuService(
                 return null;
             }
 
+            if (await RefusePriceOnSizesAsync(itemId, price, v, ct).ConfigureAwait(false))
+            {
+                return null;
+            }
+
             var placement = new Placement(sectionId, itemId, rank!, price, request.Hidden ?? false, SoldOut: false);
             return Change.Of(draft.Header, [store.CreatePlacement(menuId, placement)]);
         }, ct);
 
     public Task<MenuResult<MenuDraft>> UpdatePlacementAsync(Guid menuId, Guid sectionId, Guid itemId, PlacementSettingsRequest request, CancellationToken ct) =>
-        ChangeAsync(menuId, request?.DraftVersion, "menu.item.updated", (draft, v, _) =>
+        ChangeAsync(menuId, request?.DraftVersion, "menu.item.updated", async (draft, v, _) =>
         {
             if (Find(draft, sectionId, itemId) is not { } placement)
             {
-                return Task.FromResult<Change?>(Change.Missing);
+                return Change.Missing;
             }
 
+            // An existing conflict (sizes were added to the item later) may be saved unchanged, e.g. to hide the item;
+            // the publish check refuses it once guests would see it (D7-8).
             var price = v.Price(request?.PriceOverride, "priceOverride");
-            return Task.FromResult(v.IsValid
-                ? Change.Of(draft.Header, [store.UpdatePlacement(menuId, placement with { PriceOverride = price, Hidden = request?.Hidden ?? placement.Hidden })])
-                : null);
+            if (!v.IsValid || (price != placement.PriceOverride && await RefusePriceOnSizesAsync(itemId, price, v, ct).ConfigureAwait(false)))
+            {
+                return null;
+            }
+
+            return Change.Of(draft.Header, [store.UpdatePlacement(menuId, placement with { PriceOverride = price, Hidden = request?.Hidden ?? placement.Hidden })]);
         }, ct);
+
+    /// <summary>D7-8: each size has its own price, so a menu price on an item with sizes is never created. True if refused.</summary>
+    private async Task<bool> RefusePriceOnSizesAsync(Guid itemId, MenuPrice? price, MenuValidator v, CancellationToken ct)
+    {
+        if (price is null
+            || (await catalog.GetItemsForPublishAsync([itemId], ct).ConfigureAwait(false)).All(i => i.Variants.Count == 0))
+        {
+            return false;
+        }
+
+        v.Error("priceOverride", "This item has sizes with their own prices, so it can't have a menu price.");
+        return true;
+    }
 
     public Task<MenuResult<MenuDraft>> RemovePlacementAsync(Guid menuId, Guid sectionId, Guid itemId, long? draftVersion, CancellationToken ct) =>
         ChangeAsync(menuId, draftVersion, "menu.item.removed", (draft, _, _) =>

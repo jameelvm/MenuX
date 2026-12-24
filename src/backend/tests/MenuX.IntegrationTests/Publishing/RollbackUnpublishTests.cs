@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Amazon.DynamoDBv2.Model;
@@ -9,9 +8,7 @@ using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.IntegrationTests.Api;
 using MenuX.IntegrationTests.Dynamo;
-using MenuX.IntegrationTests.Media;
 using MenuX.IntegrationTests.Worker;
-using MenuX.Media.Endpoints;
 using MenuX.Menus.Endpoints;
 using MenuX.Menus.Infrastructure;
 using MenuX.Publishing;
@@ -350,7 +347,7 @@ public sealed class RollbackUnpublishTests(PostgresFixture db, PublishingHost ho
     {
         host.Reset();
         var w = await NewWorldAsync();
-        var photo = await UploadPhotoAsync(w);
+        var photo = await UploadPhotoAsync(Worker, w);
         var created = await w.Owner.SendAsync(HttpMethod.Post, "/api/catalog/items", w.Tenant, CatalogBodies.Item("Pizza", imageAssetId: photo));
         var item = (await created.Content.ReadFromJsonAsync<MenuX.Catalog.Endpoints.ItemResponse>(Ct))!;
         var menu = await MenuChangeRoutes.BuildAsync(w.Owner, w.Tenant, item.Id, w.Item2, [w.Downtown]);
@@ -798,29 +795,6 @@ public sealed class RollbackUnpublishTests(PostgresFixture db, PublishingHost ho
         await using var scope = Worker.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextSetter>().Apply(new TenantContextValues(tenant, null));
         return await action(scope.ServiceProvider.GetRequiredService<PublishingStore>());
-    }
-
-    private async Task<Guid> UploadPhotoAsync(PublishWorld w)
-    {
-        var file = TestImages.Create(900, 600);
-        var started = await w.Owner.SendAsync(HttpMethod.Post, "/api/media/uploads", w.Tenant, new { contentType = "image/jpeg", bytes = file.Length });
-        var upload = (await started.Content.ReadFromJsonAsync<UploadResponse>(Ct))!;
-        using var content = new ByteArrayContent(file);
-        content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        using var http = new HttpClient();
-        Assert.True((await http.PutAsync(new Uri(upload.UploadUrl), content, Ct)).IsSuccessStatusCode);
-        Assert.Equal(HttpStatusCode.Accepted, (await w.Owner.SendAsync(HttpMethod.Post, $"/api/media/{upload.Asset.Id}/complete", w.Tenant)).StatusCode);
-        for (var pass = 0; pass < 20; pass++) // other tests' outbox leftovers may come first
-        {
-            await Worker.RelayDynamoAsync();
-            await Worker.DrainAsync(QueueNames.Media);
-            if ((await w.Owner.GetJsonAsync<MediaAssetResponse>($"/api/media/{upload.Asset.Id}", w.Tenant)).Status == MenuX.Media.Domain.MediaStatus.Ready)
-            {
-                return upload.Asset.Id;
-            }
-        }
-
-        throw new InvalidOperationException("The photo was not processed after 20 passes.");
     }
 
     private static async Task<bool> FlagAsync(PublishWorld w, RouteMenu menu) =>
