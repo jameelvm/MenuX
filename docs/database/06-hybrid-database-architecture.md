@@ -202,11 +202,11 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
 | Tenant and location status ("unavailable") | **Manifest** only | Takedown (D5-13, D5-17) and location deactivation (week 6) |
 | Images | Snapshot (`assetId` + rendition keys and sizes) | Image change on the item → F3 → tracked. Publishing fails with `image_unavailable` unless the image is `ready`; only ready images can be attached, so processing completion is not a change signal |
 
-**[A] Price override with variants:** no business rule defines how a placement's price override combines with an item that has variants. The snapshot keeps both as data (`price` = the override, `variants` with their catalog prices, `priceOverridden = true`); how the guest app displays them is part of the week-7 price-display policy. Not decided here.
+**Price override with variants (decided 2026-12-23, D7-8; built in slice 7a):** a conflict. Publishing is refused (`price_conflict`) until the owner removes the menu price or the sizes. Hidden items don't block, because they aren't in the snapshot; the check covers every visible item. So newly published snapshots never contain both. Snapshots published earlier, and restores of them, can (`price` = the override, `variants` with their catalog prices, `priceOverridden = true`); for those the guest app shows the size prices.
 
 **[A] Archived modifier groups:** a group referenced by an item but archived in the catalog is left out of the snapshot (a retired group isn't offered to guests); a referenced group that no longer exists is left out too. Not a validation error. Revisit if archiving a group should block publishing instead.
 
-**[A] Image URLs:** the snapshot holds rendition **keys** in the media bucket, not URLs. How guests fetch them (CloudFront path to processed renditions) is decided with the AWS phase / week-7 public app; the snapshot format doesn't change.
+**Image URLs (decided 2026-12-23, D7-10):** the snapshot holds rendition **keys** in the private media bucket, not URLs. Guests read copies in the public-data bucket, made after the commit (doc 04 §4.1 "Public photo copies"); the guest app derives their address from the key, so the snapshot format doesn't change.
 
 **Open production-readiness gap (D5-18; resolve before the pilot):** deleting an image in Media that a live snapshot uses leaves the live menu pointing at deleted renditions (the catalog keeps an unresolved reference without an event). Options: (a) Media refuses to delete an image used by a live snapshot (needs a Publishing "in use" check); (b) the deletion emits an event → item changed → republish needed (broken image until then); (c) accept a broken image until the next publish. Not implemented in 5c.
 
@@ -230,7 +230,8 @@ One file per location: `data/t/{tenantId}/locations/{locationId}/manifest.json`,
 
 - **`status`**: `available`, or `unavailable` when the tenant is not active or the location is inactive. An unavailable manifest has **only** `schemaVersion`, `generation` and `status`: no menus and no reason.
 - **`menus`**: every menu whose `CURRENT` is LIVE and includes this location; empty if there is none (still `available`). `schedule` is `null` when the menu is always available. Schedules are evaluated in `timeZone`.
-- **Order**: by `menuId`, for stable output only. The order guests see is open (week 7).
+- **Order**: by `menuId`, for stable output only. The guest app sorts by opening state and name (D7-7).
+- **Added in slice 7a (D7-9, D7-14), all optional, still version 1:** `businessName`, `locationName`, `taxInclusive` (absent until the owner chooses), `priceNote` by language, and `name` by language on each menu (the published name). Readers ignore unknown fields and accept missing ones. An unavailable manifest never has them.
 - **`generation`**: the `dirtyVersion` the file was built for. For diagnostics; guests don't need it.
 - Keys are serialized in sorted order, like the snapshot; the example is grouped for reading.
 

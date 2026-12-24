@@ -107,7 +107,7 @@ erDiagram
 | timezone | text (IANA) | needed for schedules |
 | address | jsonb | |
 | currency | char(3) | defaults from tenant |
-| price_display | jsonb | tax-inclusive flag, footnote text per language (FR-MENU-12; UAE VAT display to verify) |
+| price_display | jsonb | tax-inclusive flag (unset until the owner chooses), price note per language (FR-MENU-12, D7-9; UAE VAT display to verify) |
 | status | text CHECK (active, inactive) | |
 | ordering_enabled | boolean | [A] |
 

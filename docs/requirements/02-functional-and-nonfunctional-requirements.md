@@ -26,7 +26,7 @@ Revision 0.2: multiple locations (FR-TEN-04, FR-MENU-05) accepted; food-first ca
 | FR-CAT-02 | Items can have variants or sizes (e.g., small/large). | [S] MVP-1 scope (doc 12 §8) | Must |
 | FR-CAT-03 | Items can have modifier groups (e.g., "choose a sauce", min/max choices, price deltas). | [S] MVP-1 scope | Must |
 | FR-CAT-04 | Items carry allergen and dietary tags as **canonical codes**, displayed through the allergen scheme of the tenant's market pack (US pilot: FDA nine major allergens; UAE: GSO/Codex-based, to verify). No scheme is hard-coded. | [S] MVP-1 scope; ADR-19 (accepted 2026-12-02) | Must |
-| FR-CAT-05 | One item can be reused across several menus, with per-menu price or visibility overrides. **Location-specific prices: phase 2.** | [S] U3, P12 (approved 2026-12-02) | Must |
+| FR-CAT-05 | One item can be reused across several menus, with per-menu price or visibility overrides. A menu price on an item with sizes is a conflict that blocks publishing until the owner resolves it; a hidden item blocks only once it is visible (D7-8). **Location-specific prices: phase 2.** | [S] U3, P12 (approved 2026-12-02) | Must |
 | FR-CAT-06 | Item content in several languages: multilingual data model; default language plus up to 4 more, entered manually; no AI translation in MVP-1. **Arabic + English work end to end in MVP-1** (entry, storage, display, right-to-left). | [S] U5, P14 (approved 2026-12-02) | Must; editing UI for more than two languages is flex scope for the 12 weeks and required before the UAE launch |
 | FR-CAT-07 | Prices in the tenant's currency, defaulted from the market pack (US pilot USD; UAE AED, 100 fils); one currency per tenant; stored as an extensible price object containing `amount` (minor units) and `currency` (U10, approved 2026-12-02), so a unit can be added later without a migration. | [D] ADR-19 (accepted 2026-12-02); [S] U10 | Must |
 | FR-CAT-08 | Optional calorie value per item/variant. | [A] pending legal research (US and UAE tracks) | Could (data field only) |
@@ -48,7 +48,7 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 | FR-MENU-09 | Two editors cannot silently overwrite each other's changes. Conflict handling (**T9 approved 2026-12-06, option A, D4-3**): the save is rejected (`409 Conflict`); the editor sees that someone else changed the item and reloads the latest version with one click; their unsaved values stay visible so they can re-apply them. No automatic merge, no live updates. | [D]; conflict UI approved (D4-3) | Must |
 | FR-MENU-10 | Take a live menu offline (unpublish); required before archiving or deleting a live menu. Only one publish/rollback/unpublish per menu at a time. | [D] ADR-10 | Must |
 | FR-MENU-11 | No publish approval workflow; publishing is controlled by the `menu.publish` permission. | [S] U11 (approved 2026-12-09, doc 13 §1h D5-3) | Must |
-| FR-MENU-12 | Price-display policy per location: tax-inclusive flag and footnote text per language (e.g., US pre-tax prices; UAE VAT-inclusive with service-charge notes, to verify). | [D] ADR-19 (accepted 2026-12-02; UAE rules to verify, L3) | Must |
+| FR-MENU-12 | Price-display policy per location: tax-inclusive flag and footnote text per language (e.g., US pre-tax prices; UAE VAT-inclusive with service-charge notes, to verify). No tax statement until the owner chooses, no default text; the admin editor shows a missing tax setting and the owner is told before publishing (D7-9). | [S] confirmed 2026-12-23 (D7-9); from ADR-19 (UAE rules to verify, L3) | Must |
 
 ### FR-MEDIA — Media
 | ID | Requirement | Tag | Priority |
@@ -66,7 +66,7 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 | FR-QR-03 | Download QR codes as print-ready PNG/SVG/PDF. | [D] | Must |
 | FR-QR-04 | QR per table (table number passed to menu/order). | [A] | Future (with ordering) |
 | FR-QR-05 | The public menu works without login or app install. | [D] | Must |
-| FR-QR-06 | The public menu shows the menus active now (venue timezone), with an "all menus" fallback. | [S] U6 | Must |
+| FR-QR-06 | The public menu shows the menus active now (venue timezone) first, then the others, alphabetically; if none is open, "Closed now" with the menus by next opening time, still readable (D7-7). | [S] U6, D7-7 | Must |
 | FR-QR-07 | Customer can switch menu language when more than one is published. | [S] U5 | Must |
 | FR-QR-08 | Customer can filter by allergen or diet (allergens are always displayed). | [A] | Should (flex scope) |
 | FR-QR-09 | Tenant branding (logo, colors) on the public menu. | [A] | Phase 2 (U8) |

@@ -117,11 +117,11 @@ CREATE POLICY tenant_isolation ON ordering.orders
 
 | Bucket | Keys |
 |--------|------|
-| Media | `t/{tenantId}/uploads/{assetId}` (private; implemented as `…/uploads/{assetId}/original`, a per-asset prefix so all versions can be purged by prefix, 2026-12-06) · `t/{tenantId}/processed/{assetId}/{size}.webp` (served) · `t/{tenantId}/qr-assets/…` · `t/{tenantId}/ai-inputs/…` (phase 2, 30-day lifecycle) |
-| Public data | `data/t/{tenantId}/snapshots/…`, `data/t/{tenantId}/locations/…` · `data/qr/{code}.json`, `data/routes/{tenantSlug}/{locationSlug}.json` (outside the tenant prefix; deleted by key list, doc 07 §7.3) |
+| Media | `t/{tenantId}/uploads/{assetId}` (private; implemented as `…/uploads/{assetId}/original`, a per-asset prefix so all versions can be purged by prefix, 2026-12-06) · `t/{tenantId}/processed/{assetId}/{size}.webp` (private; guests read published copies, D7-10) · `t/{tenantId}/qr-assets/…` · `t/{tenantId}/ai-inputs/…` (phase 2, 30-day lifecycle) |
+| Public data | `data/t/{tenantId}/snapshots/…`, `data/t/{tenantId}/locations/…`, `data/t/{tenantId}/photos/…` (copies of published photos only, D7-10) · `data/qr/{code}.json`, `data/routes/{tenantSlug}/{locationSlug}.json` (outside the tenant prefix; deleted by key list, doc 07 §7.3) |
 | Exports | `t/{tenantId}/exports/…` (deleted after 7 days) |
 
-- Media: presigned upload to `uploads/` for a specific key, content type and maximum size. The worker validates (magic bytes, dimensions, size), strips EXIF and writes **WebP** renditions to `processed/`. Only processed renditions are served. Malware scanning: Amazon GuardDuty Malware Protection for S3 (optional, cost).
+- Media: presigned upload to `uploads/` for a specific key, content type and maximum size. The worker validates (magic bytes, dimensions, size), strips EXIF and writes **WebP** renditions to `processed/`. Only processed renditions are served, to guests only as public copies made after a publish is committed; knowing a photo's address doesn't open an unpublished photo (D7-10; built in slice 7a). Malware scanning: Amazon GuardDuty Malware Protection for S3 (optional, cost).
 - **Media upload controls — status after the slice-3 review (2026-12-06):**
   - *Implemented (local):* presigned **`PUT`** bound to key, content type (signed header; LocalStack validates signatures) and a 15-minute expiry; size checked when the upload is confirmed (`HEAD`; oversize deleted) and again by the worker; magic bytes must match the declared type; 40-megapixel limit before full decoding; EXIF orientation applied and all metadata stripped by re-encoding.
   - *Gap:* a presigned `PUT` can't enforce the maximum size at S3, and the URL can still be used after confirmation. **Upload method for the AWS phase: presigned `POST`, approved 2026-12-06** (doc 11 C.2 T10), with backend authorization and post-upload verification.
