@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -12,7 +12,9 @@ import {
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { directionOf, formatList, languageName, pickText } from '../../core/localized';
 import { MediaApi, renditionUrl } from '../../core/media';
+import { ItemPlacement, MenusApi } from '../../core/menus';
 import { formatDelta, formatMoney, parseDecimal } from '../../core/money';
+import { ConfirmDialog } from '../../shared/confirm-dialog';
 import { groupRule } from './group-rule';
 import {
   ClientError,
@@ -34,7 +36,7 @@ import { PhotoField } from './photo-field';
  */
 @Component({
   selector: 'adm-item-editor',
-  imports: [FormsModule, RouterLink, TranslatePipe, PhotoField, ItemPlacements],
+  imports: [FormsModule, RouterLink, TranslatePipe, PhotoField, ItemPlacements, ConfirmDialog],
   templateUrl: './item-editor.html',
 })
 export class ItemEditor implements OnInit {
@@ -43,6 +45,7 @@ export class ItemEditor implements OnInit {
 
   private readonly catalog = inject(CatalogApi);
   private readonly media = inject(MediaApi);
+  private readonly menus = inject(MenusApi);
   private readonly router = inject(Router);
   protected readonly i18n = inject(I18n);
 
@@ -56,7 +59,16 @@ export class ItemEditor implements OnInit {
 
   protected readonly loadState = signal<'loading' | 'ready' | 'not-found' | 'failed'>('loading');
   protected readonly busy = signal(false);
-  protected readonly notice = signal<{ kind: 'error' | 'success'; key: string } | null>(null);
+  protected readonly notice = signal<{
+    kind: 'error' | 'success';
+    key: string;
+    params?: Record<string, string>;
+  } | null>(null);
+  /** The menus with their own price for this item; saving sizes removes these (D7-8). */
+  protected readonly menuPrices = signal<readonly ItemPlacement[]>([]);
+  private readonly removeDialog = viewChild<ConfirmDialog>('removePrices');
+  /** Raised after a save that may have changed menus, so that "On these menus" loads again. */
+  protected readonly placementsRevision = signal(0);
   protected readonly conflict = signal(false);
   protected readonly clientErrors = signal<Readonly<Record<string, ClientError>>>({});
   protected readonly serverErrors = signal<FieldErrors>({});
@@ -260,7 +272,11 @@ export class ItemEditor implements OnInit {
 
   // ------------------------------------------------------------------ save
 
-  protected async save(): Promise<void> {
+  /**
+   * An item with sizes can't also have a menu price (D7-8). While it has sizes, the page shows the menu
+   * prices in a red box; saving asks once more, then removes exactly the prices shown there.
+   */
+  protected async save(confirmed = false): Promise<void> {
     const settings = this.settings();
     const form = this.form;
     if (!settings || !form || this.busy()) {
@@ -275,13 +291,83 @@ export class ItemEditor implements OnInit {
       return;
     }
     this.clientErrors.set({});
-    this.busy.set(true);
     const id = this.itemId();
+    const shown = id && form.variants.length > 0 ? this.menuPrices() : [];
+    if (shown.length > 0 && !confirmed) {
+      this.removeDialog()?.open();
+      return;
+    }
+    this.busy.set(true);
     const result = id
       ? await this.catalog.updateItem(id, built.request)
       : await this.catalog.createItem(built.request);
+    // Sizes first: if the save is refused, no menu price is lost.
+    const kept = id && result.kind === 'saved' ? await this.removePrices(id, shown) : [];
     this.busy.set(false);
     await this.handle(result, id ? 'form.saved' : 'item.created');
+    if (id && result.kind === 'saved') {
+      this.placementsRevision.update((n) => n + 1);
+    }
+    if (shown.length > 0 && result.kind === 'saved') {
+      this.notice.set(
+        kept.length > 0
+          ? {
+              kind: 'error',
+              key: 'item.menuPricesKept',
+              params: { menus: formatList(kept, this.i18n.lang()) },
+            }
+          : { kind: 'success', key: 'item.menuPricesRemoved' },
+      );
+    }
+  }
+
+  protected placementsLoaded(placements: readonly ItemPlacement[]): void {
+    // Archived menus are read-only; their conflict is marked again if they are restored.
+    this.menuPrices.set(placements.filter((p) => p.priceOverride && p.menuStatus !== 'archived'));
+  }
+
+  protected menuName(placement: ItemPlacement): string {
+    return pickText(placement.menuName, this.i18n.lang(), this.settings()?.defaultLanguage ?? '');
+  }
+
+  /** Removes the menu prices that were shown; returns the names of the menus that still have theirs. */
+  private async removePrices(
+    itemId: string,
+    prices: readonly ItemPlacement[],
+  ): Promise<readonly string[]> {
+    const kept = new Set<string>();
+    for (const shown of prices) {
+      if (!(await this.removePrice(itemId, shown))) {
+        kept.add(this.menuName(shown));
+      }
+    }
+    return [...kept];
+  }
+
+  private async removePrice(itemId: string, shown: ItemPlacement): Promise<boolean> {
+    try {
+      const menu = await this.menus.get(shown.menuId);
+      const placement = menu.sections
+        .find((s) => s.id === shown.sectionId)
+        ?.items.find((p) => p.itemId === itemId);
+      if (!placement?.priceOverride) {
+        return true; // someone else already removed it
+      }
+      if (placement.priceOverride.amount !== shown.priceOverride?.amount) {
+        return false; // changed since it was shown: the owner hasn't seen this one
+      }
+      const settings = { priceOverride: null, hidden: placement.hidden };
+      const result = await this.menus.updateItem(
+        shown.menuId,
+        shown.sectionId,
+        itemId,
+        settings,
+        menu.draftVersion,
+      );
+      return result.kind === 'saved';
+    } catch {
+      return false;
+    }
   }
 
   protected async setStatus(status: 'active' | 'archived'): Promise<void> {

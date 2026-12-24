@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { pickLanguage, pickText } from '../../core/localized';
@@ -45,6 +45,9 @@ import { formatMoney } from '../../core/money';
                   @if (p.hidden) {
                     <span class="chip">{{ 'menu.hidden' | t }}</span>
                   }
+                  @if (p.priceOverride && hasSizes()) {
+                    <span class="chip chip-warning">{{ 'menu.priceConflict' | t }}</span>
+                  }
                   @if (p.priceOverride; as price) {
                     <span class="small"
                       >{{ 'menu.menuPrice' | t }}:
@@ -64,6 +67,11 @@ export class ItemPlacements {
   readonly itemId = input.required<string>();
   readonly defaultLanguage = input.required<string>();
   readonly minorUnits = input.required<number>();
+  readonly hasSizes = input(false);
+  /** A new value loads the list again. */
+  readonly revision = input(0);
+  /** The list as shown; empty when it couldn't be loaded. */
+  readonly loaded = output<readonly ItemPlacement[]>();
 
   private readonly menus = inject(MenusApi);
   private readonly i18n = inject(I18n);
@@ -73,6 +81,7 @@ export class ItemPlacements {
   constructor() {
     effect(() => {
       const id = this.itemId();
+      this.revision();
       untracked(() => void this.load(id));
     });
   }
@@ -95,7 +104,9 @@ export class ItemPlacements {
       this.placements.set(await this.menus.placementsOf(id));
       this.state.set('ready');
     } catch {
+      this.placements.set([]);
       this.state.set('failed');
     }
+    this.loaded.emit(this.placements());
   }
 }

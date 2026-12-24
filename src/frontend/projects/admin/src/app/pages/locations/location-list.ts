@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal, viewChild } from '@angular
 import { Router, RouterLink } from '@angular/router';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { Location, LocationStatus, LocationsApi } from '../../core/locations';
-import { isKnownType } from './location-form';
+import { isKnownType, lacksTaxSetting } from './location-form';
 import { DeactivateDialog } from './status-dialog';
 
 /** Router state the editor passes back to the list. */
@@ -94,6 +94,9 @@ export interface LocationListState {
                   <span dir="ltr">{{ location.currency }}</span>
                 </span>
               </span>
+              @if (lacksTax(location)) {
+                <span class="chip chip-warning">{{ 'locations.taxMissingChip' | t }}</span>
+              }
               @if (location.status === 'active') {
                 <span class="chip chip-success chip-dot">{{ 'locations.status.active' | t }}</span>
               } @else {
@@ -143,6 +146,7 @@ export interface LocationListState {
   `,
 })
 export class LocationList implements OnInit {
+  protected readonly lacksTax = lacksTaxSetting;
   private readonly api = inject(LocationsApi);
   private readonly i18n = inject(I18n);
   private readonly router = inject(Router);

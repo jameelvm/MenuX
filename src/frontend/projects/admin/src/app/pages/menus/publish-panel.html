@@ -217,6 +217,7 @@
   </section>
 
   <adm-confirm-dialog
+    #offline
     [title]="'publish.offlineTitle' | t"
     [action]="'publish.takeOffline' | t"
     [danger]="true"
@@ -229,5 +230,15 @@
       }}
     </p>
     <p>{{ 'publish.offlineDraft' | t }}</p>
+  </adm-confirm-dialog>
+
+  <adm-confirm-dialog
+    #tax
+    [title]="'publish.taxTitle' | t"
+    [action]="'publish.taxAction' | t"
+    (confirmed)="send()"
+  >
+    <p>{{ 'publish.taxText' | t: { locations: untaxedNames() } }}</p>
+    <p>{{ 'publish.taxHint' | t }}</p>
   </adm-confirm-dialog>
 }

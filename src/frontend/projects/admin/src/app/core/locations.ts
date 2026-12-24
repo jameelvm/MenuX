@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { SaveResult, toSaveFailure } from './catalog';
+import { Localized } from './localized';
 
 /** A location (outlet) of the selected business, as `GET /api/locations` returns it. */
 export interface Location {
@@ -13,6 +14,13 @@ export interface Location {
   readonly timezone: string;
   readonly currency: string;
   readonly status: LocationStatus;
+  readonly priceDisplay: PriceDisplay;
+}
+
+/** What guests read about prices here (D7-9). `taxInclusive` null: not chosen yet, so guests see no tax statement. */
+export interface PriceDisplay {
+  readonly taxInclusive: boolean | null;
+  readonly priceNote: Localized | null;
 }
 
 export type LocationStatus = 'active' | 'inactive';
@@ -25,6 +33,7 @@ export interface CreateLocationRequest {
   readonly name: string;
   readonly locationType: string | null;
   readonly timezone: string;
+  readonly priceDisplay: PriceDisplay;
 }
 
 /** Only the fields sent change; `locationType: ''` clears the type. Slug and currency can't change. */
@@ -32,6 +41,8 @@ export interface UpdateLocationRequest {
   readonly name: string;
   readonly locationType: string;
   readonly timezone: string;
+  /** Replaces the whole setting. */
+  readonly priceDisplay: PriceDisplay;
 }
 
 export type LocationResult = SaveResult<Location>;

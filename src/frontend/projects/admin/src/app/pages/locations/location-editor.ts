@@ -4,11 +4,13 @@ import { BusinessStore } from '../../core/business';
 import { Combobox } from '../../shared/combobox';
 import { FieldErrors } from '../../core/catalog';
 import { I18n, TranslatePipe } from '../../core/i18n';
+import { directionOf, languageName } from '../../core/localized';
 import { LOCATION_TYPES, Location, LocationResult, LocationsApi } from '../../core/locations';
 import { ClientError } from '../catalog/item-form';
 import {
   LocationForm,
   MAX_LOCATION_NAME,
+  MAX_PRICE_NOTE,
   browserTimeZone,
   isKnownType,
   suggestSlug,
@@ -194,6 +196,49 @@ import { DeactivateDialog } from './status-dialog';
             </div>
           </div>
 
+          <fieldset class="plain-fieldset stack price-display">
+            <legend class="field-label">{{ 'locations.prices' | t }}</legend>
+            @if (form.tax === '') {
+              <p class="notice notice-warning tax-missing">{{ 'locations.taxMissing' | t }}</p>
+            }
+            <div class="form-grid">
+              <div class="field">
+                <label for="loc-tax">{{ 'locations.tax' | t }}</label>
+                <select id="loc-tax" (change)="setTax(value($event))">
+                  @for (option of taxOptions; track option) {
+                    <option [value]="option" [selected]="form.tax === option">
+                      {{ 'locations.tax.' + (option || 'none') | t }}
+                    </option>
+                  }
+                </select>
+              </div>
+            </div>
+            <div class="form-grid">
+              @for (tag of languages(); track tag) {
+                <div class="field" [attr.lang]="tag">
+                  <label [for]="'loc-note-' + tag" [attr.lang]="i18n.lang()">
+                    {{ 'locations.priceNote' | t: { language: languageLabel(tag) } }}
+                    <span class="muted small">{{ 'common.optional' | t }}</span>
+                  </label>
+                  <textarea
+                    [id]="'loc-note-' + tag"
+                    rows="2"
+                    [dir]="dir(tag)"
+                    [value]="form.note[tag]"
+                    (input)="form.note[tag] = value($event)"
+                    [attr.maxlength]="maxNote"
+                    [attr.aria-invalid]="error('priceDisplay.priceNote') ? 'true' : null"
+                    aria-describedby="loc-note-hint"
+                  ></textarea>
+                </div>
+              }
+            </div>
+            <span id="loc-note-hint" class="field-hint">{{ 'locations.priceNoteHint' | t }}</span>
+            @if (error('priceDisplay.priceNote'); as message) {
+              <p class="field-error" dir="auto">{{ message }}</p>
+            }
+          </fieldset>
+
           <div class="card-footer">
             <a class="btn" routerLink="/locations">{{ 'common.cancel' | t }}</a>
             <button type="submit" class="btn btn-primary" [disabled]="busy()">
@@ -256,6 +301,8 @@ export class LocationEditor implements OnInit {
   protected readonly dialog = viewChild.required(DeactivateDialog);
 
   protected readonly maxName = MAX_LOCATION_NAME;
+  protected readonly maxNote = MAX_PRICE_NOTE;
+  protected readonly taxOptions = ['', 'included', 'excluded'] as const;
   protected readonly types = LOCATION_TYPES;
   protected readonly zones = timeZones();
   private readonly now = new Date();
@@ -274,7 +321,13 @@ export class LocationEditor implements OnInit {
   private readonly slugEdited = signal(false);
   private readonly nameText = signal('');
 
-  protected form: LocationForm = toLocationForm(null, browserTimeZone());
+  /** The business's languages, the default one first. */
+  protected readonly languages = computed(() => {
+    const business = this.businesses.current();
+    return business ? [...new Set([business.defaultLanguage, ...business.supportedLanguages])] : [];
+  });
+
+  protected form: LocationForm = toLocationForm(null, browserTimeZone(), this.languages());
 
   protected readonly creating = computed(() => !this.locationId());
   protected readonly zoneGroups = computed(() => {
@@ -330,6 +383,18 @@ export class LocationEditor implements OnInit {
     this.errors.update(({ timezone: _, ...rest }) => rest);
   }
 
+  protected setTax(tax: string): void {
+    this.form.tax = tax as LocationForm['tax'];
+  }
+
+  protected languageLabel(tag: string): string {
+    return languageName(tag, this.i18n.lang());
+  }
+
+  protected dir(tag: string): 'rtl' | 'ltr' {
+    return directionOf(tag);
+  }
+
   protected setName(name: string): void {
     this.form.name = name;
     this.nameText.set(name);
@@ -355,7 +420,9 @@ export class LocationEditor implements OnInit {
     }
     return this.i18n.lang() === 'en'
       ? server
-      : this.i18n.t(`locations.error.${field}`, { max: String(MAX_LOCATION_NAME) });
+      : this.i18n.t(`locations.error.${field}`, {
+          max: String(field === 'name' ? MAX_LOCATION_NAME : MAX_PRICE_NOTE),
+        });
   }
 
   protected async save(): Promise<void> {
@@ -454,7 +521,7 @@ export class LocationEditor implements OnInit {
 
   private load(location: Location): void {
     this.location.set(location);
-    this.form = toLocationForm(location, browserTimeZone());
+    this.form = toLocationForm(location, browserTimeZone(), this.languages());
     this.nameText.set(location.name);
     this.zone.set(this.form.timezone);
     this.errors.set({});

@@ -31,6 +31,7 @@ export const PUBLISH_ERROR_CODES: readonly string[] = [
   'item_missing',
   'item_archived',
   'price_missing',
+  'price_conflict',
   'image_unavailable',
   'too_many_locations',
   'snapshot_too_large',
