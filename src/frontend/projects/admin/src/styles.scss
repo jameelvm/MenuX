@@ -2442,3 +2442,30 @@ adm-publish-panel {
 .price-display select {
   max-inline-size: 24rem;
 }
+
+.price-removal {
+  margin-block-end: var(--space-3);
+  padding: var(--space-3);
+  border: 2px solid var(--color-error-border);
+  border-radius: 8px;
+}
+
+.price-removal p {
+  margin: 0;
+}
+
+.price-removal-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.price-removal-amount {
+  font-weight: 600;
+}
+
+.price-removal .price-removal-text {
+  margin-block-start: var(--space-2);
+  color: var(--color-error-text);
+}

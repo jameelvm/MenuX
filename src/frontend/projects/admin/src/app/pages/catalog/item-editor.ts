@@ -64,11 +64,11 @@ export class ItemEditor implements OnInit {
     key: string;
     params?: Record<string, string>;
   } | null>(null);
-  /** Menu prices that saving the sizes would remove, as shown in the confirmation. */
-  protected readonly pricesToRemove = signal<readonly ItemPlacement[]>([]);
+  /** The menus with their own price for this item; saving sizes removes these (D7-8). */
+  protected readonly menuPrices = signal<readonly ItemPlacement[]>([]);
+  private readonly removeDialog = viewChild<ConfirmDialog>('removePrices');
   /** Raised after a save that may have changed menus, so that "On these menus" loads again. */
   protected readonly placementsRevision = signal(0);
-  private readonly removeDialog = viewChild<ConfirmDialog>('removePrices');
   protected readonly conflict = signal(false);
   protected readonly clientErrors = signal<Readonly<Record<string, ClientError>>>({});
   protected readonly serverErrors = signal<FieldErrors>({});
@@ -273,10 +273,10 @@ export class ItemEditor implements OnInit {
   // ------------------------------------------------------------------ save
 
   /**
-   * An item with sizes can't also have a menu price (D7-8), so the owner is asked before the save which
-   * menu prices go. `confirmed` holds exactly the prices they saw and agreed to remove.
+   * An item with sizes can't also have a menu price (D7-8). While it has sizes, the page shows the menu
+   * prices in a red box; saving asks once more, then removes exactly the prices shown there.
    */
-  protected async save(confirmed: readonly ItemPlacement[] | null = null): Promise<void> {
+  protected async save(confirmed = false): Promise<void> {
     const settings = this.settings();
     const form = this.form;
     if (!settings || !form || this.busy()) {
@@ -291,37 +291,24 @@ export class ItemEditor implements OnInit {
       return;
     }
     this.clientErrors.set({});
-    this.busy.set(true);
     const id = this.itemId();
-    if (id && !confirmed && form.variants.length > 0) {
-      let prices: readonly ItemPlacement[];
-      try {
-        // Archived menus are read-only; their conflict is marked again if they are restored.
-        prices = (await this.menus.placementsOf(id)).filter(
-          (p) => p.priceOverride && p.menuStatus !== 'archived',
-        );
-      } catch {
-        this.busy.set(false);
-        this.notice.set({ kind: 'error', key: 'error.generic' });
-        return;
-      }
-      if (prices.length > 0) {
-        this.busy.set(false);
-        this.pricesToRemove.set(prices);
-        this.removeDialog()?.open();
-        return;
-      }
+    const shown = id && form.variants.length > 0 ? this.menuPrices() : [];
+    if (shown.length > 0 && !confirmed) {
+      this.removeDialog()?.open();
+      return;
     }
+    this.busy.set(true);
     const result = id
       ? await this.catalog.updateItem(id, built.request)
       : await this.catalog.createItem(built.request);
     // Sizes first: if the save is refused, no menu price is lost.
-    const kept =
-      id && confirmed && result.kind === 'saved' ? await this.removePrices(id, confirmed) : [];
+    const kept = id && result.kind === 'saved' ? await this.removePrices(id, shown) : [];
     this.busy.set(false);
     await this.handle(result, id ? 'form.saved' : 'item.created');
-    if (confirmed && result.kind === 'saved') {
+    if (id && result.kind === 'saved') {
       this.placementsRevision.update((n) => n + 1);
+    }
+    if (shown.length > 0 && result.kind === 'saved') {
       this.notice.set(
         kept.length > 0
           ? {
@@ -334,17 +321,22 @@ export class ItemEditor implements OnInit {
     }
   }
 
+  protected placementsLoaded(placements: readonly ItemPlacement[]): void {
+    // Archived menus are read-only; their conflict is marked again if they are restored.
+    this.menuPrices.set(placements.filter((p) => p.priceOverride && p.menuStatus !== 'archived'));
+  }
+
   protected menuName(placement: ItemPlacement): string {
     return pickText(placement.menuName, this.i18n.lang(), this.settings()?.defaultLanguage ?? '');
   }
 
-  /** Removes the confirmed menu prices; returns the names of the menus that still have theirs. */
+  /** Removes the menu prices that were shown; returns the names of the menus that still have theirs. */
   private async removePrices(
     itemId: string,
-    confirmed: readonly ItemPlacement[],
+    prices: readonly ItemPlacement[],
   ): Promise<readonly string[]> {
     const kept = new Set<string>();
-    for (const shown of confirmed) {
+    for (const shown of prices) {
       if (!(await this.removePrice(itemId, shown))) {
         kept.add(this.menuName(shown));
       }
@@ -362,7 +354,7 @@ export class ItemEditor implements OnInit {
         return true; // someone else already removed it
       }
       if (placement.priceOverride.amount !== shown.priceOverride?.amount) {
-        return false; // changed since the owner agreed: not theirs to lose
+        return false; // changed since it was shown: the owner hasn't seen this one
       }
       const settings = { priceOverride: null, hidden: placement.hidden };
       const result = await this.menus.updateItem(

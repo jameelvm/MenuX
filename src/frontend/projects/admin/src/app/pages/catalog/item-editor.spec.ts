@@ -42,7 +42,7 @@ const on = (menuId: string, price: number | null, more: Partial<ItemPlacement> =
     ...more,
   }) as ItemPlacement;
 
-/** Saving sizes on an item that has a menu price asks first, then removes that price (D7-8). */
+/** Saving sizes on an item that has a menu price shows it as going away and removes it (D7-8). */
 describe('ItemEditor menu prices', () => {
   let fixture: ComponentFixture<ItemEditor>;
   let placements: ItemPlacement[];
@@ -147,6 +147,7 @@ describe('ItemEditor menu prices', () => {
   }
 
   const element = () => fixture.nativeElement as HTMLElement;
+  const box = () => element().querySelector('.price-removal');
   const dialog = () => element().querySelector<HTMLDialogElement>('adm-confirm-dialog dialog')!;
   const click = async (button: HTMLButtonElement) => {
     button.click();
@@ -165,8 +166,9 @@ describe('ItemEditor menu prices', () => {
     9,
   ];
 
-  it('names the menus and prices first, then saves the sizes and removes those prices', async () => {
+  it('shows the menu price in the red box once sizes are added; Save asks, then removes it', async () => {
     await show([], on('a', 800, { hidden: true }), on('b', null));
+    expect(box()).toBeNull();
     const add = [...element().querySelectorAll('button')].find((b) =>
       b.textContent!.includes('Add size'),
     )!;
@@ -181,6 +183,12 @@ describe('ItemEditor menu prices', () => {
     form.variants[1].name['en-US'] = 'Large';
     form.variants[1].price = '10.00';
 
+    expect(plain(box())).toContain('Menu a');
+    expect(plain(box())).toContain('$8.00');
+    expect(plain(box())).toContain('will be removed when you save');
+    expect(plain(box())).not.toContain('Menu b');
+    expect(calls).toEqual([]);
+
     await save();
     expect(dialog().open).toBe(true);
     expect(plain(dialog())).toContain('Menu a: $8.00');
@@ -188,18 +196,28 @@ describe('ItemEditor menu prices', () => {
     expect(calls).toEqual([]);
 
     await confirm();
+    expect(box()).toBeNull();
     expect(calls).toEqual([['item', 2], removal('a', true)]);
     expect(notice()).toContain('The menu price was removed');
     expect(plain(element().querySelector('adm-item-placements'))).not.toContain('Price conflict');
   });
 
-  it('saves nothing when the owner cancels, and keeps the form', async () => {
+  it('hides the box again when the sizes are removed, and keeps the menu price', async () => {
+    await show([700, 1000], on('a', 800));
+    expect(box()).not.toBeNull();
+    await click(element().querySelector('.size-remove')!);
+    expect(box()).toBeNull();
+    await save();
+    expect(calls).toEqual([['item', 0]]);
+  });
+
+  it('saves nothing when the owner cancels', async () => {
     await show([700, 1000], on('a', 800));
     await save();
     dialog().close();
     await settle();
     expect(calls).toEqual([]);
-    expect(element().querySelectorAll('adm-item-placements .chip-warning').length).toBe(1);
+    expect(box()).not.toBeNull();
   });
 
   it('keeps the menu price when the item could not be saved', async () => {
@@ -219,18 +237,20 @@ describe('ItemEditor menu prices', () => {
     expect(notice()).toContain('still on: Menu a.');
   });
 
-  it('leaves a price that changed after the owner agreed', async () => {
+  it('leaves a price that changed after it was shown, and shows the new one', async () => {
     await show([700, 1000], on('a', 800));
-    await save();
     placements = [on('a', 950)];
+    await save();
     await confirm();
     expect(calls).toEqual([['item', 2]]);
     expect(notice()).toContain('still on: Menu a.');
+    expect(plain(box())).toContain('$9.50');
   });
 
-  it('saves without asking when no active menu has a price, or the item has no sizes', async () => {
+  it('shows no box when no active menu has a price, or the item has no sizes', async () => {
     await show([700, 1000], on('a', null), on('b', 800, { menuStatus: 'archived' }));
     await save();
+    expect(box()).toBeNull();
     expect(dialog().open).toBe(false);
     expect(calls).toEqual([['item', 2]]);
 
@@ -240,11 +260,13 @@ describe('ItemEditor menu prices', () => {
     expect(calls).toEqual([['item', 0]]);
   });
 
-  it('saves nothing when the menus could not be checked', async () => {
-    await show([700, 1000], on('a', 800));
+  it('removes no price that it could not show', async () => {
     failPlacements = true;
+    await show([700, 1000], on('a', 800));
+    expect(box()).toBeNull();
+    failPlacements = false;
     await save();
-    expect(calls).toEqual([]);
-    expect(element().querySelector('.editor-notice.notice-error')).not.toBeNull();
+    expect(calls).toEqual([['item', 2]]);
+    expect(plain(box())).toContain('$8.00'); // now shown, so the next save removes it
   });
 });

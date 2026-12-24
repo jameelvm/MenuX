@@ -171,6 +171,17 @@
                 </div>
               } @else {
                 <p class="muted small sizes-hint">{{ 'item.sizesHint' | t }}</p>
+                @if (menuPrices().length > 0) {
+                  <div class="price-removal" role="status">
+                    @for (p of menuPrices(); track p.menuId + p.sectionId) {
+                      <p class="price-removal-row">
+                        <span>{{ 'item.menuPriceOn' | t: { menu: menuName(p) } }}</span>
+                        <bdi class="price-removal-amount">{{ money(p.priceOverride!.amount) }}</bdi>
+                      </p>
+                    }
+                    <p class="price-removal-text">{{ 'item.menuPriceRemoval' | t }}</p>
+                  </div>
+                }
                 <div class="stack">
                   @for (variant of form.variants; track $index; let i = $index) {
                     <fieldset class="size-row">
@@ -436,6 +447,7 @@
                   [minorUnits]="settings.currencyMinorUnits"
                   [hasSizes]="current.variants.length > 0"
                   [revision]="placementsRevision()"
+                  (loaded)="placementsLoaded($event)"
                 />
               </section>
             }
@@ -540,19 +552,18 @@
 
       <adm-confirm-dialog
         #removePrices
-        [title]="'item.menuPricesTitle' | t"
-        [action]="'item.menuPricesAction' | t"
-        (confirmed)="save(pricesToRemove())"
+        [title]="'item.menuPriceConfirmTitle' | t"
+        [action]="'common.save' | t"
+        (confirmed)="save(true)"
       >
-        <p>{{ 'item.menuPricesText' | t }}</p>
-        <ul class="menu-prices">
-          @for (p of pricesToRemove(); track p.menuId + p.sectionId) {
+        <p>{{ 'item.menuPriceConfirmText' | t }}</p>
+        <ul>
+          @for (p of menuPrices(); track p.menuId + p.sectionId) {
             <li>
               <bdi>{{ menuName(p) }}</bdi>: <bdi>{{ money(p.priceOverride!.amount) }}</bdi>
             </li>
           }
         </ul>
-        <p>{{ 'item.menuPricesHint' | t }}</p>
       </adm-confirm-dialog>
     }
   }

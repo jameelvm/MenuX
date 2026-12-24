@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { pickLanguage, pickText } from '../../core/localized';
@@ -70,6 +70,8 @@ export class ItemPlacements {
   readonly hasSizes = input(false);
   /** A new value loads the list again. */
   readonly revision = input(0);
+  /** The list as shown; empty when it couldn't be loaded. */
+  readonly loaded = output<readonly ItemPlacement[]>();
 
   private readonly menus = inject(MenusApi);
   private readonly i18n = inject(I18n);
@@ -102,7 +104,9 @@ export class ItemPlacements {
       this.placements.set(await this.menus.placementsOf(id));
       this.state.set('ready');
     } catch {
+      this.placements.set([]);
       this.state.set('failed');
     }
+    this.loaded.emit(this.placements());
   }
 }
