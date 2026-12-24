@@ -270,11 +270,12 @@ Why skipping a menu whose `changeSeq` moved is safe: the catalog change was comm
 
 **Open points for slice 5c (D5-16):** tenant profile, location time zone and image-processing completion can change the published menu without a draft edit or catalog event. 5c lists every snapshot input with its owner and change signal; each one is tracked (event → `changeSeq`) or resolved outside the snapshot; production-readiness gate before the pilot environment.
 
-#### Public photo copies (D7-10, D7-11; decided 2026-12-23, built in slice 7a)
+#### Public photo copies (D7-10, D7-11; decided 2026-12-23; built in slice 7a)
 The media bucket is private, resized photos included; guests read **copies** in the public-data bucket.
-- **Copy after the commit, before the manifest.** Once a PUBLISH or ROLLBACK is committed, the worker copies the resized photos named in that version's snapshot; only then may a manifest point to the version. A failed or superseded job copies nothing, so no unpublished photo becomes public.
+- **Copy after the commit, before the manifest.** Once a PUBLISH or ROLLBACK is committed, the worker copies the resized photos named in that version's snapshot; only then may a manifest point to the version. [D] The manifest builder makes the copies, for the live menus it is about to list, so every rebuild also restores missing ones. A copy that fails stops the build: guests keep the previous manifest and the message is retried. A photo whose source was deleted meanwhile is logged and left out; it never hides the menu. A failed or superseded job copies nothing, so no unpublished photo becomes public.
 - **Address.** `data/t/{tenantId}/photos/{assetId}/{size}.webp`, derived from the rendition key in the snapshot; the snapshot format doesn't change.
-- **Removal.** A copy is removed only when no LIVE menu **and no retained version that can still be restored** references the photo (retention: D5-5, below; a version whose snapshot was purged no longer counts, and a photo deleted in Media can't be restored, D6-4). Until the D5-5 cleanup exists, every version is retained. The check must be safe against a publish or restore running at the same time. The private original and the resized photos in the media bucket are never touched.
+- **Removal.** A copy is removed only when no LIVE menu **and no retained version that can still be restored** references the photo (retention: D5-5, below; a version whose snapshot was purged no longer counts, and a photo deleted in Media can't be restored, D6-4). Until the D5-5 cleanup exists, every version is retained. The check must be safe against a publish or restore running at the same time. The private original and the resized photos in the media bucket are never touched. [D] Only the reconciler removes copies, in this order: the photo is deleted in Media (new publishes and restores with it are refused); no job of the business is active; no live menu uses it on a second read. If a live snapshot can't be read, nothing is removed. The active-job check uses the WorkIndex, which can lag briefly in AWS: in the worst case a photo its owner has just deleted disappears from a menu published in the same moment. The D5-5 cleanup must add its own removal rule when it is built.
+- **Files.** `Cache-Control: public, max-age=86400` [D]: the content of an address never changes, but a removed copy should disappear from caches within a day.
 - **Repair.** Copies are projections: the reconciler and `rebuild-public-files` restore missing ones from the media bucket and remove leftovers.
 - **Suspension** keeps the copies (like snapshots, D5-14); **deletion** purges them with the tenant prefix.
 - Protected tests: failure at each step, publish and restore against removal, a copy kept while a retained version references it, cross-tenant isolation, purge.
@@ -283,8 +284,8 @@ The media bucket is private, resized photos included; guests read **copies** in 
 - **Suspension, reactivation, deletion scheduling or cancellation:** the suspension takedown handler (above) marks all of the tenant's locations dirty. The builder outputs "unavailable" for blocked tenants, and those manifest paths are **invalidated** for fast takedown.
 - **Location status or time-zone change (D6-14, slice 6c):** a database trigger writes `tenancy.location_changed` in the same transaction; Publishing marks that location dirty. An inactive location gets "unavailable"; the location **stays on its menus** (no draft change, D6-14 corrects the earlier text), so reactivating it shows the menus again without a republish.
 - **Business market pack, default language or languages (D6-14):** `tenancy.tenant_profile_changed` (trigger) → every location of the business is marked.
-- **Business or location name, tax setting or price note (D7-9, D7-14; slice 7a):** the same events and triggers, extended to these fields.
-- **Lost events:** each build stores `builtInputs`, a hash of what it took from Tenancy (business status and version, market pack, languages, location status and time zone); the reconciler marks a location whose current inputs differ.
+- **Business or location name, tax setting or price note (D7-9, D7-14; slice 7a):** the same events and triggers, extended to these fields (migration `tenancy/0008`).
+- **Lost events:** each build stores `builtInputs`, a hash of what it took from Tenancy (business status, version and name, market pack, languages, location status, name, time zone, tax setting and price note); the reconciler marks a location whose current inputs differ.
 - **Tenant being deleted:** builders write nothing (doc 07 §7.3).
 
 #### Failure handling
@@ -312,6 +313,7 @@ The media bucket is private, resized photos included; guests read **copies** in 
 - a built manifest whose `builtInputs` differ from PostgreSQL → marked (D6-14);
 - Menus' sweep: a reactivated business whose `REACTIVATION` record is missing or older → every menu marked (D6-12).
 - the snapshot check (slice 6d, D6-16): every live menu's snapshot exists and the bucket keeps old versions, else an alarm (`menux.publishing.snapshots_missing`, `menux.publishing.snapshot_versioning_off`). It repairs nothing and never hides the menu: snapshots are stored content, not rebuildable files.
+- photo copies (slice 7a, D7-10): missing copies of live menus' photos are made again; copies of deleted photos that no live menu uses are removed.
 - QR and route files (slice 6e, D6-20): a `QR#`/`ROUTE#` item whose file is pending over 15 minutes gets a new projection message (doc 07 P12).
 Everything it repairs is rebuildable from authoritative state, so reconciling is always safe; a failing sweep doesn't stop the others.
 
@@ -331,7 +333,7 @@ Everything it repairs is rebuildable from authoritative state, so reconciling is
 | `index.html` | `no-cache` (revalidate) | Deploy |
 | `data/t/{t}/snapshots/{hash}.json` | `max-age=31536000, immutable` | — |
 | `manifest.json` | `max-age=30` | Suspension, deletion |
-| `data/t/{t}/photos/…` (D7-10, slice 7a) | Set in slice 7a | Removal, deletion |
+| `data/t/{t}/photos/…` (D7-10, slice 7a) | `max-age=86400` | Removal, deletion (pending AWS) |
 | `data/qr/{code}.json`, `data/routes/…` | `max-age=300` | Revoke, rename, deletion |
 | 403/404 on `data/qr/*` | Error caching 60 s | — |
 

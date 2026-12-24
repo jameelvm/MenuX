@@ -261,7 +261,8 @@ internal sealed partial class PublishJobHandler(
 
         await CommitOnceAsync(job, lease, new PublishCommit(
             current.PointerRevision, current.PublishNumber + 1,
-            new CommitContent(version.SnapshotKey, version.Checksum, version.SourceDraftVersion, version.SourceChangeSeq, version.Schedule, version.ItemCount),
+            new CommitContent(version.SnapshotKey, version.Checksum, version.SourceDraftVersion, version.SourceChangeSeq, version.Schedule, version.ItemCount,
+                StoredSnapshot.Name(content), StoredSnapshot.HasPriceConflict(content)),
             [.. version.LocationIds.Distinct()], current.LocationIds, clock.GetUtcNow(), RolledBackTo: version.PublishNumber), ct).ConfigureAwait(false);
     }
 
@@ -365,7 +366,7 @@ internal sealed partial class PublishJobHandler(
             var expected = current?.PointerRevision ?? 0;
             var commit = new PublishCommit(
                 expected, (current?.PublishNumber ?? 0) + 1,
-                new CommitContent(key, snapshot.Hash!, job.DraftVersion!.Value, source.SourceChangeSeq, schedule, snapshot.ItemCount),
+                new CommitContent(key, snapshot.Hash!, job.DraftVersion!.Value, source.SourceChangeSeq, schedule, snapshot.ItemCount, source.Name),
                 [.. source.LocationIds.Distinct()], previous, clock.GetUtcNow());
             var outcome = await CommitAsync(job with { ExpectedRevision = expected }, lease, commit, ct, buildStatusVersion).ConfigureAwait(false);
             if (outcome != CommitAttempt.RevisionChanged)

@@ -38,6 +38,7 @@ public static class PublishingModule
         services.TryAddSingleton<IQrCodeRegistry, PostgresQrCodeRegistry>();
         services.AddScoped<QrCodeService>();
         services.AddScoped<PublicRouteStorage>();
+        services.AddScoped<SnapshotStorage>(); // the version list reads versions from before slice 7a (D7-8)
         return services;
     }
 
@@ -55,8 +56,9 @@ public static class PublishingModule
         services.TryAddSingleton<IPublishJobObserver, NoPublishJobObserver>(); // tests may register their own
         services.TryAddSingleton(sp => PublishCommitDynamo.Create(sp.GetRequiredService<IOptions<DynamoOptions>>().Value));
         services.TryAddSingleton<IManifestBuildObserver, NoManifestBuildObserver>();
-        services.AddScoped<SnapshotStorage>();
         services.AddScoped<ManifestStorage>();
+        services.AddScoped<PhotoStorage>();
+        services.AddScoped<PhotoCopies>();
         services.AddScoped<PublicationLiveness>();
         services.AddSingleton<TakedownReconciler>();
         services.AddMessageHandler<PublishJobHandler>(QueueNames.Publishing, PublishingStore.MessagePublishJobRequested, TenantRequirement.AnyStatus);

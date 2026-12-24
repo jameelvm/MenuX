@@ -1,0 +1,161 @@
+{
+  "description": {
+    "en-US": "Served daily"
+  },
+  "menuId": "01930000-0000-7000-8000-000000000001",
+  "name": {
+    "ar-AE": "غداء",
+    "en-US": "Lunch"
+  },
+  "schemaVersion": 1,
+  "sections": [
+    {
+      "description": {},
+      "id": "01930000-0000-7000-8000-0000000000a1",
+      "items": [
+        {
+          "allergens": [
+            "egg",
+            "milk"
+          ],
+          "calories": 650,
+          "containsAlcohol": false,
+          "containsPork": false,
+          "description": {},
+          "dietary": [
+            "vegetarian"
+          ],
+          "halalStatus": null,
+          "id": "01930000-0000-7000-8000-0000000000b1",
+          "image": {
+            "assetId": "01930000-0000-7000-8000-0000000000c1",
+            "renditions": [
+              {
+                "height": 240,
+                "key": "t/x/processed/01930000-0000-7000-8000-0000000000c1/320.webp",
+                "width": 320
+              },
+              {
+                "height": 480,
+                "key": "t/x/processed/01930000-0000-7000-8000-0000000000c1/640.webp",
+                "width": 640
+              }
+            ]
+          },
+          "modifierGroups": [
+            {
+              "id": "01930000-0000-7000-8000-0000000000d1",
+              "maxSelections": 1,
+              "minSelections": 0,
+              "name": {
+                "en-US": "Sauce"
+              },
+              "options": [
+                {
+                  "id": "01930000-0000-7000-8000-0000000000f1",
+                  "name": {
+                    "en-US": "Ketchup"
+                  },
+                  "priceDelta": {
+                    "amount": 0,
+                    "currency": "USD"
+                  }
+                }
+              ]
+            }
+          ],
+          "name": {
+            "en-US": "Cheese burger"
+          },
+          "price": {
+            "amount": 1250,
+            "currency": "USD"
+          },
+          "priceOverridden": false,
+          "soldOut": false,
+          "variants": []
+        }
+      ],
+      "name": {
+        "en-US": "Mains"
+      }
+    },
+    {
+      "description": {},
+      "id": "01930000-0000-7000-8000-0000000000a2",
+      "items": [
+        {
+          "allergens": [],
+          "calories": null,
+          "containsAlcohol": null,
+          "containsPork": null,
+          "description": {},
+          "dietary": [],
+          "halalStatus": null,
+          "id": "01930000-0000-7000-8000-0000000000b2",
+          "image": null,
+          "modifierGroups": [],
+          "name": {
+            "en-US": "Fries"
+          },
+          "price": {
+            "amount": 999,
+            "currency": "USD"
+          },
+          "priceOverridden": true,
+          "soldOut": false,
+          "variants": [
+            {
+              "calories": null,
+              "id": "01930000-0000-7000-8000-0000000000f2",
+              "name": {
+                "en-US": "Small"
+              },
+              "price": {
+                "amount": 300,
+                "currency": "USD"
+              }
+            },
+            {
+              "calories": null,
+              "id": "01930000-0000-7000-8000-0000000000f3",
+              "name": {
+                "en-US": "Large"
+              },
+              "price": {
+                "amount": 450,
+                "currency": "USD"
+              }
+            }
+          ]
+        },
+        {
+          "allergens": [],
+          "calories": null,
+          "containsAlcohol": null,
+          "containsPork": null,
+          "description": {},
+          "dietary": [],
+          "halalStatus": null,
+          "id": "01930000-0000-7000-8000-0000000000b4",
+          "image": null,
+          "modifierGroups": [],
+          "name": {
+            "ar-AE": "صودا",
+            "en-US": "Soda"
+          },
+          "price": {
+            "amount": 250,
+            "currency": "USD"
+          },
+          "priceOverridden": true,
+          "soldOut": false,
+          "variants": []
+        }
+      ],
+      "name": {
+        "en-US": "Sides"
+      }
+    }
+  ]
+}

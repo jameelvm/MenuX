@@ -48,9 +48,13 @@ public sealed record PublicationResponse(
     Guid MenuId, string Status, long? PublishNumber, long? SourceDraftVersion, IReadOnlyList<Guid> LocationIds,
     DateTimeOffset? PublishedAt, Guid? PublishedBy, Guid? ActiveJobId, long? PointerRevision, long? RolledBackTo);
 
+/// <summary>
+/// <c>HasPriceConflict</c> (D7-8): the version has an item with sizes and a menu price; if it is restored, guests see the
+/// size prices, which the restore confirmation must explain.
+/// </summary>
 public sealed record PublishedVersionResponse(
     long PublishNumber, long SourceDraftVersion, IReadOnlyList<Guid> LocationIds, int ItemCount, DateTimeOffset PublishedAt, Guid PublishedBy,
-    long? RolledBackTo);
+    long? RolledBackTo, bool HasPriceConflict);
 
 public sealed record PublishedVersionListResponse(IReadOnlyList<PublishedVersionResponse> Versions, string? NextCursor);
 
@@ -161,7 +165,7 @@ public static class PublishingEndpoints
     private static async Task<IResult> JobAsync(Guid menuId, Guid jobId, PublishingStore store, CancellationToken ct) =>
         await store.GetJobAsync(menuId, jobId, ct) is { } job ? Results.Ok(PublishJobResponse.From(job)) : Results.NotFound();
 
-    private static async Task<IResult> VersionsAsync(Guid menuId, string? cursor, IMenuPublishSourceApi menus, PublishingStore store, CancellationToken ct)
+    private static async Task<IResult> VersionsAsync(Guid menuId, string? cursor, IMenuPublishSourceApi menus, PublishingStore store, SnapshotStorage snapshots, CancellationToken ct)
     {
         // Like the publication read: an unknown (or another tenant's) menu is 404, not an empty list.
         if ((await menus.ReadHeaderForPublishAsync(menuId, ct)).Outcome == MenuPublishSourceOutcome.NotFound
@@ -182,10 +186,16 @@ public static class PublishingEndpoints
         }
 
         var (versions, next) = await store.ListVersionsAsync(menuId, before, int.Parse(VersionsPageSize, CultureInfo.InvariantCulture), ct);
+        var conflicts = await Task.WhenAll(versions.Select(v => HasPriceConflictAsync(v, snapshots, ct)));
         return Results.Ok(new PublishedVersionListResponse(
-            [.. versions.Select(v => new PublishedVersionResponse(v.PublishNumber, v.SourceDraftVersion, v.LocationIds, v.ItemCount, v.PublishedAt, v.PublishedBy, v.RolledBackTo))],
+            [.. versions.Select((v, i) => new PublishedVersionResponse(v.PublishNumber, v.SourceDraftVersion, v.LocationIds, v.ItemCount, v.PublishedAt, v.PublishedBy, v.RolledBackTo, conflicts[i]))],
             next?.ToString(CultureInfo.InvariantCulture)));
     }
+
+    /// <summary>Stored with the version since slice 7a; an older version's snapshot is read (a purged one can't be restored).</summary>
+    private static async Task<bool> HasPriceConflictAsync(PublishedVersion version, SnapshotStorage snapshots, CancellationToken ct) =>
+        version.HasPriceConflict
+        ?? (await snapshots.GetAsync(version.SnapshotKey, ct) is { } content && StoredSnapshot.HasPriceConflict(content));
 
     private static IResult Problem(int status, string code, string title, Dictionary<string, object?>? extensions = null)
     {

@@ -7,7 +7,7 @@ namespace MenuX.Publishing.Domain;
 /// <summary>A photo used by a published item of a stored snapshot.</summary>
 public sealed record SnapshotPhoto(Guid ItemId, IReadOnlyDictionary<string, string> ItemName, Guid AssetId, IReadOnlyList<string> RenditionKeys);
 
-/// <summary>Reads a stored snapshot (schema v1, doc 06 §6.1) for a rollback. Pure.</summary>
+/// <summary>Reads a stored snapshot (schema v1, doc 06 §6.1) for a rollback, the menu name and the photo copies. Pure.</summary>
 public static class StoredSnapshot
 {
     /// <summary>True if the content is what was published: its SHA-256 is the version's checksum.</summary>
@@ -34,6 +34,25 @@ public static class StoredSnapshot
         }
 
         return [.. photos.Values];
+    }
+
+    /// <summary>The published menu name by language (D7-14).</summary>
+    public static IReadOnlyDictionary<string, string> Name(byte[] content)
+    {
+        using var snapshot = JsonDocument.Parse(content);
+        return snapshot.RootElement.GetProperty("name").EnumerateObject()
+            .ToDictionary(n => n.Name, n => n.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// D7-8: the version has an item with sizes and a menu price. Only versions published before the rule can; guests
+    /// see the size prices.
+    /// </summary>
+    public static bool HasPriceConflict(byte[] content)
+    {
+        using var snapshot = JsonDocument.Parse(content);
+        return snapshot.RootElement.GetProperty("sections").EnumerateArray().SelectMany(s => s.GetProperty("items").EnumerateArray())
+            .Any(i => i.GetProperty("priceOverridden").GetBoolean() && i.GetProperty("variants").GetArrayLength() > 0);
     }
 
     /// <summary>One error per item whose photo, or a file of it, no longer exists: guests must not see broken images (D6-4).</summary>

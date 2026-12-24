@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
 using Amazon.DynamoDBv2;
@@ -9,7 +11,9 @@ using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.IntegrationTests.Api;
 using MenuX.IntegrationTests.Dynamo;
+using MenuX.IntegrationTests.Media;
 using MenuX.IntegrationTests.Worker;
+using MenuX.Media.Endpoints;
 using MenuX.Publishing.Application;
 using MenuX.Publishing.Endpoints;
 using MenuX.Publishing.Infrastructure;
@@ -298,6 +302,30 @@ internal static class Publish
     }
 
     public static Task<RouteMenu> MenuAsync(PublishWorld w, params Guid[] locations) => MenuChangeRoutes.BuildAsync(w.Owner, w.Tenant, w.Item1, w.Item2, locations);
+
+    /// <summary>Uploads a photo and processes it; returns the ready asset.</summary>
+    public static async Task<Guid> UploadPhotoAsync(WorkerHarness worker, PublishWorld w)
+    {
+        var file = TestImages.Create(900, 600);
+        var started = await w.Owner.SendAsync(HttpMethod.Post, "/api/media/uploads", w.Tenant, new { contentType = "image/jpeg", bytes = file.Length });
+        var upload = (await started.Content.ReadFromJsonAsync<UploadResponse>(Ct))!;
+        using var content = new ByteArrayContent(file);
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        using var http = new HttpClient();
+        Assert.True((await http.PutAsync(new Uri(upload.UploadUrl), content, Ct)).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await w.Owner.SendAsync(HttpMethod.Post, $"/api/media/{upload.Asset.Id}/complete", w.Tenant)).StatusCode);
+        for (var pass = 0; pass < 20; pass++) // other tests' outbox leftovers may come first
+        {
+            await worker.RelayDynamoAsync();
+            await worker.DrainAsync(QueueNames.Media);
+            if ((await w.Owner.GetJsonAsync<MediaAssetResponse>($"/api/media/{upload.Asset.Id}", w.Tenant)).Status == MenuX.Media.Domain.MediaStatus.Ready)
+            {
+                return upload.Asset.Id;
+            }
+        }
+
+        throw new InvalidOperationException("The photo was not processed after 20 passes.");
+    }
 
     /// <summary>The menu's current draft version.</summary>
     public static async Task<long> DraftVersionAsync(PublishWorld w, Guid menuId) =>

@@ -22,9 +22,10 @@ public sealed record PublishCommit(
     long ExpectedRevision, long PublishNumber, CommitContent? Content,
     IReadOnlyList<Guid> LocationIds, IReadOnlyList<Guid> PreviousLocationIds, DateTimeOffset Now, long? RolledBackTo = null);
 
-/// <summary>The published content of a PUBLISH or ROLLBACK commit.</summary>
+/// <summary>The published content of a PUBLISH or ROLLBACK commit; <paramref name="Name"/>: the menu name of that content.</summary>
 public sealed record CommitContent(
-    string SnapshotKey, string Checksum, long SourceDraftVersion, long SourceChangeSeq, string? Schedule, int ItemCount);
+    string SnapshotKey, string Checksum, long SourceDraftVersion, long SourceChangeSeq, string? Schedule, int ItemCount,
+    IReadOnlyDictionary<string, string> Name, bool HasPriceConflict = false);
 
 /// <summary>
 /// Publishing persistence (doc 07 §3.3, patterns P4, P5, P8, P9). Keys always come from
@@ -452,6 +453,7 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             pointer["sourceDraftVersion"] = Number(live.SourceDraftVersion);
             pointer["sourceChangeSeq"] = Number(live.SourceChangeSeq);
             pointer["liveDraftVersion"] = Number(live.SourceDraftVersion);
+            pointer["menuName"] = new AttributeValue { M = live.Name.ToDictionary(n => n.Key, n => new AttributeValue(n.Value), StringComparer.Ordinal) };
             if (live.Schedule is not null)
             {
                 pointer["schedule"] = new(live.Schedule);
@@ -495,6 +497,7 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
                 ["sourceChangeSeq"] = Number(content.SourceChangeSeq),
                 ["locationIds"] = GuidList(commit.LocationIds),
                 ["itemCount"] = Number(content.ItemCount),
+                ["priceConflict"] = new AttributeValue { BOOL = content.HasPriceConflict },
                 ["publishedAt"] = Iso(commit.Now),
                 ["publishedBy"] = new(job.RequestedBy.ToString("D")),
                 ["jobId"] = new(job.Id.ToString("D")),
@@ -723,7 +726,8 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         DateTimeOffset.Parse(a["publishedAt"].S, CultureInfo.InvariantCulture),
         Guid.Parse(a["publishedBy"].S),
         Guid.Parse(a["jobId"].S),
-        OptionalLong(a, "rolledBackTo"));
+        OptionalLong(a, "rolledBackTo"),
+        a.TryGetValue("menuName", out var name) ? (name.M ?? []).ToDictionary(n => n.Key, n => n.Value.S, StringComparer.Ordinal) : null);
 
     private static PublishedVersion ToVersion(Dictionary<string, AttributeValue> a) => new(
         Long(a["publishNumber"]),
@@ -737,7 +741,8 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         DateTimeOffset.Parse(a["publishedAt"].S, CultureInfo.InvariantCulture),
         Guid.Parse(a["publishedBy"].S),
         Guid.Parse(a["jobId"].S),
-        OptionalLong(a, "rolledBackTo"));
+        OptionalLong(a, "rolledBackTo"),
+        a.TryGetValue("priceConflict", out var conflict) ? conflict.BOOL : null);
 
     // ---------------------------------------------------------------- keys and values
 

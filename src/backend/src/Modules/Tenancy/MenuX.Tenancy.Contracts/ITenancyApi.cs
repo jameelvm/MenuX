@@ -45,11 +45,12 @@ public sealed record TenantStatusSnapshot(Guid TenantId, string Status, long Sta
 
 /// <summary>
 /// Everything a location's public manifest takes from Tenancy (D5-18, D5-19), read in one statement.
-/// <see cref="LocationStatus"/> and <see cref="TimeZone"/> are null if the tenant has no such location.
+/// <see cref="LocationStatus"/>, <see cref="TimeZone"/> and <see cref="LocationName"/> are null if the tenant has no such
+/// location. The names, tax setting and price note are shown to guests (D7-9, D7-14).
 /// </summary>
 public sealed record PublicLocationState(
     TenantStatusSnapshot Tenant, string MarketPack, string DefaultLanguage, IReadOnlyList<string> SupportedLanguages,
-    string? LocationStatus, string? TimeZone)
+    string? LocationStatus, string? TimeZone, string BusinessName, string? LocationName, LocationPriceDisplay PriceDisplay)
 {
     /// <summary>Guests may see menus here: the tenant and the location are both active.</summary>
     public bool IsAvailable => Tenant.IsActive && LocationStatus == "active";
@@ -65,14 +66,14 @@ public static class TenancyEvents
     public const string TenantStatusChanged = "tenancy.tenant_status_changed";
 
     /// <summary>
-    /// Written by a database trigger in the same transaction as every change of a location's status or time zone
-    /// (D5-19 (5), D6-14). Consumers re-read the location.
+    /// Written by a database trigger in the same transaction as every change of a location's status, time
+    /// zone, name, tax setting or price note (D5-19 (5), D6-14, D7-14). Consumers re-read the location.
     /// </summary>
     public const string LocationChanged = "tenancy.location_changed";
 
     /// <summary>
     /// Written by a database trigger in the same transaction as every change of the tenant's market pack, default
-    /// language or languages (D6-14), which every public manifest lists. Consumers re-read the tenant.
+    /// language, languages or name (D6-14, D7-14), which every public manifest lists. Consumers re-read the tenant.
     /// </summary>
     public const string TenantProfileChanged = "tenancy.tenant_profile_changed";
 }

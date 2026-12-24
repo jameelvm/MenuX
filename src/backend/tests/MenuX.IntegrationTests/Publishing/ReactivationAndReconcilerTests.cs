@@ -236,10 +236,13 @@ public sealed class ReactivationAndReconcilerTests(PostgresFixture db, Publishin
         await SettleAsync(Worker, w.Tenant);
         Assert.Equal("America/Chicago", (await ManifestLab.FileAsync(w.Tenant, w.Downtown))!.Json["timeZone"]!.GetValue<string>());
 
-        // A rename changes nothing public: no event.
+        // The guest page shows the name (D7-14); the location type isn't public, so it writes no event.
+        await UpdateLocationAsync(w, w.Downtown, new { name = "Downtown terrace" });
+        await SettleAsync(Worker, w.Tenant);
+        Assert.Equal("Downtown terrace", (await ManifestLab.FileAsync(w.Tenant, w.Downtown))!.Json["locationName"]!.GetValue<string>());
         var events = await Sql.ScalarAsync<long>(db.AdminConnectionString,
             "SELECT count(*) FROM tenancy.outbox WHERE tenant_id = @t AND type = 'tenancy.location_changed'", ("t", w.Tenant));
-        await UpdateLocationAsync(w, w.Downtown, new { name = "Downtown corner" });
+        await UpdateLocationAsync(w, w.Downtown, new { locationType = "terrace" });
         Assert.Equal(events, await Sql.ScalarAsync<long>(db.AdminConnectionString,
             "SELECT count(*) FROM tenancy.outbox WHERE tenant_id = @t AND type = 'tenancy.location_changed'", ("t", w.Tenant)));
     }
