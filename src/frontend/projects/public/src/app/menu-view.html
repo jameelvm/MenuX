@@ -1,0 +1,212 @@
+<div class="bar" [class.on]="scrolled()" [attr.inert]="scrolled() ? null : ''">
+  <div class="bar-line">
+    <button type="button" class="icon" [attr.aria-label]="texts.t('top')" (click)="toTop()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7" /></svg>
+    </button>
+    <p>
+      <bdi>{{ business() }}</bdi>
+    </p>
+    <button type="button" class="icon" [attr.aria-label]="texts.t('search')" (click)="toSearch()">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M16 16l5 5" />
+      </svg>
+    </button>
+  </div>
+  <nav #chips class="chips" [attr.aria-label]="texts.t('menu.sections')">
+    @for (section of sections(); track section.id) {
+      <button
+        type="button"
+        class="chip"
+        [attr.data-chip]="section.id"
+        [attr.aria-current]="isCurrent(section.id) ? 'true' : null"
+        (click)="goTo(section.id)"
+      >
+        <bdi>{{ texts.of(section.name) }}</bdi>
+      </button>
+    }
+  </nav>
+</div>
+
+<div class="layout">
+  <nav class="side" [attr.aria-label]="texts.t('menu.sections')">
+    <ul>
+      @for (tile of tiles(); track tile.section.id) {
+        <li>
+          <button
+            type="button"
+            [attr.aria-current]="isCurrent(tile.section.id) ? 'true' : null"
+            (click)="goTo(tile.section.id)"
+          >
+            @if (tile.photo; as image) {
+              <img
+                alt=""
+                loading="lazy"
+                sizes="40px"
+                [attr.srcset]="image.srcset"
+                [src]="image.src"
+                (error)="hidePhoto(image.assetId)"
+              />
+            }
+            <bdi>{{ texts.of(tile.section.name) }}</bdi>
+          </button>
+        </li>
+      }
+    </ul>
+  </nav>
+
+  <main>
+    <div #intro class="intro">
+      <div class="menu-head">
+        <div>
+          <h2>
+            <bdi>{{ texts.of(menu().name) }}</bdi>
+          </h2>
+          @if (texts.of(menu().description); as description) {
+            <p>
+              <bdi>{{ description }}</bdi>
+            </p>
+          }
+        </div>
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="M16 16l5 5" />
+          </svg>
+          <input
+            #searchField
+            type="search"
+            autocomplete="off"
+            enterkeyhint="search"
+            [attr.aria-label]="texts.t('search')"
+            [placeholder]="texts.t('search')"
+            [value]="query()"
+            (input)="search($event)"
+          />
+        </label>
+      </div>
+      @if (sections().length > 1 && !query().trim()) {
+        <nav
+          class="tiles"
+          [class.no-photos]="!hasPhotos()"
+          [attr.aria-label]="texts.t('menu.sections')"
+        >
+          @for (tile of tiles(); track tile.section.id) {
+            <button type="button" class="tile" (click)="goTo(tile.section.id)">
+              @if (tile.photo; as image) {
+                <img
+                  alt=""
+                  sizes="200px"
+                  [attr.srcset]="image.srcset"
+                  [src]="image.src"
+                  (error)="hidePhoto(image.assetId)"
+                />
+              }
+              <bdi>{{ texts.of(tile.section.name) }}</bdi>
+            </button>
+          }
+        </nav>
+      }
+    </div>
+
+    @for (section of shown(); track section.id) {
+      <section
+        #block
+        class="section"
+        [attr.data-section]="section.id"
+        [attr.aria-labelledby]="'section-' + section.id"
+      >
+        <h3 class="section-title" [id]="'section-' + section.id" tabindex="-1">
+          <bdi>{{ texts.of(section.name) }}</bdi>
+        </h3>
+        @if (texts.of(section.description); as description) {
+          <p class="section-text">
+            <bdi>{{ description }}</bdi>
+          </p>
+        }
+        <ul class="dishes">
+          @for (item of section.items; track item.id) {
+            <li class="dish" [class.sold-out]="item.soldOut">
+              @if (photo(item); as image) {
+                <img
+                  class="photo"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  sizes="160px"
+                  [attr.srcset]="image.srcset"
+                  [src]="image.src"
+                  [attr.width]="image.width"
+                  [attr.height]="image.height"
+                  (error)="hidePhoto(image.assetId)"
+                />
+              }
+              <div class="dish-text">
+                <h4>
+                  <bdi>{{ texts.of(item.name) }}</bdi>
+                </h4>
+                @if (texts.of(item.description); as description) {
+                  <p class="muted">
+                    <bdi>{{ description }}</bdi>
+                  </p>
+                }
+                @if (item.calories !== null) {
+                  <p class="muted">{{ texts.t('item.calories', { count: item.calories }) }}</p>
+                }
+                @if (item.soldOut) {
+                  <p class="badge">{{ texts.t('item.soldOut') }}</p>
+                }
+                @if (price(item); as amount) {
+                  <p class="price">{{ amount }}</p>
+                }
+                @if (item.variants.length) {
+                  <ul class="rows" [attr.aria-label]="texts.t('item.sizes')">
+                    @for (variant of item.variants; track variant.id) {
+                      <li>
+                        <span>
+                          <bdi>{{ texts.of(variant.name) }}</bdi>
+                          @if (variant.calories !== null) {
+                            <span class="muted">{{
+                              texts.t('item.calories', { count: variant.calories })
+                            }}</span>
+                          }
+                        </span>
+                        <span class="price">{{ money(variant.price) }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (item.modifierGroups.length) {
+                  <details>
+                    <summary>{{ texts.t('item.extras') }}</summary>
+                    @for (group of item.modifierGroups; track group.id) {
+                      <h5>
+                        <bdi>{{ texts.of(group.name) }}</bdi>
+                      </h5>
+                      <ul class="rows">
+                        @for (option of group.options; track option.id) {
+                          <li>
+                            <bdi>{{ texts.of(option.name) }}</bdi>
+                            <span class="price">{{ delta(option.priceDelta) }}</span>
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </details>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    } @empty {
+      <p class="nothing" role="status">
+        {{
+          query().trim()
+            ? texts.t('search.none', { query: query().trim() })
+            : texts.t('menu.noItems')
+        }}
+      </p>
+    }
+  </main>
+</div>

@@ -9,7 +9,9 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "check:rtl": "node scripts/check-rtl-css.mjs"
+    "start:guest": "ng serve public",
+    "check:rtl": "node scripts/check-rtl-css.mjs",
+    "check:guest": "node scripts/check-guest-imports.mjs"
   },
   "private": true,
   "packageManager": "npm@11.12.0",
@@ -21,7 +23,9 @@
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
     "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/readex-pro": "5.3.1",
     "@fontsource/noto-sans-arabic": "5.3.1",
+    "@fontsource/noto-serif": "5.3.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

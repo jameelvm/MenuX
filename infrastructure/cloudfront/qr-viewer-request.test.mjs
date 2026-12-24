@@ -15,6 +15,13 @@ test('a well-formed QR address is served the guest app', () => {
   assert.equal(run(`/q/${code}`).uri, '/index.html');
 });
 
+test('a shared link is served the guest app, a malformed one answers 404', () => {
+  assert.equal(run('/m/palm-court/downtown').uri, '/index.html');
+  for (const uri of ['/m', '/m/', '/m/palm-court', '/m/palm-court/', '/m/Palm/x', '/m/a/b/c', '/m/a/b/', '/m/a/../b']) {
+    assert.equal(run(uri).statusCode, 404, uri);
+  }
+});
+
 test('a well-formed QR file passes unchanged', () => {
   assert.equal(run(`/data/qr/${code}.json`).uri, `/data/qr/${code}.json`);
 });

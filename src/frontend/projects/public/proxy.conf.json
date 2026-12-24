@@ -1,0 +1,7 @@
+{
+  "/data": {
+    "target": "http://localhost:4566",
+    "changeOrigin": true,
+    "pathRewrite": { "^/data": "/menux-local-public-data/data" }
+  }
+}

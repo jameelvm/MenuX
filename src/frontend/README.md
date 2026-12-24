@@ -4,8 +4,7 @@ Angular 22 workspace with two applications:
 
 - `admin`: the business admin app (P2, approved 2026-12-06: static Angular app rendered in the browser,
   runtime `en`/`ar` UI dictionaries, right-to-left from day one).
-- `public`: the guest menu app (ADR-05 accepted 2026-12-22: static app, separate build, no admin code;
-  built in week 7).
+- `public`: the guest menu app (ADR-05 accepted 2026-12-22: static app, separate build, no admin code).
 
 ## Running the admin app locally
 
@@ -31,6 +30,15 @@ are same-origin and need no bucket CORS locally.
 The Keycloak realm allows `https://localhost:4200/signin-oidc` since week 4. Keycloak imports the realm
 only when it doesn't exist yet: after pulling this change, recreate the container once
 (`docker compose up -d --force-recreate keycloak`; local test data in Keycloak is reset).
+
+## Running the guest app locally
+
+`npm run start:guest` serves it on **http://localhost:4300**, the address in the local QR codes. It reads only the
+published files: `/data` is forwarded to the public bucket in LocalStack (`projects/public/proxy.conf.json`). The API
+isn't needed to read a menu. Open a QR code's address from the admin app's QR screen, or
+http://localhost:4300/m/demo-palm-court/riverside for the sample restaurant below.
+
+`npm run check:guest` (also in CI) refuses admin code, other packages and API addresses in this app.
 
 ## Sample restaurant and local data
 
@@ -72,6 +80,7 @@ local data, including PostgreSQL.
 ```bash
 npm ci
 npm run check:rtl
+npm run check:guest
 npx ng build admin && npx ng build public
 npx ng test admin --watch=false && npx ng test public --watch=false
 ```

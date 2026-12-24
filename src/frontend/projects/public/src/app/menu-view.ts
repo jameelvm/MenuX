@@ -1,0 +1,164 @@
+import {
+  DOCUMENT,
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
+import { Localized, MenuItem, Money, Snapshot, photoSource } from './guest-files';
+import { formatDelta, formatMoney } from './money';
+import { Texts } from './texts';
+
+/**
+ * One published menu. The same content has three layouts (styles.scss): a phone gets photo tiles and, once they are
+ * scrolled away, a bar with the section buttons; a tablet two dishes per row; a computer a section list at the side.
+ */
+@Component({
+  selector: 'pub-menu',
+  templateUrl: './menu-view.html',
+})
+export class MenuView {
+  protected readonly texts = inject(Texts);
+  private readonly document = inject(DOCUMENT);
+
+  readonly menu = input.required<Snapshot>();
+  readonly tenantId = input.required<string>();
+  readonly business = input.required<string>();
+
+  protected readonly query = signal('');
+  protected readonly current = signal<string | null>(null);
+  /** The tiles have left the screen: the bar with the section buttons takes over. */
+  protected readonly scrolled = signal(false);
+  /** Photos that couldn't be loaded are left out instead of showing a broken picture. */
+  private readonly missing = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly sections = computed(() => this.menu().sections.filter((s) => s.items.length));
+  protected readonly tiles = computed(() =>
+    this.sections().map((section) => ({
+      section,
+      photo: section.items.map((item) => this.photo(item)).find((photo) => photo) ?? null,
+    })),
+  );
+  protected readonly hasPhotos = computed(() => this.tiles().some((tile) => tile.photo));
+
+  /** The dishes to show: all, or those whose name or description has every word the guest typed, in any language. */
+  protected readonly shown = computed(() => {
+    const words = simplify(this.query()).split(/\s+/).filter(Boolean);
+    if (!words.length) {
+      return this.sections();
+    }
+    const matches = (item: MenuItem) => {
+      const text = simplify([...wordsOf(item.name), ...wordsOf(item.description)].join(' '));
+      return words.every((word) => text.includes(word));
+    };
+    return this.sections()
+      .map((section) => ({ ...section, items: section.items.filter(matches) }))
+      .filter((section) => section.items.length);
+  });
+
+  private readonly searchField = viewChild.required<ElementRef<HTMLInputElement>>('searchField');
+  private readonly intro = viewChild.required<ElementRef<HTMLElement>>('intro');
+  private readonly chips = viewChild<ElementRef<HTMLElement>>('chips');
+  private readonly blocks = viewChildren<ElementRef<HTMLElement>>('block');
+
+  constructor() {
+    afterRenderEffect((onCleanup) => {
+      const blocks = this.blocks();
+      const intro = this.intro().nativeElement;
+      if (typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+      // The section that crosses a line near the top of the screen is the current one.
+      const reading = new IntersectionObserver(
+        (entries) => {
+          const entry = entries.find((e) => e.isIntersecting);
+          if (entry) {
+            this.markCurrent((entry.target as HTMLElement).dataset['section']!);
+          }
+        },
+        { rootMargin: '-140px 0px -75% 0px' },
+      );
+      blocks.forEach((block) => reading.observe(block.nativeElement));
+      const leaving = new IntersectionObserver(([entry]) =>
+        this.scrolled.set(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0),
+      );
+      leaving.observe(intro);
+      onCleanup(() => {
+        reading.disconnect();
+        leaving.disconnect();
+      });
+    });
+  }
+
+  /**
+   * An item with sizes has no price of its own: each size shows its price, also in an old version that still has a menu
+   * price for the item (D7-8).
+   */
+  protected price(item: MenuItem): string {
+    return item.price && !item.variants.length ? this.money(item.price) : '';
+  }
+
+  protected money(money: Money): string {
+    return formatMoney(money, this.texts.arabic());
+  }
+
+  protected delta(money: Money): string {
+    return formatDelta(money, this.texts.arabic());
+  }
+
+  protected photo(item: MenuItem) {
+    const photo = photoSource(this.tenantId(), item.image);
+    return photo && !this.missing().has(photo.assetId) ? photo : null;
+  }
+
+  protected hidePhoto(assetId: string): void {
+    this.missing.update((all) => new Set(all).add(assetId));
+  }
+
+  protected search(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
+  }
+
+  protected toSearch(): void {
+    this.searchField().nativeElement.focus();
+  }
+
+  protected toTop(): void {
+    this.document.defaultView?.scrollTo(0, 0);
+  }
+
+  /** Links with `#…` would leave the page, because addresses resolve against the site's root. */
+  protected goTo(sectionId: string): void {
+    const heading = this.document.getElementById(`section-${sectionId}`);
+    heading?.scrollIntoView();
+    heading?.focus({ preventScroll: true });
+  }
+
+  protected isCurrent(sectionId: string): boolean {
+    return (this.current() ?? this.sections()[0]?.id) === sectionId;
+  }
+
+  private markCurrent(sectionId: string): void {
+    this.current.set(sectionId);
+    const chips = this.chips()?.nativeElement;
+    const chip = chips?.querySelector(`[data-chip="${sectionId}"]`);
+    if (chips && chip) {
+      const from = chips.getBoundingClientRect();
+      const to = chip.getBoundingClientRect();
+      const distance = to.x + to.width / 2 - (from.x + from.width / 2);
+      chips.scrollBy({ left: distance }); // rtl-ok: a distance on screen, the same in both directions
+    }
+  }
+}
+
+const wordsOf = (text: Localized) => Object.values(text ?? {});
+
+/** Without capitals, accents and Arabic vowel marks, so "creme" finds "Crème". */
+function simplify(text: string): string {
+  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+}
