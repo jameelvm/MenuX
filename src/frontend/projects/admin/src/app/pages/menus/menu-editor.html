@@ -40,6 +40,7 @@
         [unsavedEdits]="hasUnsavedEdits()"
         [itemName]="nameOfItem"
         [locationName]="nameOfLocation"
+        [untaxedLocations]="untaxedLocations()"
         (draftRead)="onDraftRead($event)"
         (reloadRequested)="reloadLatest()"
         (locationsRequested)="tab.set('locations')"
@@ -99,6 +100,11 @@
       @if (tab() === 'content') {
         <div role="tabpanel" id="panel-content" aria-labelledby="tab-content" class="stack">
           <p class="muted small">{{ 'menu.contentHint' | t }}</p>
+          @if (priceConflicts() > 0 && !readOnly()) {
+            <p class="notice notice-warning price-conflicts" role="status">
+              {{ count('menu.priceConflicts', priceConflicts()) }}
+            </p>
+          }
 
           @for (
             section of menu.sections;
@@ -345,7 +351,11 @@
                           @if (item(placement.itemId)?.status === 'archived') {
                             <span class="chip chip-warning">{{ 'menu.itemArchived' | t }}</span>
                           }
-                          @if (placement.priceOverride) {
+                          @if (hasPriceConflict(placement)) {
+                            <span class="chip chip-warning price-conflict">{{
+                              'menu.priceConflict' | t
+                            }}</span>
+                          } @else if (placement.priceOverride) {
                             <span class="muted small">{{ 'menu.menuPrice' | t }}</span>
                           }
                         </span>
@@ -414,34 +424,64 @@
                         novalidate
                       >
                         <div class="form-grid">
-                          <div class="field">
-                            <label [for]="'override-' + key"
-                              >{{ 'menu.priceOverride' | t }} ({{ settings.currency }})</label
-                            >
-                            <input
-                              [id]="'override-' + key"
-                              dir="ltr"
-                              inputmode="decimal"
-                              autocomplete="off"
-                              [value]="form.price"
-                              (input)="form.price = value($event)"
-                              [placeholder]="
-                                basePrice(placement.itemId) !== null
-                                  ? priceText({
-                                      itemId: placement.itemId,
-                                      priceOverride: null,
-                                      hidden: false,
-                                      soldOut: false,
-                                    })
-                                  : ''
-                              "
-                              [attr.aria-invalid]="fieldError('placementPrice') ? 'true' : null"
-                            />
-                            <span class="field-hint">{{ 'menu.priceOverrideHint' | t }}</span>
-                            @if (fieldError('placementPrice'); as message) {
-                              <p class="field-error">{{ message }}</p>
-                            }
-                          </div>
+                          @if (hasPriceConflict(placement)) {
+                            <div class="notice notice-warning" role="status">
+                              <div class="stack-tight">
+                                <span>{{
+                                  'menu.priceConflictText' | t: { price: priceText(placement) }
+                                }}</span>
+                                <div class="row row-tight">
+                                  <button
+                                    type="button"
+                                    class="btn btn-small remove-menu-price"
+                                    (click)="removeMenuPrice(section, placement)"
+                                    [disabled]="busy()"
+                                  >
+                                    {{ 'menu.removeMenuPrice' | t }}
+                                  </button>
+                                  <a
+                                    class="btn btn-small"
+                                    [routerLink]="['/catalog', placement.itemId]"
+                                    >{{ 'publish.openItem' | t }}</a
+                                  >
+                                </div>
+                              </div>
+                            </div>
+                          } @else if (hasSizes(placement.itemId)) {
+                            <div class="field">
+                              <span class="field-label">{{ 'menu.priceOverride' | t }}</span>
+                              <span class="field-hint">{{ 'menu.sizePricesHint' | t }}</span>
+                            </div>
+                          } @else {
+                            <div class="field">
+                              <label [for]="'override-' + key"
+                                >{{ 'menu.priceOverride' | t }} ({{ settings.currency }})</label
+                              >
+                              <input
+                                [id]="'override-' + key"
+                                dir="ltr"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                [value]="form.price"
+                                (input)="form.price = value($event)"
+                                [placeholder]="
+                                  basePrice(placement.itemId) !== null
+                                    ? priceText({
+                                        itemId: placement.itemId,
+                                        priceOverride: null,
+                                        hidden: false,
+                                        soldOut: false,
+                                      })
+                                    : ''
+                                "
+                                [attr.aria-invalid]="fieldError('placementPrice') ? 'true' : null"
+                              />
+                              <span class="field-hint">{{ 'menu.priceOverrideHint' | t }}</span>
+                              @if (fieldError('placementPrice'); as message) {
+                                <p class="field-error">{{ message }}</p>
+                              }
+                            </div>
+                          }
                           <div class="field">
                             <span class="field-label">{{ 'menu.visibility' | t }}</span>
                             <label class="check">

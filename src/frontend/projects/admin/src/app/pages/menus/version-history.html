@@ -75,6 +75,9 @@
   (confirmed)="confirm()"
 >
   <p class="notice notice-warning">{{ 'history.confirmWarning' | t }}</p>
+  @if (target()?.hasPriceConflict) {
+    <p class="notice notice-warning restore-conflict">{{ 'history.confirmPriceConflict' | t }}</p>
+  }
   @if (target(); as version) {
     <p>
       {{

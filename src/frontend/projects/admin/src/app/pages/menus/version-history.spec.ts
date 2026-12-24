@@ -18,6 +18,7 @@ const version = (
   publishedAt: '2026-12-19T10:00:00Z',
   publishedBy: 'u1',
   rolledBackTo: null,
+  hasPriceConflict: false,
   ...over,
 });
 
@@ -146,6 +147,25 @@ describe('VersionHistory', () => {
     expect(restores).toEqual([]);
     confirm().click();
     confirm().click(); // a double click restores once
+    expect(restores).toEqual([{ publishNumber: 1, pointerRevision: 3 }]);
+  });
+
+  it('explains which prices guests will see when the version has a price conflict (D7-8)', async () => {
+    pages['first'] = {
+      versions: [version(3), version(2), version(1, { hasPriceConflict: true })],
+      nextCursor: null,
+    };
+    await show();
+    restoreButton(rows()[1])!.click();
+    await settle();
+    expect(dialog().querySelector('.restore-conflict')).toBeNull();
+    dialog().close();
+    restoreButton(rows()[2])!.click();
+    await settle();
+    expect(plain(dialog())).toContain(
+      'Guests will see the price of each size, not the menu price.',
+    );
+    confirm().click(); // allowed
     expect(restores).toEqual([{ publishNumber: 1, pointerRevision: 3 }]);
   });
 

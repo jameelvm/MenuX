@@ -45,6 +45,9 @@ import { formatMoney } from '../../core/money';
                   @if (p.hidden) {
                     <span class="chip">{{ 'menu.hidden' | t }}</span>
                   }
+                  @if (p.priceOverride && hasSizes()) {
+                    <span class="chip chip-warning">{{ 'menu.priceConflict' | t }}</span>
+                  }
                   @if (p.priceOverride; as price) {
                     <span class="small"
                       >{{ 'menu.menuPrice' | t }}:
@@ -64,6 +67,9 @@ export class ItemPlacements {
   readonly itemId = input.required<string>();
   readonly defaultLanguage = input.required<string>();
   readonly minorUnits = input.required<number>();
+  readonly hasSizes = input(false);
+  /** A new value loads the list again. */
+  readonly revision = input(0);
 
   private readonly menus = inject(MenusApi);
   private readonly i18n = inject(I18n);
@@ -73,6 +79,7 @@ export class ItemPlacements {
   constructor() {
     effect(() => {
       const id = this.itemId();
+      this.revision();
       untracked(() => void this.load(id));
     });
   }

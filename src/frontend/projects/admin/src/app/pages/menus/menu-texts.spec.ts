@@ -18,7 +18,9 @@ const dynamicKeys = [
   ...WEEKDAYS.map((d) => `day.${d}`),
   ...['draft', 'archived'].map((s) => `menus.status.${s}`),
   ...MENU_TABS.map((t) => `menu.tab.${t}`),
-  ...['menu.sectionCount', 'menu.itemCount', 'menu.locationCount'].flatMap((k) => [k, `${k}One`]),
+  ...['menu.sectionCount', 'menu.itemCount', 'menu.locationCount', 'menu.priceConflicts'].flatMap(
+    (k) => [k, `${k}One`],
+  ),
   ...PUBLISH_STATES.map((s) => `publish.state.${s}`),
   ...PUBLISH_STATES.filter((s) => s !== 'publishing' && s !== 'failed').map(
     (s) => `publish.detail.${s}`,

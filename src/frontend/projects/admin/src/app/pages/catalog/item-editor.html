@@ -64,7 +64,7 @@
             [class.notice-success]="n.kind === 'success'"
             [attr.role]="n.kind === 'error' ? 'alert' : 'status'"
           >
-            {{ n.key | t }}
+            {{ n.key | t: n.params }}
           </p>
         }
 
@@ -434,6 +434,8 @@
                   [itemId]="current.id"
                   [defaultLanguage]="settings.defaultLanguage"
                   [minorUnits]="settings.currencyMinorUnits"
+                  [hasSizes]="current.variants.length > 0"
+                  [revision]="placementsRevision()"
                 />
               </section>
             }
@@ -535,6 +537,23 @@
           </aside>
         </div>
       </form>
+
+      <adm-confirm-dialog
+        #removePrices
+        [title]="'item.menuPricesTitle' | t"
+        [action]="'item.menuPricesAction' | t"
+        (confirmed)="save(pricesToRemove())"
+      >
+        <p>{{ 'item.menuPricesText' | t }}</p>
+        <ul class="menu-prices">
+          @for (p of pricesToRemove(); track p.menuId + p.sectionId) {
+            <li>
+              <bdi>{{ menuName(p) }}</bdi>: <bdi>{{ money(p.priceOverride!.amount) }}</bdi>
+            </li>
+          }
+        </ul>
+        <p>{{ 'item.menuPricesHint' | t }}</p>
+      </adm-confirm-dialog>
     }
   }
 }

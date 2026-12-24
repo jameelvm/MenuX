@@ -22,6 +22,7 @@ import {
 } from '../../core/menus';
 import { formatMoney, parseDecimal, toDecimalText } from '../../core/money';
 import { ClientError, MAX_DESCRIPTION, MAX_NAME, emptyText } from '../catalog/item-form';
+import { lacksTaxSetting } from '../locations/location-form';
 import { placeRelative, step } from './menu-order';
 import { PublishPanel } from './publish-panel';
 import {
@@ -124,6 +125,22 @@ export class MenuEditor implements OnInit {
     () => this.draft()?.sections.reduce((n, s) => n + s.items.length, 0) ?? 0,
   );
 
+  /** Items with sizes that also have a menu price, hidden ones too (D7-8). */
+  protected readonly priceConflicts = computed(
+    () =>
+      this.draft()?.sections.reduce(
+        (n, s) => n + s.items.filter((p) => this.hasPriceConflict(p)).length,
+        0,
+      ) ?? 0,
+  );
+  /** The menu's locations whose tax setting isn't chosen yet (D7-9). */
+  protected readonly untaxedLocations = computed(() => {
+    const assigned = new Set(this.draft()?.locationIds);
+    return this.allLocations()
+      .filter((l) => assigned.has(l.id) && lacksTaxSetting(l))
+      .map((l) => l.id);
+  });
+
   async ngOnInit(): Promise<void> {
     try {
       const [settings, draft, locations] = await Promise.all([
@@ -206,6 +223,15 @@ export class MenuEditor implements OnInit {
     return item.variants.length > 0
       ? Math.min(...item.variants.map((v) => v.price.amount))
       : (item.price?.amount ?? null);
+  }
+
+  protected hasSizes(id: string): boolean {
+    return (this.item(id)?.variants.length ?? 0) > 0;
+  }
+
+  /** Each size has its own price, so a menu price on such an item must be resolved by the owner (D7-8). */
+  protected hasPriceConflict(placement: Placement): boolean {
+    return placement.priceOverride !== null && this.hasSizes(placement.itemId);
   }
 
   protected priceText(placement: Placement): string {
@@ -359,6 +385,18 @@ export class MenuEditor implements OnInit {
       priceOverride: amount === null ? null : { amount, currency: s.currency },
       hidden: form.hidden,
     };
+    if (
+      await this.run((v) =>
+        this.api.updateItem(this.menuId(), section.id, placement.itemId, settings, v),
+      )
+    ) {
+      this.openPlacement.set(null);
+    }
+  }
+
+  /** Resolves a price conflict; the item's other settings stay as saved. */
+  protected async removeMenuPrice(section: Section, placement: Placement): Promise<void> {
+    const settings = { priceOverride: null, hidden: placement.hidden };
     if (
       await this.run((v) =>
         this.api.updateItem(this.menuId(), section.id, placement.itemId, settings, v),

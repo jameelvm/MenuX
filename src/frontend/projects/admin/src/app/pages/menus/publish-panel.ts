@@ -90,6 +90,9 @@ export class PublishPanel implements OnInit {
   readonly itemName = input.required<(itemId: string) => string>();
   readonly locationName = input.required<(locationId: string) => string>();
 
+  /** The menu's locations without a tax setting: named before publishing, never a reason to refuse (D7-9). */
+  readonly untaxedLocations = input<readonly string[]>([]);
+
   /** The draft as the API has it after a publish; the editor takes over its "unpublished changes" flag. */
   readonly draftRead = output<MenuDraft>();
   readonly reloadRequested = output<void>();
@@ -103,7 +106,8 @@ export class PublishPanel implements OnInit {
   private readonly businesses = inject(BusinessStore);
   private readonly i18n = inject(I18n);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly offlineDialog = viewChild(ConfirmDialog);
+  private readonly offlineDialog = viewChild<ConfirmDialog>('offline');
+  private readonly taxDialog = viewChild<ConfirmDialog>('tax');
 
   protected readonly steps = PUBLISH_STEPS;
   /** Also read by the version history. */
@@ -168,6 +172,9 @@ export class PublishPanel implements OnInit {
   );
   protected readonly liveLocations = computed(() =>
     locationList(this.publication()?.locationIds ?? [], this.locationName(), 5, this.i18n),
+  );
+  protected readonly untaxedNames = computed(() =>
+    locationList(this.untaxedLocations(), this.locationName(), 5, this.i18n),
   );
   protected readonly detail = computed(() => this.detailText());
   protected readonly publishedAt = computed(() => {
@@ -236,6 +243,14 @@ export class PublishPanel implements OnInit {
     if (this.working() || this.saving() || this.suspended()) {
       return;
     }
+    if (this.untaxedLocations().length > 0) {
+      this.taxDialog()?.open();
+      return;
+    }
+    await this.send();
+  }
+
+  protected async send(): Promise<void> {
     const { id, draftVersion } = this.menu();
     await this.request('PUBLISH', `${draftVersion}`, (key) =>
       this.api.publish(id, draftVersion, key),

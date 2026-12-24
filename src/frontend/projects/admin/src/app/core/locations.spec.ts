@@ -23,6 +23,7 @@ describe('LocationsApi', () => {
       name: 'Downtown',
       locationType: null,
       timezone: 'Asia/Dubai',
+      priceDisplay: { taxInclusive: null, priceNote: null },
     });
     const req = http.expectOne('/api/locations');
     expect(req.request.method).toBe('POST');
@@ -31,6 +32,7 @@ describe('LocationsApi', () => {
       name: 'Downtown',
       locationType: null,
       timezone: 'Asia/Dubai',
+      priceDisplay: { taxInclusive: null, priceNote: null },
     });
     req.flush({ id: 'l1' }, { status: 201, statusText: 'Created' });
     expect((await done).kind).toBe('saved');
@@ -56,17 +58,28 @@ describe('LocationsApi', () => {
       name: 'A',
       locationType: null,
       timezone: 'Asia/Dubai',
+      priceDisplay: { taxInclusive: null, priceNote: null },
     });
     http
       .expectOne('/api/locations')
       .flush({ title: 'taken' }, { status: 409, statusText: 'Conflict' });
     expect((await taken).kind).toBe('conflict');
 
-    const forbidden = api.update('l1', { name: 'A', locationType: '', timezone: 'Asia/Dubai' });
+    const forbidden = api.update('l1', {
+      name: 'A',
+      locationType: '',
+      timezone: 'Asia/Dubai',
+      priceDisplay: { taxInclusive: null, priceNote: null },
+    });
     http.expectOne('/api/locations/l1').flush(null, { status: 403, statusText: 'Forbidden' });
     expect((await forbidden).kind).toBe('forbidden');
 
-    const invalid = api.update('l1', { name: '', locationType: '', timezone: 'x' });
+    const invalid = api.update('l1', {
+      name: '',
+      locationType: '',
+      timezone: 'x',
+      priceDisplay: { taxInclusive: null, priceNote: null },
+    });
     http
       .expectOne('/api/locations/l1')
       .flush(

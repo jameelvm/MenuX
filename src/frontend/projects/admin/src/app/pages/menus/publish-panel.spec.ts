@@ -192,6 +192,27 @@ describe('PublishPanel', () => {
     expect(element().querySelector('.publish-track')).toBeNull();
   });
 
+  it('names the locations without a tax setting before it publishes, and never refuses (D7-9)', async () => {
+    const taxDialog = () => element().querySelectorAll('dialog')[1];
+    answers = [{ kind: 'started', job: job('LIVE') }];
+    jobs = [job('LIVE')];
+    await show(draft(), { untaxedLocations: ['l1', 'l2'] });
+    await clickPublish();
+    expect(taxDialog().open).toBe(true);
+    expect(taxDialog().textContent!.replace(/[\u2068\u2069]/g, '')).toContain(
+      'at Place l1 and Place l2.',
+    );
+    expect(requests).toEqual([]);
+    taxDialog().close(); // cancelled
+    await pass(0);
+    expect(requests).toEqual([]);
+
+    await clickPublish();
+    taxDialog().querySelector<HTMLButtonElement>('.confirm-button')!.click();
+    await pass(0);
+    expect(requests.map((r) => r.version)).toEqual([5]);
+  });
+
   it('shows which version guests see while newer changes wait', async () => {
     published = live(3);
     await show();

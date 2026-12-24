@@ -31,6 +31,8 @@ export interface PublishedVersion {
   readonly publishedAt: string;
   readonly publishedBy: string;
   readonly rolledBackTo: number | null;
+  /** Holds a menu price on an item with sizes (D7-8): guests would see the size prices. */
+  readonly hasPriceConflict: boolean;
 }
 
 export interface VersionPage {

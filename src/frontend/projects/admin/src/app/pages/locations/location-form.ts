@@ -1,9 +1,11 @@
 import { ComboGroup, ComboOption } from '../../shared/combobox';
-import { ClientError } from '../catalog/item-form';
+import { ClientError, emptyText } from '../catalog/item-form';
+import { compact } from '../../core/localized';
 import {
   CreateLocationRequest,
   LOCATION_TYPES,
   Location,
+  PriceDisplay,
   UpdateLocationRequest,
 } from '../../core/locations';
 
@@ -13,9 +15,15 @@ export interface LocationForm {
   slug: string;
   type: string;
   timezone: string;
+  /** '' = not chosen yet: never a default, so guests see no tax statement (D7-9). */
+  tax: '' | 'included' | 'excluded';
+  /** Price note by language, for the languages the business offers. */
+  note: Record<string, string>;
 }
 
 export const MAX_LOCATION_NAME = 100;
+/** Mirrors the API (TenancyEndpoints). */
+export const MAX_PRICE_NOTE = 300;
 /** Mirrors the API (TenancyEndpoints.SlugPattern): 3–50 characters, a-z, 0-9 and inner hyphens. */
 export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,48})[a-z0-9]$/;
 
@@ -46,15 +54,41 @@ export function isKnownType(type: string | null): boolean {
   return !type || (LOCATION_TYPES as readonly string[]).includes(type);
 }
 
-export function toLocationForm(location: Location | null, defaultZone: string): LocationForm {
+export function toLocationForm(
+  location: Location | null,
+  defaultZone: string,
+  languages: readonly string[],
+): LocationForm {
+  const stored = location?.priceDisplay.priceNote ?? {};
+  const note = Object.fromEntries(
+    Object.keys(emptyText(languages)).map((tag) => [tag, stored[tag] ?? '']),
+  );
   return location
     ? {
         name: location.name,
         slug: location.slug,
         type: location.locationType ?? '',
         timezone: location.timezone,
+        tax: toTax(location.priceDisplay.taxInclusive),
+        note,
       }
-    : { name: '', slug: '', type: '', timezone: defaultZone };
+    : { name: '', slug: '', type: '', timezone: defaultZone, tax: '', note };
+}
+
+function toTax(inclusive: boolean | null): LocationForm['tax'] {
+  return inclusive === null ? '' : inclusive ? 'included' : 'excluded';
+}
+
+function toPriceDisplay(form: LocationForm): PriceDisplay {
+  return {
+    taxInclusive: form.tax === '' ? null : form.tax === 'included',
+    priceNote: compact(form.note),
+  };
+}
+
+/** Guests see an active location without this setting; an inactive one shows them nothing at all. */
+export function lacksTaxSetting(location: Location): boolean {
+  return location.status === 'active' && location.priceDisplay.taxInclusive === null;
 }
 
 /**
@@ -81,6 +115,12 @@ export function validateLocation(
   if (!zone.includes('/') || !listed) {
     errors['timezone'] = { key: 'locations.error.timezone' };
   }
+  if (Object.values(form.note).some((text) => text.trim().length > MAX_PRICE_NOTE)) {
+    errors['priceDisplay.priceNote'] = {
+      key: 'locations.error.priceDisplay.priceNote',
+      params: { max: String(MAX_PRICE_NOTE) },
+    };
+  }
   return errors;
 }
 
@@ -90,12 +130,18 @@ export function toCreateRequest(form: LocationForm): CreateLocationRequest {
     name: form.name.trim(),
     locationType: form.type || null,
     timezone: form.timezone.trim(),
+    priceDisplay: toPriceDisplay(form),
   };
 }
 
 /** Sends the type as stored when it wasn't changed, so unknown values are never replaced silently. */
 export function toUpdateRequest(form: LocationForm): UpdateLocationRequest {
-  return { name: form.name.trim(), locationType: form.type, timezone: form.timezone.trim() };
+  return {
+    name: form.name.trim(),
+    locationType: form.type,
+    timezone: form.timezone.trim(),
+    priceDisplay: toPriceDisplay(form),
+  };
 }
 
 /** "UTC+04:00" style offset of a zone at the given moment (DST-dependent), or '' if unknown. */

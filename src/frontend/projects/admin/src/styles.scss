@@ -2433,3 +2433,12 @@ adm-publish-panel {
     font-size: 18pt;
   }
 }
+
+/* Prices shown to guests (location form) */
+.price-display legend {
+  margin-block-end: var(--space-2);
+}
+
+.price-display select {
+  max-inline-size: 24rem;
+}

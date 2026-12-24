@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -12,7 +12,9 @@ import {
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { directionOf, formatList, languageName, pickText } from '../../core/localized';
 import { MediaApi, renditionUrl } from '../../core/media';
+import { ItemPlacement, MenusApi } from '../../core/menus';
 import { formatDelta, formatMoney, parseDecimal } from '../../core/money';
+import { ConfirmDialog } from '../../shared/confirm-dialog';
 import { groupRule } from './group-rule';
 import {
   ClientError,
@@ -34,7 +36,7 @@ import { PhotoField } from './photo-field';
  */
 @Component({
   selector: 'adm-item-editor',
-  imports: [FormsModule, RouterLink, TranslatePipe, PhotoField, ItemPlacements],
+  imports: [FormsModule, RouterLink, TranslatePipe, PhotoField, ItemPlacements, ConfirmDialog],
   templateUrl: './item-editor.html',
 })
 export class ItemEditor implements OnInit {
@@ -43,6 +45,7 @@ export class ItemEditor implements OnInit {
 
   private readonly catalog = inject(CatalogApi);
   private readonly media = inject(MediaApi);
+  private readonly menus = inject(MenusApi);
   private readonly router = inject(Router);
   protected readonly i18n = inject(I18n);
 
@@ -56,7 +59,16 @@ export class ItemEditor implements OnInit {
 
   protected readonly loadState = signal<'loading' | 'ready' | 'not-found' | 'failed'>('loading');
   protected readonly busy = signal(false);
-  protected readonly notice = signal<{ kind: 'error' | 'success'; key: string } | null>(null);
+  protected readonly notice = signal<{
+    kind: 'error' | 'success';
+    key: string;
+    params?: Record<string, string>;
+  } | null>(null);
+  /** Menu prices that saving the sizes would remove, as shown in the confirmation. */
+  protected readonly pricesToRemove = signal<readonly ItemPlacement[]>([]);
+  /** Raised after a save that may have changed menus, so that "On these menus" loads again. */
+  protected readonly placementsRevision = signal(0);
+  private readonly removeDialog = viewChild<ConfirmDialog>('removePrices');
   protected readonly conflict = signal(false);
   protected readonly clientErrors = signal<Readonly<Record<string, ClientError>>>({});
   protected readonly serverErrors = signal<FieldErrors>({});
@@ -260,7 +272,11 @@ export class ItemEditor implements OnInit {
 
   // ------------------------------------------------------------------ save
 
-  protected async save(): Promise<void> {
+  /**
+   * An item with sizes can't also have a menu price (D7-8), so the owner is asked before the save which
+   * menu prices go. `confirmed` holds exactly the prices they saw and agreed to remove.
+   */
+  protected async save(confirmed: readonly ItemPlacement[] | null = null): Promise<void> {
     const settings = this.settings();
     const form = this.form;
     if (!settings || !form || this.busy()) {
@@ -277,11 +293,89 @@ export class ItemEditor implements OnInit {
     this.clientErrors.set({});
     this.busy.set(true);
     const id = this.itemId();
+    if (id && !confirmed && form.variants.length > 0) {
+      let prices: readonly ItemPlacement[];
+      try {
+        // Archived menus are read-only; their conflict is marked again if they are restored.
+        prices = (await this.menus.placementsOf(id)).filter(
+          (p) => p.priceOverride && p.menuStatus !== 'archived',
+        );
+      } catch {
+        this.busy.set(false);
+        this.notice.set({ kind: 'error', key: 'error.generic' });
+        return;
+      }
+      if (prices.length > 0) {
+        this.busy.set(false);
+        this.pricesToRemove.set(prices);
+        this.removeDialog()?.open();
+        return;
+      }
+    }
     const result = id
       ? await this.catalog.updateItem(id, built.request)
       : await this.catalog.createItem(built.request);
+    // Sizes first: if the save is refused, no menu price is lost.
+    const kept =
+      id && confirmed && result.kind === 'saved' ? await this.removePrices(id, confirmed) : [];
     this.busy.set(false);
     await this.handle(result, id ? 'form.saved' : 'item.created');
+    if (confirmed && result.kind === 'saved') {
+      this.placementsRevision.update((n) => n + 1);
+      this.notice.set(
+        kept.length > 0
+          ? {
+              kind: 'error',
+              key: 'item.menuPricesKept',
+              params: { menus: formatList(kept, this.i18n.lang()) },
+            }
+          : { kind: 'success', key: 'item.menuPricesRemoved' },
+      );
+    }
+  }
+
+  protected menuName(placement: ItemPlacement): string {
+    return pickText(placement.menuName, this.i18n.lang(), this.settings()?.defaultLanguage ?? '');
+  }
+
+  /** Removes the confirmed menu prices; returns the names of the menus that still have theirs. */
+  private async removePrices(
+    itemId: string,
+    confirmed: readonly ItemPlacement[],
+  ): Promise<readonly string[]> {
+    const kept = new Set<string>();
+    for (const shown of confirmed) {
+      if (!(await this.removePrice(itemId, shown))) {
+        kept.add(this.menuName(shown));
+      }
+    }
+    return [...kept];
+  }
+
+  private async removePrice(itemId: string, shown: ItemPlacement): Promise<boolean> {
+    try {
+      const menu = await this.menus.get(shown.menuId);
+      const placement = menu.sections
+        .find((s) => s.id === shown.sectionId)
+        ?.items.find((p) => p.itemId === itemId);
+      if (!placement?.priceOverride) {
+        return true; // someone else already removed it
+      }
+      if (placement.priceOverride.amount !== shown.priceOverride?.amount) {
+        return false; // changed since the owner agreed: not theirs to lose
+      }
+      const settings = { priceOverride: null, hidden: placement.hidden };
+      const result = await this.menus.updateItem(
+        shown.menuId,
+        shown.sectionId,
+        itemId,
+        settings,
+        menu.draftVersion,
+      );
+      return result.kind === 'saved';
+    } catch {
+      return false;
+    }
   }
 
   protected async setStatus(status: 'active' | 'archived'): Promise<void> {
