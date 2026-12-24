@@ -1,5 +1,6 @@
 import { DOCUMENT, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { GuestFiles, Localized } from './guest-files';
+import { Hours } from './schedule';
 
 type UiLanguage = 'en' | 'ar';
 type Dictionary = Readonly<Record<string, string>>;
@@ -20,6 +21,7 @@ const BUILT_IN: Readonly<Record<UiLanguage, Dictionary>> = {
   },
 };
 
+const DAY = 86_400_000;
 const STORAGE_KEY = 'menux.guest.lang';
 const RIGHT_TO_LEFT = ['ar', 'fa', 'he', 'ur'];
 const base = (tag: string) => tag.split('-')[0].toLowerCase();
@@ -108,6 +110,51 @@ export class Texts {
   t(key: string, params: Readonly<Record<string, string | number>> = {}): string {
     const text = this.dictionaries()[this.ui()]?.[key] ?? BUILT_IN[this.ui()][key] ?? key;
     return text.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match));
+  }
+
+  /** The name of an allergen or dietary code. A code without a name is shown as it is: an allergen is never left out. */
+  code(kind: 'allergen' | 'dietary', code: string): string {
+    const key = `${kind}.${code}`;
+    const name = this.t(key);
+    return name === key ? code.replaceAll('_', ' ') : name;
+  }
+
+  /** Items in one line: "Milk, Eggs". */
+  list(items: readonly string[]): string {
+    return items.join(this.arabic() ? '، ' : ', ');
+  }
+
+  /** "Open now, until 3:00 PM", or "Closed now". */
+  openText(hours: Hours): string {
+    if (!hours.open) {
+      return this.t('hours.closed');
+    }
+    return hours.until
+      ? this.t('hours.openUntil', { time: this.format(hours.until, { timeStyle: 'short' }) })
+      : this.t('hours.open');
+  }
+
+  /** "Opens tomorrow at 11:00 AM", or "" when it is open or no opening is planned. */
+  opensText(hours: Hours): string {
+    if (hours.next === null) {
+      return '';
+    }
+    const days = Math.floor(hours.next / DAY) - Math.floor(hours.now / DAY);
+    const time = this.format(hours.next, { timeStyle: 'short' });
+    if (days < 2) {
+      return this.t(days ? 'opens.tomorrow' : 'opens.today', { time });
+    }
+    const day: Intl.DateTimeFormatOptions =
+      days < 7 ? { weekday: 'long' } : { month: 'long', day: 'numeric' };
+    return this.t('opens.day', { day: this.format(hours.next, day), time });
+  }
+
+  /** The location's clock is written as UTC (schedule.ts). Latin digits, as for prices. */
+  private format(time: number, options: Intl.DateTimeFormatOptions): string {
+    return new Intl.DateTimeFormat(`${this.language()}-u-nu-latn`, {
+      ...options,
+      timeZone: 'UTC',
+    }).format(time);
   }
 
   /** The menu's text in the page language, else in any language it was written in: a dish is never nameless. */

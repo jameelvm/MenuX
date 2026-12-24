@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Schedule } from './schedule';
 
 /**
  * The published static files a guest's browser reads (doc 06 §6.1, §6.2; D7-3): nothing else is requested, and there
@@ -20,6 +21,8 @@ export interface RouteFile {
 }
 
 export interface MenuEntry {
+  /** Null or absent: always available. */
+  readonly schedule?: Schedule | null;
   readonly menuId: string;
   readonly snapshotKey: string;
   readonly name?: Localized;
@@ -28,6 +31,8 @@ export interface MenuEntry {
 export interface Manifest {
   readonly schemaVersion: number;
   readonly status: string;
+  /** The location's time zone; the schedules are in its local time. */
+  readonly timeZone?: string;
   readonly defaultLanguage?: string;
   /** The languages the restaurant offers. */
   readonly languages?: readonly string[];
@@ -76,6 +81,9 @@ export interface MenuItem {
   readonly modifierGroups: readonly ModifierGroup[];
   readonly calories: number | null;
   readonly soldOut: boolean;
+  /** Canonical codes (FR-CAT-04). An empty list says nothing: the owner may not have filled it in. */
+  readonly allergens?: readonly string[];
+  readonly dietary?: readonly string[];
   readonly image: Photo | null;
 }
 

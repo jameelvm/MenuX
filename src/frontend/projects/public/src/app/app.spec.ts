@@ -21,6 +21,8 @@ describe('Guest page', () => {
   let offline: boolean;
 
   beforeEach(() => {
+    // A Monday at noon in New York: the example menu is served on Mondays, 11:00 to 15:00.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T17:00Z') });
     localStorage.clear();
     offline = false;
     requests = [];
@@ -47,6 +49,7 @@ describe('Guest page', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
   });
@@ -91,7 +94,7 @@ describe('Guest page', () => {
     expect(text(page.querySelector('.identity'))).toBe('P Palm Court Kitchen Downtown');
     expect([...page.querySelectorAll('.section-title')].map(text)).toEqual(['Mains', 'Sides']);
     expect(text(item(page, 'Cheese burger'))).toBe(
-      'Cheese burger 650 cal $12.50 Options and extras Sauce Ketchup',
+      'Cheese burger 650 cal Vegetarian Contains: Eggs, Milk $12.50 Options and extras Sauce Ketchup',
     );
     expect(text(page.querySelector('.price-note'))).toBe(
       'Prices include tax. Prices are in US dollars.',
@@ -125,6 +128,68 @@ describe('Guest page', () => {
     expect(await type('pizza')).toEqual([]);
     expect(text(page.querySelector('.nothing'))).toBe('No dishes match "pizza".');
     expect((await type(' ')).length).toBe(3);
+  });
+
+  it('says whether the menu is open now and when it opens next, and still shows it', async () => {
+    expect(text((await open()).page.querySelector('.menu-head .hours'))).toBe(
+      'Open now, until 3:00 PM',
+    );
+    vi.setSystemTime(new Date('2026-12-28T22:00Z'));
+    const { page } = await open();
+    expect(text(page.querySelector('.menu-head .hours'))).toBe(
+      'Closed now Opens January 4 at 11:00 AM',
+    );
+    expect(page.querySelectorAll('.dish').length).toBe(3);
+  });
+
+  describe('with several menus', () => {
+    const daily = (start: string, end: string) => ({
+      weekly: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start, end })),
+      dateOverrides: [],
+    });
+    const menu = (menuId: string, en: string, ar: string, schedule: unknown) => ({
+      ...manifestFile.menus[0],
+      menuId,
+      name: { 'en-US': en, 'ar-AE': ar },
+      schedule,
+    });
+    const list = (page: HTMLElement) => [...page.querySelectorAll('.menu-link')].map(text);
+    const breakfast = menu('1', 'Breakfast', 'فطور', daily('07:00', '11:00'));
+    const dinner = menu('2', 'Dinner', 'عشاء', daily('17:00', '22:00'));
+
+    it('lists open menus first, each group by name', async () => {
+      const all = [dinner, menu('3', 'Lunch', 'غداء', daily('11:00', '15:00')), breakfast];
+      site[manifestPath] = {
+        ...manifestFile,
+        menus: [...all, menu('4', 'Drinks', 'مشروبات', null)],
+      };
+      const { page } = await open();
+      expect(text(page.querySelector('.menus h2'))).toBe('Menus');
+      expect(list(page)).toEqual([
+        'Drinks',
+        'Lunch Open now, until 3:00 PM',
+        'Breakfast Closed now Opens tomorrow at 7:00 AM',
+        'Dinner Closed now Opens at 5:00 PM',
+      ]);
+    });
+
+    it('says "Closed now" and lists by next opening when none is open', async () => {
+      site[manifestPath] = { ...manifestFile, menus: [breakfast, dinner] };
+      const { page } = await open();
+      expect(text(page.querySelector('.menus h2'))).toBe('Closed now');
+      expect(list(page)).toEqual([
+        'Dinner Opens at 5:00 PM',
+        'Breakfast Opens tomorrow at 7:00 AM',
+      ]);
+    });
+  });
+
+  it('shows an allergen this version has no name for, rather than leaving it out', async () => {
+    const file = structuredClone(snapshotFile);
+    file.sections[0].items[0].allergens = ['milk', 'new_allergen'];
+    site[snapshotPath] = file;
+    const { page } = await open();
+    expect(text(page.querySelector('.allergens'))).toBe('Contains: Milk, new allergen');
   });
 
   it('switches the language on the page and remembers it for the next visit', async () => {
@@ -279,7 +344,7 @@ describe('Guest page', () => {
   });
 
   it('lists several menus by name, opens one, and goes back', async () => {
-    const [lunch] = manifestFile.menus;
+    const lunch = { ...manifestFile.menus[0], schedule: null };
     const breakfast = {
       ...lunch,
       menuId: 'breakfast',
