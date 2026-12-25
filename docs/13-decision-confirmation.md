@@ -278,7 +278,17 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 
   - [D] The menus stay offline in every state except active. "Unpublished changes" is marked only when the business really becomes active again (D6-12). A suspension neither stops nor extends the 30 days. Once erasing has started (`deleting`), nothing can be cancelled.
   - [D] A suspended or pending business stays read-only; requesting or cancelling a deletion and exporting are the only exceptions. Whether the owner of a suspended business **without** a deletion request can export is not decided (open, before 8c).
-- **D8-5 — Missing MVP-1 features.** [S] Built as a separate step before the final validation: add staff, business suspension controls, a basic menu preview, a printable QR sheet (PDF, FR-QR-03), and the cleanup of old menu versions (D5-5). [S] The AWS phase starts after the final validation, so it moves back (C5). [D] Order: add staff first. Details that need a decision (for example how staff are added and who may suspend) are asked before 8e. Two-step login stays with the AWS login work in week 10.
+- **D8-5 — Missing MVP-1 features.** [S] Built as a separate step before the final validation: add staff, business suspension controls, a basic menu preview, a printable QR sheet (PDF, FR-QR-03), and the cleanup of old menu versions (D5-5). [S] The AWS phase starts after the final validation, so it moves back (C5). [D] Order: add staff first. Details that need a decision (for example how staff are added) are asked before 8e; who may suspend is decided in D8-7. Two-step login stays with the AWS login work in week 10.
+- **D8-7 — Super Admin and Tenant Deletion Monitor** (product owner, written decision, 2026-12-25). A Super Admin is the "Platform Admin" of doc 03 §1.
+  - **Scope.** [S] Part of MVP-1, in 8e. Read-only: a list and a page per business with the overall status, every stage, start and completion times, retries, the next attempt and safe failure codes, refreshed automatically. No retry, start, cancel or other destructive action. Order, 30 days, retries and crash recovery of the deletion stay unchanged. No new DynamoDB table and no second copy of the progress: PostgreSQL stays the only place.
+  - **Shared access.** [S] The monitor and the suspension controls use the same Super Admin access. This also answers who may suspend a business: a Super Admin.
+  - **Login.** [S] Local development: the normal sign-in plus a list of Super Admins in the database. **Gate: before any real business uses MenuX, the separate staff login and mandatory two-step sign-in (doc 09 §3) must be in place.** [D] The list is filled by an operator command, never by a screen or the API.
+  - **Authorization.** [S] Checked on the server for every endpoint. [D] Anyone else gets `404`. A Super Admin gets no access to a business's menus, items or staff through this.
+  - **Database access.** [S] The API never gets the worker's login (`menux_platform`). It reads through a separate read-only role and narrow views with only the safe fields. [D] The role (`menux_monitor`) has no BYPASSRLS. Its own read policies show only businesses with a deletion request or a deletion; the raw error (`last_error`), the web address and the lease owner aren't readable.
+  - **Super Admin accounts.** [S] Excluded from the deletion of a business. [D] The erase removes the person's membership in that business but keeps the user and the login account.
+  - **Completed deletions.** [S] ID, request date, completion date and final status only. The erased name is neither kept nor shown.
+  - **Before the 30 days end** [D] there is no job row; the page shows the waiting time from `tenants`. Cancelled requests aren't listed; they stay in the audit log.
+  - **Audit.** [R] Opening the list or a business is recorded in the audit log; the automatic refresh isn't.
 - **D8-6 — Order of work and branches.** [S] 8a request and cancel (`week8/deletion-request`) → 8b erase → 8c export → 8d admin screens → 8e missing MVP-1 features → 8f final validation. Documentation on `docs/week8-decisions`. Later branch names are confirmed before each part.
 
 | Part | Content |
@@ -287,8 +297,31 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 | 8b | Erase order (public files first), checks after 30 minutes and 24 hours, retries with an alarm after 3 failures, login accounts without another business, the platform audit record |
 | 8c | Export in the background, download link, removal after 7 days |
 | 8d | "Export data" and "Delete business" screens, English and Arabic |
-| 8e | The five features of D8-5, in several pull requests |
+| 8e | The five features of D8-5 and the Deletion Monitor (D8-7), in several pull requests |
 | 8f | Crash tests at every erase step, the pre-AWS test list (doc 12 §9.5) and every protected test (doc 10 §12.2) |
+
+**Scope of 8e after D8-7.** The order after "add staff" is a recommendation [R]; each part is its own pull request, with its branch name confirmed first.
+
+| Part | Content | Open before it starts |
+|---|---|---|
+| 8e-1 | Add staff | How staff are added |
+| 8e-2 | Super Admin access: the list, the operator command, the server-side check, the exclusion from erasing | – |
+| 8e-3 | Suspension controls: suspend and reactivate a business | Whether a reason is required and whether the owner sees it |
+| 8e-4 | Deletion Monitor: stage times and failure codes, read-only role and views, two endpoints, two screens in English and Arabic | – |
+| 8e-5 | Basic menu preview | – |
+| 8e-6 | Printable QR sheet (PDF) | – |
+| 8e-7 | Cleanup of old menu versions (D5-5) | – |
+
+**Impact of D8-7 on the deletion code** [D]:
+- **Four new columns** in `tenant_deletion_module_status`: `started_at` (first claim), `last_failed_at`, `last_failure_code` and `total_failures`. The worker sets them in the updates it already makes, so there are no extra steps. `failures` (in a row) and `attempts` (every claim, checks included) keep their meaning.
+- **Failure codes** are a short fixed list (for example `storage_unavailable`, `login_service_unavailable`, `timeout`, `unexpected`). They stay after a later success; `last_error` is still cleared.
+- **The identity erase** skips users on the Super Admin list. This is the only change to what is erased.
+- **Derived, not stored:** the 30-day wait, the 30-minute pause, "finishing", and the state of a business. *Stuck* = three failures in a row, an expired lease or an overdue task. A completed stage's time is its last update, because a `done` row never changes again.
+- **Limits:** stages are the modules, so public files, QR files and snapshots appear together under `publishing`. A stage that ran before the migration shows no start time. If the worker is down, nothing is updated; the page then shows overdue tasks as stuck.
+- **8c** adds the export files to the erase; the monitor shows them under the stage that erases them.
+- **Suspending** needs a write path of its own, designed in 8e-3: neither the read-only role nor the worker's login may be used for it.
+
+**Tests of D8-7** [D]: every Super Admin endpoint refuses owners, staff and signed-out users; the read-only role can't write, read `last_error` or see a business without a deletion; a Super Admin's account survives the deletion of their business; the raw error never appears in a response; the existing deletion tests pass unchanged.
 
 **Implementation details of slice 8a** (2026-12-25) [D]: `PUT /api/tenant/deletion` with the business name and `DELETE /api/tenant/deletion`. The name must match exactly, capitals and spaces included; only different encodings of the same letter are treated as equal. Asking twice doesn't start the 30 days over; cancelling without a request does nothing. An overdue request can still be cancelled until erasing has started, then the answer is `409 deletion_started`, and the database refuses any way back. An owner limited to some locations can't delete the business. Both steps are in the audit log. `GET /api/tenant` shows `suspended` and the deletion dates. The menus go offline and come back through the existing status event; a database trigger derives `status` from the two dates (migration `tenancy/0009`).
 

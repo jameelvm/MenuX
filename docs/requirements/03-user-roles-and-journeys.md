@@ -30,6 +30,8 @@ Revision 0.2: J1 creates locations (multiple supported); J2a marked as the first
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Manage billing / plan | ✅ | — | — | — | 👁 | ✅ |
 | Delete tenant | ✅ | — | — | — | — | ✅ (with process) |
+| View deletion progress of all businesses (D8-7) | — | — | — | — | — | 👁 |
+| Suspend / reactivate a business (D8-7) | — | — | — | — | — | ✅ |
 | Invite / remove users | ✅ | ✅ | — | — | — | — |
 | Manage locations | ✅ | ✅ | — | — | 👁 | — |
 | Edit catalogue & menus | ✅ | ✅ | ✅ | — | 👁 | — |

@@ -128,6 +128,8 @@ erDiagram
 
 **identity.account_deletions** ([D] 2026-12-25, migration `identity/0004`): `tenant_id`, `idp_issuer`, `idp_subject`. Login accounts still to be deleted at the identity provider; rows leave when it confirms. Platform role only.
 
+**identity.platform_admins** (**planned for 8e, D8-7; not built**): the Super Admins, by user. Filled by an operator command; the app role can only check the signed-in user. The identity erase skips these users.
+
 **tenant_deletion_module_status**
 | Column | Type | Notes |
 |--------|------|-------|
@@ -139,6 +141,7 @@ erDiagram
 | failures | int | [D] 2026-12-25 (migration 0010): failures in a row, reset by a run that succeeds; retry with a growing delay, alarm from the third |
 | verify_stage | smallint (0–2) | [D] 2026-12-25 (migration 0010): 0 = first erase not finished, 1 = waiting for the 30-minute check, 2 = waiting for the 24-hour check |
 | verify_after | timestamptz NULL | 30-minute and 24-hour verification passes |
+| started_at, last_failed_at, last_failure_code, total_failures | timestamptz, timestamptz, text, int | **Planned for 8e (D8-7), not built:** for the Tenant Deletion Monitor; safe codes only, never the raw error |
 | checkpoint | jsonb NULL | e.g., TenantIndex `LastEvaluatedKey` per table |
 | items_deleted, objects_deleted | bigint | |
 | last_error | text NULL | |

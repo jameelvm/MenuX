@@ -114,12 +114,13 @@ Cross-cutting AI requirements [R]: AI output is always a **suggestion stored as 
 | FR-ANL-01 | Scan counts per QR / location / day. |
 | FR-ANL-02 | Most-viewed items. |
 
-### FR-OPS — Platform administration [D] — MVP-1: suspend/reactivate and plan assignment via admin endpoints; console and support access in phase 2
+### FR-OPS — Platform administration [D] — MVP-1: suspend/reactivate, plan assignment via admin endpoints, and the read-only Tenant Deletion Monitor; other console functions and support access in phase 2
 | ID | Requirement |
 |----|-------------|
 | FR-OPS-01 | Platform admin console: tenant list, status, plan, usage. |
 | FR-OPS-02 | Support "view as tenant" (read-only by default), time-limited and recorded in an audit log. |
 | FR-OPS-03 | Feature flags per tenant. |
+| FR-OPS-04 | [S] **Tenant Deletion Monitor** (MVP-1, D8-7): Super Admins see the progress of every business deletion, read-only: overall status, stages, times, retries, next attempt and safe failure codes. |
 
 ---
 
