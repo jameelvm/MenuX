@@ -313,7 +313,7 @@ describe('Guest page', () => {
   ])('explains %s', async (_, change, title) => {
     change();
     const { page } = await open();
-    expect(text(page.querySelector('.notice h2'))).toBe(title);
+    expect(text(page.querySelector('.notice h1, .notice h2'))).toBe(title);
     expect(page.querySelector('.dish')).toBeNull();
   });
 
@@ -326,7 +326,7 @@ describe('Guest page', () => {
   it('asks for nothing when the address cannot be a menu', async () => {
     history.replaceState(null, '', '/q/too-short');
     const { page } = await open();
-    expect(text(page.querySelector('.notice h2'))).toBe(english['unknown.title']);
+    expect(text(page.querySelector('.notice h1'))).toBe(english['unknown.title']);
     expect(requests).toEqual(['/i18n/en.json']);
   });
 

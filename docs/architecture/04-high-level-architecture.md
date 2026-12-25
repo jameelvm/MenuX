@@ -451,7 +451,8 @@ The single-account learning environment (§5.2) was designed for learning, not f
 
 - **Uncompressed size is not the budget.** Angular's build budgets check raw sizes, so they are only an early warning; the CI check measures compressed bytes.
 - [D] The menu itself counts, and a snapshot may be up to 500 KB uncompressed (doc 06 §6.1), so the check runs against a fixed **reference menu** in English and in Arabic. It is the 60-item sample menu in `infrastructure/local/demo-data/menu.mjs` (D7-13), about 10 KB compressed.
-- **Latest measurement (2026-12-24, slice 7d, local, production build, gzip):** 115 KB for a first visit with the reference menu in English and 138 KB in Arabic, photos excluded: scripts 52 KB, fonts 47 KB (Arabic adds 23 KB), menu 10 KB, the rest 6 KB. The Arabic page has 12 KB left, so a much larger menu could pass the limit. The automatic check is slice 7e.
+- **Automatic check (slice 7e, in CI):** `e2e/guest.spec.mjs` adds up what the browser receives, response headers included, and fails at 150 KB. First result (2026-12-24, local): **121 KB in English, 144 KB in Arabic**, photos excluded: scripts 53 KB, fonts 48 KB (Arabic adds 23 KB), menu 11 KB, the rest 9 KB. Without headers that is 115 and 138 KB. The Arabic page has 6 KB left, so a much larger menu would pass the limit.
+- **Speed check (slice 7e, in CI):** `scripts/check-guest-speed.mjs`, Lighthouse 13.9.1, its default mobile profile (simulated: 150 ms round trip, 1,638 kbit/s, processor 4 times slower), 5 visits per language, 75th percentile. First result (2026-12-24, local): **first paint 0.75 s** in both languages (limit 1.5 s). The largest part of the page, normally the header photo, takes 2.6 s; no limit is set. The first paint is the loading page, not the menu.
 - **Measuring, in two steps.** (1) Week 7, on every change: Lighthouse in CI with a throttled 4G mobile profile (the exact profile is recorded with the tool version), 75th percentile over repeated runs. (2) A real mid-range phone on a real 4G connection. This needs a public address, so it is **pending AWS** (weeks 9–12, doc 10 §12.7) and must pass before the pilot. The iPhone and Android tests are also done before the pilot, not in week 7 (D7-15); on the local network they check behaviour, not 4G speed.
 - [R] Also report the time until the **menu** is visible: the first paint can be only the loading skeleton. No target is set for it yet.
 
@@ -471,7 +472,7 @@ The single-account learning environment (§5.2) was designed for learning, not f
 
 - **"Full" means, in English and Arabic:** the QR link opens the menu; layout direction, language switch and Arabic font are right; schedules use the location's time zone; the "unavailable" and "no longer valid" pages show; photos load; it works when the app blocks storage or cookies.
 - **Record for every real-phone check:** phone, system version, app and version, date, result. In-app browsers can't be reproduced reliably in CI, so this list is repeated before the pilot and before the UAE launch [R].
-- Status 2026-12-24: the guest page exists (slice 7c), checked in desktop Chrome at 390 and 320 px wide, in English and Arabic; no phone tested yet. The CI browser checks are slice 7e.
+- Status 2026-12-24: the guest page exists (slice 7c), checked in desktop Chrome at 390 and 320 px wide, in English and Arabic; no phone tested yet. Slice 7e adds the CI browser checks: Playwright with Chromium, WebKit and Firefox, phone and computer sizes; every row marked "CI" and every item of "Full" above except the real phones.
 
 ### 6.3 ECS Fargate vs. Lambda for the API
 - Fargate: steady cost (~2 tasks always running), no cold starts, simple long-lived connections (SSE/WebSockets for order board), standard ASP.NET hosting.

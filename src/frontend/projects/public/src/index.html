@@ -31,6 +31,19 @@
         border-radius: 0;
         background: #0d0a0a;
       }
+      /* Only seen when the app hasn't started after ten seconds: a very slow connection or a too old browser. */
+      .late {
+        padding: 0 16px;
+        font-family:
+          system-ui, sans-serif; /* not the app's: its Arabic font would load on every visit */
+        visibility: hidden;
+        animation: late 0s 10s forwards;
+      }
+      @keyframes late {
+        to {
+          visibility: visible;
+        }
+      }
       .no-script {
         padding: 22px;
       }
@@ -44,7 +57,20 @@
   </head>
   <body>
     <pub-root>
-      <div class="shell"><i class="shell-hero"></i><i></i><i></i><i></i></div>
+      <div class="shell">
+        <i class="shell-hero"></i>
+        <div class="late">
+          <p>
+            The menu is taking long to load. Open this page in another browser, or ask the staff for
+            a menu.
+          </p>
+          <p lang="ar" dir="rtl">
+            يستغرق تحميل القائمة وقتًا طويلًا. افتح هذه الصفحة في متصفح آخر، أو اطلب القائمة من
+            الموظفين.
+          </p>
+        </div>
+        <i></i><i></i><i></i>
+      </div>
     </pub-root>
     <noscript>
       <div class="no-script">

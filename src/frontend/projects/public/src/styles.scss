@@ -215,9 +215,17 @@ svg {
   background: rgb(13 10 10 / 55%);
 }
 
+.language .arrow {
+  position: absolute;
+  inset-inline-end: 12px;
+  pointer-events: none;
+}
+
 .language select {
+  /* Safari would draw its own light box behind the white text. */
+  appearance: none;
   min-block-size: 44px;
-  padding-inline: 0 14px;
+  padding-inline: 0 40px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -885,6 +893,7 @@ h5 {
 }
 
 .menus h2,
+.notice h1,
 .notice h2 {
   color: var(--brand-text);
   font-size: 1.875rem;

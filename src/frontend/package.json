@@ -11,7 +11,9 @@
     "test": "ng test",
     "start:guest": "ng serve public",
     "check:rtl": "node scripts/check-rtl-css.mjs",
-    "check:guest": "node scripts/check-guest-imports.mjs"
+    "check:guest": "node scripts/check-guest-imports.mjs",
+    "check:browsers": "playwright test",
+    "check:speed": "node scripts/check-guest-speed.mjs"
   },
   "private": true,
   "packageManager": "npm@11.12.0",
@@ -33,7 +35,11 @@
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "chrome-launcher": "1.2.3",
     "jsdom": "^31.0.0",
+    "lighthouse": "13.9.1",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"

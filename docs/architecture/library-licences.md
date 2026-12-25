@@ -42,6 +42,17 @@ Product owner, 2026-12-06: the admin app uses the Menu Studio design's fonts, se
 
 OFL-1.1 allows bundling and redistribution with the application; the font files can't be sold on their own. Include both in the third-party notices file.
 
+## 2b. Guest app checks (added 2026-12-24, slice 7e)
+
+Development only: never part of either app.
+
+| Package | Version | Licence (npm field) | Used for |
+|---------|---------|---------------------|----------|
+| **@playwright/test** | 1.66.1 | Apache-2.0 | Browser checks; downloads its own Chromium, WebKit and Firefox |
+| **@axe-core/playwright** | 4.14.1 | MPL-2.0 | Accessibility checks; used unmodified |
+| **lighthouse** | 13.9.1 | Apache-2.0 | Speed check |
+| **chrome-launcher** | 1.2.3 | Apache-2.0 | Starts Chrome for Lighthouse |
+
 ## 3. Licence follow-ups (L6)
 
 - Keep a third-party notices file when the first runtime package is added.
