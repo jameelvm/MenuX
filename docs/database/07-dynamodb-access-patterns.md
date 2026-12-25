@@ -318,7 +318,7 @@ sequenceDiagram
   T->>T: supervisor: all modules done → finalize, tenant = deleted
 ```
 
-1. **Schedule.** Owner requests deletion → tenant `pending_deletion`. Grace period **30 days (provisional, pending legal review)**, cancellable. `TenantDeletionScheduled` (the status event) → the Publishing takedown handler marks every location dirty (D5-13) → "unavailable" manifests (invalidated). The API rejects writes (`ITenantContext` status gate, cache ≤ 60 s). Cancellation reverses this.
+1. **Schedule.** Owner requests deletion → tenant `pending_deletion`. Grace period **30 days (provisional, pending legal review)**, cancellable. `TenantDeletionScheduled` (the status event) → the Publishing takedown handler marks every location dirty (D5-13) → "unavailable" manifests (invalidated). The API rejects writes (`ITenantContext` status gate, cache ≤ 60 s). Cancellation returns the business to `active`, or to `suspended` if a suspension is set (D8-4).
 2. **Start.** When the grace period ends, Tenancy sets `deleting` and creates `tenant_deletion_jobs` + one `tenant_deletion_module_status` row per module (doc 08 §4.1). Every worker checks tenant status before each write; SQS handlers skip jobs and events for non-active tenants; projection builders write nothing (TI-6), end the jobs that waited for a manifest (`tenant_deleted`) and remove a file a late builder wrote (D5-19, doc 04 §4.1).
 3. **Quiet period ≥ 30 min** (longer than any job lease plus the status cache TTL) before purging starts. In-flight publish commits end within the fence's hold bound (≤ 15 s), and none can start once the tenant isn't active (D5-13).
 4. **Module purge** (the supervisor enqueues one `tenancy` SQS task per module through the outbox; the receiving worker claims the module row with a conditional update and a lease; idempotent and resumable):
@@ -334,7 +334,7 @@ sequenceDiagram
 Permissions: purging runs under a dedicated purge-worker role (TenantIndex query, delete items, S3 version deletes, IdP admin). The API role can't query the TenantIndex (doc 09 §4.3).
 
 ### 7.4 Export and orphan audit
-- **Export:** TenantIndex enumeration + `BatchGetItem` (or direct partition queries) → JSON (CSV is flex scope) in `t/{tenantId}/exports/` → presigned link valid 24 h; object deleted after 7 days.
+- **Export:** TenantIndex enumeration + `BatchGetItem` (or direct partition queries) → one ZIP with JSON and the original photos (D8-2; CSV is flex scope) in `t/{tenantId}/exports/` → presigned link valid 24 h; object deleted after 7 days.
 - **Monthly orphan audit:** DynamoDB export to S3 → Athena: `TENANT_PK` values without an active or pending tenant in PostgreSQL, plus untagged items → alarm. The export files themselves expire within 7 days.
 
 ### 7.5 Required tests (protected, doc 10 §12.2)

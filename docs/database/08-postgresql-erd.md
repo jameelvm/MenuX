@@ -92,6 +92,7 @@ erDiagram
 | subscription_status | text NOT NULL DEFAULT 'none' CHECK (none, trialing, active, past_due, canceled) | [D] 2026-11-23: commercial-state mirror for billing readiness; values follow `billing.subscriptions`; updated by the future billing module. **Rules pending** (U7) |
 | trial_ends_at | timestamptz NULL | [D] 2026-11-23: trial end, set by the future billing rules; no duration assumed |
 | created_by | uuid NULL | [D] the user who created the tenant (Identity ID; no cross-schema FK) |
+| suspended_at | timestamptz NULL | Planned, slice 8a (D8-4): set while a suspension applies, also during a deletion request; `status` is derived from it and from `deletion_requested_at` |
 | suspended_reason | text NULL | |
 | deletion_requested_at | timestamptz NULL | grace period |
 | created_at / updated_at | timestamptz | |

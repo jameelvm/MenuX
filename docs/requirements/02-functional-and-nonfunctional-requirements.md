@@ -17,7 +17,7 @@ Revision 0.2: multiple locations (FR-TEN-04, FR-MENU-05) accepted; food-first ca
 | FR-TEN-03 | Tenant users have roles that limit what they can do. | [D] | Must |
 | FR-TEN-04 | A tenant can have several locations (venues/outlets). Hotel outlets are locations; no hierarchy above the tenant (U4). | [S] Rev 0.2 #8, U4 | Must |
 | FR-TEN-05 | Platform staff can view and support tenants, with every access logged. | [D] | Phase 2. MVP-1: suspend/reactivate via an admin endpoint only |
-| FR-TEN-06 | A tenant can be suspended and deleted, including all its data in every store (enumeration and deletion: doc 07 §7). | [D] (GDPR-style obligation) | Must |
+| FR-TEN-06 | A tenant can be suspended and deleted, independently of each other (D8-4), including all its data in every store (enumeration and deletion: doc 07 §7). | [D] (GDPR-style obligation) | Must |
 
 ### FR-CAT — Catalogue (items library)
 | ID | Requirement | Tag | Priority |
