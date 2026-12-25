@@ -32,6 +32,9 @@
                 </option>
               }
             </select>
+            <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m7 10 5 5 5-5" />
+            </svg>
           </label>
         }
       </div>
@@ -64,9 +67,15 @@
     <i></i><i></i><i></i>
   </main>
 } @else if (notice(); as kind) {
-  <main class="notice" role="alert">
-    <h2>{{ texts.t(kind + '.title') }}</h2>
-    <p>{{ texts.t(kind + '.text') }}</p>
+  <main class="notice">
+    <div role="alert">
+      @if (place()) {
+        <h2>{{ texts.t(kind + '.title') }}</h2>
+      } @else {
+        <h1>{{ texts.t(kind + '.title') }}</h1>
+      }
+      <p>{{ texts.t(kind + '.text') }}</p>
+    </div>
     @if (kind === 'problem') {
       <button type="button" class="button" (click)="load(true)">{{ texts.t('retry') }}</button>
     }

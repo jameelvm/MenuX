@@ -87,3 +87,36 @@ jobs:
 
       - name: Unit tests
         run: npx ng test admin --watch=false && npx ng test public --watch=false
+
+  guest:
+    name: Guest app in browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: src/frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium webkit firefox
+
+      - name: Build public
+        run: npx ng build public
+
+      - name: Browser, accessibility and size checks (D7-6, NFR-ACC-01, NFR-PERF-02)
+        run: npx playwright test
+
+      - name: Speed check (NFR-PERF-01)
+        run: node scripts/check-guest-speed.mjs

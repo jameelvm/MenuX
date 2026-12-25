@@ -83,4 +83,9 @@ npm run check:rtl
 npm run check:guest
 npx ng build admin && npx ng build public
 npx ng test admin --watch=false && npx ng test public --watch=false
+npm run check:browsers   # guest app in real browsers; build public first
+npm run check:speed      # Lighthouse, about a minute
 ```
+
+The browser check uses the installed Chrome and Edge, plus Safari's engine and Firefox, which are downloaded once
+with `npx playwright install webkit firefox`. Without them: `npm run check:browsers -- --project=chrome-phone`.
