@@ -51,7 +51,7 @@ public static class WorkerComposition
         // Worker-only parts: tenant purges per module, purge-task handler, deletion supervisor.
         services
             .AddTenancyWorker(configuration, runBackgroundServices)
-            .AddIdentityWorker()
+            .AddIdentityWorker(configuration)
             .AddCatalogWorker()
             .AddMenusWorker()
             .AddPublishingWorker()

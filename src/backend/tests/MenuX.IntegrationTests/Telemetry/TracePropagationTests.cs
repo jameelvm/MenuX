@@ -94,12 +94,10 @@ public sealed partial class TracePropagationTests(PostgresFixture db, LocalStack
             "UPDATE tenancy.tenants SET status = 'pending_deletion', deletion_requested_at = now() - interval '31 days' WHERE id = @t",
             ("t", doomed));
 
-        await worker.RunSupervisorAsync();
-        await worker.RelayUntilSentAsync(doomed);
-        await worker.DrainAsync(QueueNames.Tenancy);
-        await worker.RunSupervisorAsync();
+        await worker.RunErasePassAsync(doomed); // publishing goes first
+        await worker.RunErasePassAsync(doomed); // the others, and publishing's first check
 
-        var supervisor = capture.Spans.First(s => s.Name == "tenant deletion supervisor"
+        var supervisor = capture.Spans.Last(s => s.Name == "tenant deletion supervisor"
             && capture.Trace(s.TraceId).Any(x => x.Name == "tenancy publish" && x.Tag(MenuXTelemetry.Keys.TenantId) == doomed.ToString()));
         var trace = capture.Trace(supervisor.TraceId);
         Assert.Equal(7, trace.Count(s => s.Name == "tenancy process" && s.Tag(MenuXTelemetry.Keys.TenantId) == doomed.ToString())); // tenancy, identity, catalog, menus, publishing, media, audit

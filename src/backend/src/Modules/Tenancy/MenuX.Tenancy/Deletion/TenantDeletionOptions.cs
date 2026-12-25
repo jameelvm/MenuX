@@ -23,8 +23,20 @@ public sealed class TenantDeletionOptions
     /// </summary>
     public TimeSpan RequeueAfter { get; set; } = TimeSpan.FromHours(1);
 
-    /// <summary>Delay before a failed module purge is enqueued again by the supervisor.</summary>
+    /// <summary>First check after a module is erased; anything a late writer left is erased and the check repeated.</summary>
+    public TimeSpan FirstCheckDelay { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>Second check, counted from the first clean one; only then is the module done.</summary>
+    public TimeSpan SecondCheckDelay { get; set; } = TimeSpan.FromHours(24);
+
+    /// <summary>Delay before a failed module purge is tried again; doubles with every further failure in a row.</summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Upper bound of the growing retry delay.</summary>
+    public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromHours(6);
+
+    /// <summary>Failures in a row from which each further failure raises the alarm (doc 07 §7.3: 3).</summary>
+    public int AlarmAfterFailures { get; set; } = 3;
 
     /// <summary>Upper bound on purge passes per task (each pass deletes a batch; the loop ends on an empty pass).</summary>
     public int MaxPurgePasses { get; set; } = 1000;
