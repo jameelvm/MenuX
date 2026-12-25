@@ -66,6 +66,10 @@ public static class MenuXTelemetry
     public static readonly Counter<long> DeletionJobs =
         Meter.CreateCounter<long>("menux.tenant_deletion.jobs", "{job}", "Tenant deletion jobs started and completed");
 
+    /// <summary>Alarm: any increase means erasing a business is stuck and needs a person.</summary>
+    public static readonly Counter<long> PurgeModulesFailing =
+        Meter.CreateCounter<long>("menux.tenant_deletion.modules_failing", "{failure}", "Failed purges of a module that already failed repeatedly in a row, per module");
+
     // Scheduled reconciler (slice 6c): every repair is something that should have happened on its own, so a
     // non-zero rate is the local alarm (real alarms come with the AWS phase).
     public static readonly Counter<long> ReconcilerRepairs =

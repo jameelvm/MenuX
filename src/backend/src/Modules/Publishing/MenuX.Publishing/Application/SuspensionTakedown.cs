@@ -171,6 +171,8 @@ internal sealed class PublishingTenantPurge(IAmazonS3 s3, IOptions<S3Options> s3
 {
     public string ModuleKey => PublishingModule.PurgeModuleKey;
 
+    public bool RunsFirst => true;
+
     public async Task<long> PurgeAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var objects = await S3PrefixPurge.PurgeOnceAsync(

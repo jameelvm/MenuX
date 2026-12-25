@@ -8,3 +8,13 @@ public interface IAuditLog
 {
     Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Platform events that belong to no tenant, for example "business deleted"; they outlive the tenant's own audit
+/// events. Worker only. Metadata holds identifiers, dates and counts, never personal data.
+/// </summary>
+public interface IPlatformAuditLog
+{
+    /// <summary>Records the event once: a repeated call with the same <paramref name="eventId"/> does nothing.</summary>
+    Task RecordOnceAsync(Guid eventId, AuditEntry entry, CancellationToken cancellationToken = default);
+}

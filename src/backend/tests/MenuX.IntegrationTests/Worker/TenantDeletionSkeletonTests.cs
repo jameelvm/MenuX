@@ -12,11 +12,11 @@ using MenuX.Tenancy.Deletion;
 namespace MenuX.IntegrationTests.Worker;
 
 /// <summary>
-/// Week-2 deletion framework skeleton (doc 07 §7.3, doc 08 §4.1): supervisor → outbox → relay → SQS
+/// Deletion framework (doc 07 §7.3, doc 08 §4.1): supervisor → outbox → relay → SQS
 /// <c>tenancy</c> queue → purge handler per module → finalize. The start of protected group 3 (doc 10
 /// §12.2): two tenants with the other tenant intact, a multi-tenant user, duplicate tasks, crash recovery
-/// via an expired lease, and no downstream messages from purging. Week 8 adds DynamoDB, S3, verification
-/// passes and identity-provider accounts.
+/// via an expired lease, and no downstream messages from purging. Order, checks, retries and what stays:
+/// <see cref="TenantErasureTests"/>.
 /// </summary>
 [Collection(WorkerTestGroup.Name)]
 public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFixture localStack)
@@ -59,13 +59,9 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         Assert.Equal(7L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'pending'", ("j", jobId)));
 
-        await worker.RelayUntilSentAsync(doomed);
-        Assert.True(await worker.DrainAsync(QueueNames.Tenancy) >= 7); // shared queue: the status rows below are the proof
+        await worker.EraseAsync(doomed);
         Assert.Equal(7L, await Sql.ScalarAsync<long>(Admin,
             "SELECT count(*) FROM tenancy.tenant_deletion_module_status WHERE job_id = @j AND status = 'done' AND lease_owner IS NULL", ("j", jobId)));
-
-        await worker.RunSupervisorAsync();
-        Assert.Equal("deleted", await StatusAsync(doomed));
         Assert.Equal("completed", await Sql.ScalarAsync<string>(Admin, "SELECT status FROM tenancy.tenant_deletion_jobs WHERE id = @j", ("j", jobId)));
 
         // Nothing of the deleted tenant remains in the PostgreSQL stores built so far.
@@ -215,16 +211,16 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
     [Fact]
     public async Task Purging_writes_no_outbox_records_and_duplicate_tasks_are_no_ops()
     {
-        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack, settings: TenantErasureTests.RealDelays); // no check is due
         var doomed = await Sql.CreateTenantAsync(Admin);
         await SeedTenantDataAsync(doomed, await CreateUserAsync());
         await RequestDeletionAsync(doomed, DateTimeOffset.UtcNow.AddDays(-31));
 
         await worker.RunSupervisorAsync();
         await worker.RelayUntilSentAsync(doomed);
-        var outboxBefore = await TenantOutboxCountAsync(doomed);
+        var outboxBefore = await TenantOutboxCountAsync(doomed); // publishing's task only: it runs first
 
-        // Capture one task and deliver it again after the purge has finished (at-least-once delivery).
+        // Capture that task and deliver it again after the purge has finished (at-least-once delivery).
         var url = await worker.QueueUrlAsync(QueueNames.Tenancy);
         var copy = (await worker.PeekAsync(url)).First(m => WorkerHarness.IsForTenant(m, doomed));
         await worker.DrainAsync(QueueNames.Tenancy);
@@ -246,7 +242,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
             "SELECT max(ms.updated_at) FROM tenancy.tenant_deletion_module_status ms JOIN tenancy.tenant_deletion_jobs j ON j.id = ms.job_id WHERE j.tenant_id = @t",
             ("t", doomed)));
         Assert.Equal(0L, await Sql.ScalarAsync<long>(Admin,
-            "SELECT count(*) FROM tenancy.tenant_deletion_module_status ms JOIN tenancy.tenant_deletion_jobs j ON j.id = ms.job_id WHERE j.tenant_id = @t AND ms.attempts <> 1",
+            "SELECT count(*) FROM tenancy.tenant_deletion_module_status ms JOIN tenancy.tenant_deletion_jobs j ON j.id = ms.job_id WHERE j.tenant_id = @t AND ms.module = 'publishing' AND ms.attempts <> 1",
             ("t", doomed)));
     }
 
@@ -257,6 +253,7 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         var doomed = await Sql.CreateTenantAsync(Admin);
         await SeedTenantDataAsync(doomed, await CreateUserAsync());
         await RequestDeletionAsync(doomed, DateTimeOffset.UtcNow.AddDays(-31));
+        await worker.RunErasePassAsync(doomed); // publishing
         await worker.RunSupervisorAsync();
         var jobId = await Sql.ScalarAsync<Guid>(Admin, "SELECT id FROM tenancy.tenant_deletion_jobs WHERE tenant_id = @t", ("t", doomed));
 
@@ -269,17 +266,14 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
         Assert.Equal("running", await ModuleStatusAsync(jobId, "identity"));
         Assert.True(await CountAsync("identity.memberships", doomed) > 0);
 
-        // Lease expired: the next delivery reclaims the row and finishes the purge.
+        // Lease expired: the supervisor sends the task again (the first message is gone), and the purge finishes.
         await Sql.ExecuteAsync(Admin,
-            "UPDATE tenancy.tenant_deletion_module_status SET lease_until = now() - interval '1 second' WHERE job_id = @j AND module = 'identity'",
+            "UPDATE tenancy.tenant_deletion_module_status SET lease_until = now() - interval '1 second', next_attempt_at = now() WHERE job_id = @j AND module = 'identity'",
             ("j", jobId));
-        await worker.EnqueuePurgeTaskAsync(doomed, jobId, "identity");
-        await worker.DrainAsync(QueueNames.Tenancy);
-
-        Assert.Equal("done", await ModuleStatusAsync(jobId, "identity"));
+        await worker.RunErasePassAsync(doomed);
         Assert.Equal(0L, await CountAsync("identity.memberships", doomed));
-        await worker.RunSupervisorAsync();
-        Assert.Equal("deleted", await StatusAsync(doomed));
+        await worker.EraseAsync(doomed);
+        Assert.Equal("done", await ModuleStatusAsync(jobId, "identity"));
     }
 
     [Fact]
@@ -358,23 +352,4 @@ public sealed class TenantDeletionSkeletonTests(PostgresFixture db, LocalStackFi
 
     private Task<bool> UserExistsAsync(Guid user) =>
         Sql.ScalarAsync<bool>(Admin, "SELECT EXISTS (SELECT 1 FROM identity.users WHERE id = @u)", ("u", user));
-}
-
-internal static class PurgeTaskExtensions
-{
-    /// <summary>Writes a purge task to the tenancy outbox as the platform role (as the supervisor does) and relays it.</summary>
-    public static async Task EnqueuePurgeTaskAsync(this WorkerHarness worker, Guid tenant, Guid jobId, string module)
-    {
-        var platform = worker.Services.GetService(typeof(MenuX.Infrastructure.Persistence.PlatformDataSource)) as MenuX.Infrastructure.Persistence.PlatformDataSource;
-        var (connection, transaction) = await platform!.BeginAsync();
-        await using (connection)
-        await using (transaction)
-        {
-            await OutboxWriter.WriteAsync(connection, transaction, TenancyOutbox.Schema,
-                new OutboundMessage(QueueNames.Tenancy, TenantDeletionSupervisor.PurgeModuleMessageType, tenant, new PurgeModuleTask(jobId, module)), TestContext.Current.CancellationToken);
-            await transaction.CommitAsync();
-        }
-
-        await worker.RelayUntilSentAsync(tenant);
-    }
 }

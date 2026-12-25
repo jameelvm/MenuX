@@ -2,6 +2,7 @@ using Amazon.S3;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using MenuX.Host.Worker;
+using MenuX.Identity.Infrastructure;
 using MenuX.Infrastructure.Dynamo;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Storage;
@@ -113,6 +114,8 @@ public sealed class WorkerHarness : IAsyncDisposable
             ["Sqs:RetryBaseDelaySeconds"] = "0",
             ["Sqs:VisibilityTimeoutSeconds"] = "30",
             ["TenantDeletion:QuietPeriod"] = "00:00:00",
+            ["TenantDeletion:FirstCheckDelay"] = "00:00:00",
+            ["TenantDeletion:SecondCheckDelay"] = "00:00:00",
         };
         foreach (var (key, value) in Dynamo.DynamoDbFixture.HostSettings.Concat(LocalStackFixture.HostSettings))
         {
@@ -129,6 +132,8 @@ public sealed class WorkerHarness : IAsyncDisposable
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration); // as the host does; module options bind to it
         services.AddMenuXWorker(configuration, runBackgroundServices: false);
+        services.AddSingleton<FakeIdentityProvider>();
+        services.AddSingleton<IIdentityProviderAccounts>(sp => sp.GetRequiredService<FakeIdentityProvider>());
         configure?.Invoke(services);
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
@@ -191,6 +196,29 @@ public sealed class WorkerHarness : IAsyncDisposable
     }
 
     public Task RunSupervisorAsync() => _provider.GetRequiredService<TenantDeletionSupervisor>().RunOnceAsync();
+
+    /// <summary>One supervisor pass and everything it enqueued for <paramref name="tenantId"/>.</summary>
+    public async Task RunErasePassAsync(Guid tenantId)
+    {
+        await RunSupervisorAsync();
+        await RelayUntilSentAsync(tenantId);
+        await DrainAsync(QueueNames.Tenancy);
+    }
+
+    /// <summary>Runs passes until the business is erased: publishing, the other modules, two checks, the end.</summary>
+    public async Task EraseAsync(Guid tenantId)
+    {
+        for (var pass = 0; pass < 10; pass++)
+        {
+            await RunErasePassAsync(tenantId);
+            if (await Sql.ScalarAsync<string>(_admin, "SELECT status FROM tenancy.tenants WHERE id = @t", ("t", tenantId)) == "deleted")
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException($"Tenant {tenantId} was not erased after 10 passes.");
+    }
 
     /// <summary>Writes an outbox message as the application role for <paramref name="tenantId"/>, committed.</summary>
     public async Task<Guid> EnqueueAsync(Guid tenantId, OutboundMessage message)
@@ -283,5 +311,32 @@ public static class Sql
             VALUES (@id, @slug, 'Test Ltd', 'Test', 'restaurant', 'US', 'USD', 'en-US', ARRAY['en-US'], @status, 'us-pilot', 'us-east-1')
             """, ("id", id), ("slug", $"t-{id:N}"), ("status", status));
         return id;
+    }
+}
+
+/// <summary>The identity provider for worker tests: remembers deleted accounts and can fail on demand.</summary>
+public sealed class FakeIdentityProvider : IIdentityProviderAccounts
+{
+    public System.Collections.Concurrent.ConcurrentQueue<string> Deleted { get; } = new();
+
+    /// <summary>Thrown instead of deleting, while set.</summary>
+    public Exception? Failure { get; set; }
+
+    /// <summary>Runs while an account is being deleted, before the provider confirms.</summary>
+    public Func<string, Task>? WhileDeleting { get; set; }
+
+    public async Task DeleteAsync(string issuer, string subject, CancellationToken cancellationToken)
+    {
+        if (WhileDeleting is not null)
+        {
+            await WhileDeleting(subject);
+        }
+
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        Deleted.Enqueue(subject);
     }
 }

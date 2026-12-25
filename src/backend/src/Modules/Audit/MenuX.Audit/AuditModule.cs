@@ -15,11 +15,12 @@ public static class AuditModule
         return services;
     }
 
-    /// <summary>Worker-only services: the audit tenant purge (needs AddMenuXPlatformPersistence).</summary>
+    /// <summary>Worker-only services: the audit tenant purge and platform events (needs AddMenuXPlatformPersistence).</summary>
     public static IServiceCollection AddAuditWorker(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<ITenantDataPurge, AuditTenantPurge>();
+        services.AddSingleton<IPlatformAuditLog, PlatformAuditLog>();
         return services;
     }
 }

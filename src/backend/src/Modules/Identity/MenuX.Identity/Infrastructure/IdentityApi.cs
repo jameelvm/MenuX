@@ -37,6 +37,18 @@ internal sealed class IdentityApi(NpgsqlDataSource dataSource, PostgresUnitOfWor
         await using (connection)
         await using (transaction)
         {
+            // Shared, so that two first logins don't refuse each other; only a deletion of this account does.
+            await using (var free = new NpgsqlCommand($"SELECT pg_try_advisory_xact_lock_shared({IdentityTenantPurge.AccountLockKey})", connection, transaction))
+            {
+                free.Parameters.AddWithValue("i", profile.Issuer);
+                free.Parameters.AddWithValue("s", profile.Subject);
+                if (await free.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
+                {
+                    // The account is being deleted at the identity provider right now: a new user would have no login.
+                    return new ProvisioningResult(ProvisioningOutcome.Disabled, null);
+                }
+            }
+
             await using var insert = new NpgsqlCommand("""
                 INSERT INTO identity.users (id, idp_issuer, idp_subject, email, display_name, status, email_verified_at)
                 VALUES (@id, @iss, @sub, @email, @name, 'active', now())

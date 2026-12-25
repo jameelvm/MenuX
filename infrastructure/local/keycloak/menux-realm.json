@@ -34,9 +34,36 @@
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "https://localhost:54053/signout-callback-oidc##https://localhost:4200/signout-callback-oidc##http://localhost:54054/signout-callback-oidc##https://localhost/signout-callback-oidc"
       }
+    },
+    {
+      "clientId": "menux-worker",
+      "name": "MenuX worker (local): deletes login accounts of erased businesses",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "local-worker-secret-change-me",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "kc-admin-api"
+      ]
     }
   ],
   "users": [
+    {
+      "username": "service-account-menux-worker",
+      "enabled": true,
+      "serviceAccountClientId": "menux-worker",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    },
     {
       "username": "owner.a@example.test",
       "email": "owner.a@example.test",

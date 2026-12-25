@@ -124,6 +124,10 @@ erDiagram
 | status | text CHECK (scheduled, purging, completed, failed, canceled) | |
 | completed_at | timestamptz NULL | |
 
+**retired_slugs** ([D] 2026-12-25, migration 0010): `slug_hash` (SHA-256, PK), `retired_at`. Web addresses of deleted businesses, never issued again; no link to the business. A trigger on `tenants` refuses them like an address in use. The app role has no access.
+
+**identity.account_deletions** ([D] 2026-12-25, migration `identity/0004`): `tenant_id`, `idp_issuer`, `idp_subject`. Login accounts still to be deleted at the identity provider; rows leave when it confirms. Platform role only.
+
 **tenant_deletion_module_status**
 | Column | Type | Notes |
 |--------|------|-------|
@@ -131,7 +135,9 @@ erDiagram
 | module | text | catalog, menus, publishing, media, ai, identity, ... |
 | status | text CHECK (pending, running, verifying, done, failed) | Claimed by the worker that receives the module's SQS task (conditional update + lease; ADR-18) |
 | lease_owner, lease_until | text, timestamptz NULL | Crash recovery: an expired lease can be reclaimed |
-| attempts, next_attempt_at | int, timestamptz | Supervisor retry with backoff; alarm after 3 failures |
+| attempts, next_attempt_at | int, timestamptz | Every claim is counted; when the supervisor sends the next task |
+| failures | int | [D] 2026-12-25 (migration 0010): failures in a row, reset by a run that succeeds; retry with a growing delay, alarm from the third |
+| verify_stage | smallint (0–2) | [D] 2026-12-25 (migration 0010): 0 = first erase not finished, 1 = waiting for the 30-minute check, 2 = waiting for the 24-hour check |
 | verify_after | timestamptz NULL | 30-minute and 24-hour verification passes |
 | checkpoint | jsonb NULL | e.g., TenantIndex `LastEvaluatedKey` per table |
 | items_deleted, objects_deleted | bigint | |
