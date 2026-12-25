@@ -290,6 +290,8 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 | 8e | The five features of D8-5, in several pull requests |
 | 8f | Crash tests at every erase step, the pre-AWS test list (doc 12 §9.5) and every protected test (doc 10 §12.2) |
 
+**Implementation details of slice 8a** (2026-12-25) [D]: `PUT /api/tenant/deletion` with the business name and `DELETE /api/tenant/deletion`. The name must match exactly, capitals and spaces included; only different encodings of the same letter are treated as equal. Asking twice doesn't start the 30 days over; cancelling without a request does nothing. An overdue request can still be cancelled until erasing has started, then the answer is `409 deletion_started`, and the database refuses any way back. An owner limited to some locations can't delete the business. Both steps are in the audit log. `GET /api/tenant` shows `suspended` and the deletion dates. The menus go offline and come back through the existing status event; a database trigger derives `status` from the two dates (migration `tenancy/0009`).
+
 ### 1j. Week-7 decisions: ADR-05 (product owner, 2026-12-22) and the week-7 plan (2026-12-23)
 
 Claude presented three options for the guest app and recommended A; the product owner **approved option A in writing** with the clarifications below. **ADR-05 changes from Proposed to Accepted** (P2 now also for the guest app).

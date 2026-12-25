@@ -5,6 +5,7 @@ using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.Infrastructure.Web;
 using MenuX.Tenancy.Contracts;
+using MenuX.Tenancy.Deletion;
 using MenuX.Tenancy.Domain;
 using MenuX.Tenancy.Infrastructure;
 using Microsoft.AspNetCore.Builder;
@@ -52,6 +53,12 @@ public static partial class TenancyEndpoints
         tenancy.MapPut("/tenant", UpdateTenantAsync).RequirePermission(Permissions.TenantManage)
             .WithName("UpdateTenant").WithSummary("Update the selected tenant's profile")
             .Produces<TenantResponse>().ProducesValidationProblem();
+        tenancy.MapPut("/tenant/deletion", RequestDeletionAsync).RequirePermission(Permissions.TenantDelete).AllowWhileReadOnly()
+            .WithName("RequestTenantDeletion").WithSummary("Request deletion of the business, confirmed by its exact name; its menus go offline and it can be cancelled until erasing starts")
+            .Produces<TenantResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict);
+        tenancy.MapDelete("/tenant/deletion", CancelDeletionAsync).RequirePermission(Permissions.TenantDelete).AllowWhileReadOnly()
+            .WithName("CancelTenantDeletion").WithSummary("Cancel a requested deletion; a suspended business stays suspended")
+            .Produces<TenantResponse>().ProducesProblem(StatusCodes.Status409Conflict);
         tenancy.MapGet("/locations", ListLocationsAsync).RequireTenant()
             .WithName("ListLocations").WithSummary("Locations of the selected tenant (limited to the member's location scope)")
             .Produces<List<LocationResponse>>();
@@ -72,7 +79,13 @@ public static partial class TenancyEndpoints
     public sealed record TenantResponse(
         Guid Id, string Slug, string LegalName, string DisplayName, string BusinessType, string CountryCode,
         string DefaultCurrency, string DefaultLanguage, IReadOnlyList<string> SupportedLanguages, string Status,
-        string PlanKey, string MarketPack, string SubscriptionStatus, DateTimeOffset? TrialEndsAt);
+        string PlanKey, string MarketPack, string SubscriptionStatus, DateTimeOffset? TrialEndsAt, bool Suspended, TenantDeletionDto? Deletion);
+
+    /// <summary>A requested deletion: erasing starts after <c>eraseAfter</c>, until then it can be cancelled.</summary>
+    public sealed record TenantDeletionDto(DateTimeOffset RequestedAt, DateTimeOffset EraseAfter);
+
+    /// <summary>The exact business name, typed by the owner (D8-1).</summary>
+    public sealed record RequestDeletionRequest(string? BusinessName);
 
     public sealed record CreateTenantRequest(
         string? Slug, string? DisplayName, string? LegalName, string? BusinessType, string? CountryCode, IReadOnlyList<string>? SupportedLanguages);
@@ -107,7 +120,7 @@ public static partial class TenancyEndpoints
     /// </summary>
     private static async Task<IResult> CreateTenantAsync(
         CreateTenantRequest request, ITenantContext current, IIdentityApi identity, IServiceScopeFactory scopes,
-        IOptions<TenancyOptions> options, CancellationToken ct)
+        IOptions<TenancyOptions> options, IOptions<TenantDeletionOptions> deletion, CancellationToken ct)
     {
         if (current.UserId is not Guid userId)
         {
@@ -176,17 +189,19 @@ public static partial class TenancyEndpoints
                 new Dictionary<string, string?> { ["slug"] = tenant.Slug, ["marketPack"] = tenant.MarketPack }), ct);
         await scope.ServiceProvider.GetRequiredService<PostgresUnitOfWork>().CommitAsync(ct);
 
-        return Results.Created("/api/tenant", ToResponse(tenant));
+        return Results.Created("/api/tenant", ToResponse(tenant, deletion.Value));
     }
 
-    private static async Task<IResult> GetTenantAsync(TenancyDbContext db, ITenantContext tenant, CancellationToken ct)
+    private static async Task<IResult> GetTenantAsync(
+        TenancyDbContext db, ITenantContext tenant, IOptions<TenantDeletionOptions> deletion, CancellationToken ct)
     {
         var entity = await db.Tenants.SingleOrDefaultAsync(t => t.Id == tenant.TenantId, ct);
-        return entity is null ? Results.NotFound() : Results.Ok(ToResponse(entity));
+        return entity is null ? Results.NotFound() : Results.Ok(ToResponse(entity, deletion.Value));
     }
 
     private static async Task<IResult> UpdateTenantAsync(
-        UpdateTenantRequest request, TenancyDbContext db, ITenantContext tenant, IAuditLog audit, CancellationToken ct)
+        UpdateTenantRequest request, TenancyDbContext db, ITenantContext tenant, IAuditLog audit,
+        IOptions<TenantDeletionOptions> deletion, CancellationToken ct)
     {
         var entity = await db.Tenants.SingleOrDefaultAsync(t => t.Id == tenant.TenantId, ct);
         if (entity is null)
@@ -228,7 +243,107 @@ public static partial class TenancyEndpoints
         entity.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await audit.RecordAsync(new AuditEntry("tenant.updated", "tenant", entity.Id.ToString()), ct);
-        return Results.Ok(ToResponse(entity));
+        return Results.Ok(ToResponse(entity, deletion.Value));
+    }
+
+    // ---------------------------------------------------------------- deletion request (D8-1, D8-4)
+
+    /// <summary>
+    /// Starts the grace period. Works for a suspended business too, whose suspension stays. Asking again changes
+    /// nothing: the 30 days don't start over. The status trigger writes the event that takes the menus offline.
+    /// </summary>
+    private static async Task<IResult> RequestDeletionAsync(
+        RequestDeletionRequest request, TenancyDbContext db, ITenantContext tenant, IAuditLog audit,
+        IOptions<TenantDeletionOptions> deletion, CancellationToken ct)
+    {
+        var (entity, refusal) = await LockForDeletionChangeAsync(db, tenant, ct);
+        if (entity is null)
+        {
+            return refusal!;
+        }
+
+        // The same name typed on another keyboard can be composed differently (é, Arabic marks); nothing else is relaxed.
+        if (request.BusinessName is null
+            || !string.Equals(request.BusinessName.Normalize(), entity.DisplayName.Normalize(), StringComparison.Ordinal))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["businessName"] = ["Type the exact name of the business to confirm."] });
+        }
+
+        if (DeletionStarted(entity) is { } started)
+        {
+            return started;
+        }
+
+        if (entity.Status == TenantStatuses.Pending)
+        {
+            return Problem(StatusCodes.Status409Conflict, "The business isn't active yet.");
+        }
+
+        if (entity.DeletionRequestedAt is null)
+        {
+            entity.DeletionRequestedAt = entity.UpdatedAt = DateTimeOffset.UtcNow;
+            await SaveAndReloadAsync(db, entity, ct);
+            await audit.RecordAsync(new AuditEntry("tenant.deletion_requested", "tenant", entity.Id.ToString(),
+                new Dictionary<string, string?> { ["suspended"] = entity.SuspendedAt is null ? "false" : "true" }), ct);
+        }
+
+        return Results.Ok(ToResponse(entity, deletion.Value));
+    }
+
+    /// <summary>Withdraws the request: back to active, or to suspended if a suspension applies (D8-4).</summary>
+    private static async Task<IResult> CancelDeletionAsync(
+        TenancyDbContext db, ITenantContext tenant, IAuditLog audit, IOptions<TenantDeletionOptions> deletion, CancellationToken ct)
+    {
+        var (entity, refusal) = await LockForDeletionChangeAsync(db, tenant, ct);
+        if (entity is null)
+        {
+            return refusal!;
+        }
+
+        if (DeletionStarted(entity) is { } started)
+        {
+            return started;
+        }
+
+        if (entity.DeletionRequestedAt is not null)
+        {
+            entity.DeletionRequestedAt = null;
+            entity.UpdatedAt = DateTimeOffset.UtcNow;
+            await SaveAndReloadAsync(db, entity, ct);
+            await audit.RecordAsync(new AuditEntry("tenant.deletion_cancelled", "tenant", entity.Id.ToString(),
+                new Dictionary<string, string?> { ["status"] = entity.Status }), ct);
+        }
+
+        return Results.Ok(ToResponse(entity, deletion.Value));
+    }
+
+    /// <summary>
+    /// The business, locked until the request ends, so a request, a cancellation and the start of erasing
+    /// happen one after the other. A member limited to some locations can't decide about the whole business (D5-8).
+    /// </summary>
+    private static async Task<(Tenant? Tenant, IResult? Refusal)> LockForDeletionChangeAsync(
+        TenancyDbContext db, ITenantContext tenant, CancellationToken ct)
+    {
+        if (tenant.LocationScope is not null)
+        {
+            return (null, Problem(StatusCodes.Status403Forbidden, "Only an owner of the whole business can do this."));
+        }
+
+        var id = tenant.TenantId;
+        var entity = await db.Tenants.FromSql($"SELECT * FROM tenancy.tenants WHERE id = {id} FOR UPDATE").SingleOrDefaultAsync(ct);
+        return entity is null ? (null, Results.NotFound()) : (entity, null);
+    }
+
+    private static IResult? DeletionStarted(Tenant tenant) =>
+        tenant.Status is TenantStatuses.Deleting or TenantStatuses.Deleted
+            ? Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The business is already being erased.",
+                extensions: new Dictionary<string, object?> { ["code"] = "deletion_started" })
+            : null;
+
+    private static async Task SaveAndReloadAsync(TenancyDbContext db, Tenant entity, CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        await db.Entry(entity).ReloadAsync(ct); // the status is derived by the database
     }
 
     // ---------------------------------------------------------------- locations
@@ -450,9 +565,10 @@ public static partial class TenancyEndpoints
 
     private static IResult Problem(int status, string title) => Results.Problem(statusCode: status, title: title);
 
-    private static TenantResponse ToResponse(Tenant t) => new(
+    private static TenantResponse ToResponse(Tenant t, TenantDeletionOptions deletion) => new(
         t.Id, t.Slug, t.LegalName, t.DisplayName, t.BusinessType, t.CountryCode, t.DefaultCurrency, t.DefaultLanguage,
-        t.SupportedLanguages, t.Status, t.PlanKey, t.MarketPack, t.SubscriptionStatus, t.TrialEndsAt);
+        t.SupportedLanguages, t.Status, t.PlanKey, t.MarketPack, t.SubscriptionStatus, t.TrialEndsAt,
+        t.SuspendedAt is not null, t.DeletionRequestedAt is { } at ? new TenantDeletionDto(at, at + deletion.GracePeriod) : null);
 
     private static LocationResponse ToResponse(Location l)
     {

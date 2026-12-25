@@ -1,6 +1,8 @@
 using MenuX.Host.Api.Bff;
 using MenuX.Infrastructure.Persistence;
+using MenuX.Infrastructure.Web;
 using MenuX.Tenancy.Contracts;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace MenuX.Host.Api.Tenancy;
 
@@ -31,7 +33,8 @@ public static class ApiPipelineFilters
 
         if (http.Items[TenantResolutionMiddleware.TenantStateItem] is TenantState state)
         {
-            if (ReadOnlyStatuses.Contains(state.Status))
+            var changesStatus = http.GetEndpoint()?.Metadata.GetMetadata<AllowedWhileReadOnly>() is not null;
+            if (ReadOnlyStatuses.Contains(state.Status) && !changesStatus)
             {
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: $"This business is {state.Status.Replace('_', ' ')}; changes are disabled.");
             }
@@ -40,6 +43,14 @@ public static class ApiPipelineFilters
             if (!decision.Allowed)
             {
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: decision.Reason ?? "Not available for this business.");
+            }
+
+            if (changesStatus)
+            {
+                // Committed by the inner filter: this server applies the new status at once, others within 60 s.
+                var result = await next(context);
+                http.RequestServices.GetRequiredService<IMemoryCache>().Remove(("tenant-state", state.TenantId));
+                return result;
             }
         }
 

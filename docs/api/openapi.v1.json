@@ -329,6 +329,166 @@
         ]
       }
     },
+    "/api/tenant/deletion": {
+      "put": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Request deletion of the business, confirmed by its exact name; its menus go offline and it can be cancelled until erasing starts",
+        "description": "Requires permission \u0060tenant.delete\u0060.",
+        "operationId": "RequestTenantDeletion",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060tenant.delete\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Cancel a requested deletion; a suspended business stays suspended",
+        "description": "Requires permission \u0060tenant.delete\u0060.",
+        "operationId": "CancelTenantDeletion",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060tenant.delete\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
     "/api/locations": {
       "get": {
         "tags": [
@@ -7530,6 +7690,20 @@
           }
         }
       },
+      "RequestDeletionRequest": {
+        "required": [
+          "businessName"
+        ],
+        "type": "object",
+        "properties": {
+          "businessName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "RoleResponse": {
         "required": [
           "key",
@@ -7780,6 +7954,23 @@
           }
         }
       },
+      "TenantDeletionDto": {
+        "required": [
+          "requestedAt",
+          "eraseAfter"
+        ],
+        "type": "object",
+        "properties": {
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eraseAfter": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "TenantResponse": {
         "required": [
           "id",
@@ -7795,7 +7986,9 @@
           "planKey",
           "marketPack",
           "subscriptionStatus",
-          "trialEndsAt"
+          "trialEndsAt",
+          "suspended",
+          "deletion"
         ],
         "type": "object",
         "properties": {
@@ -7848,6 +8041,19 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "deletion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TenantDeletionDto"
+              }
+            ]
           }
         }
       },

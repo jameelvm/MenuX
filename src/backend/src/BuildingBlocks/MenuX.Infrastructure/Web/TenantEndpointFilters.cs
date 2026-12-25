@@ -35,6 +35,13 @@ public static class TenantEndpointFilters
                 : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: $"Missing permission '{permission}'.");
         });
 
+    /// <summary>
+    /// The endpoint may change a suspended business or one waiting for deletion, which are otherwise read-only
+    /// (D8-4: requesting and cancelling a deletion). It checks the status itself.
+    /// </summary>
+    public static TBuilder AllowWhileReadOnly<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(new AllowedWhileReadOnly());
+
     /// <summary>True if the membership may act on the location (no scope = all locations).</summary>
     public static bool CanAccessLocation(this ITenantContext tenant, Guid locationId)
     {
@@ -80,3 +87,6 @@ public static class TenantEndpointFilters
 /// Read by the OpenAPI document so the spec shows the header and the 400/403/404 responses.
 /// </summary>
 public sealed record TenantScopedEndpoint(string? Permission);
+
+/// <summary>Endpoint metadata: exempt from the read-only gate for suspended and pending-deletion businesses.</summary>
+public sealed record AllowedWhileReadOnly;
