@@ -73,6 +73,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var bodies = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["PUT /api/tenant"] = new { displayName = "Hijacked" },
+            ["PUT /api/tenant/deletion"] = new { businessName = "Test Bistro" },
             ["POST /api/locations"] = new { slug = "x-loc", name = "X", timezone = "America/New_York" },
             ["PUT /api/locations/{locationId:guid}"] = new { name = "Hijacked" },
             ["PUT /api/members/{membershipId:guid}/roles"] = new { roleKeys = new[] { "editor" } },

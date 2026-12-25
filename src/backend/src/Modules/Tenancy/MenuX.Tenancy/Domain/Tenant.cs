@@ -13,6 +13,15 @@ public sealed class Tenant
     public string DefaultLanguage { get; set; } = "en-US";
     public string[] SupportedLanguages { get; set; } = ["en-US"];
     public string Status { get; set; } = "pending";
+
+    /// <summary>
+    /// Set while a suspension applies, also during a deletion request (D8-4). <see cref="Status"/> is derived from
+    /// this and <see cref="DeletionRequestedAt"/> by a database trigger: reload the entity after changing them.
+    /// </summary>
+    public DateTimeOffset? SuspendedAt { get; set; }
+
+    /// <summary>When the owner requested deletion; the grace period starts here. Null without a request.</summary>
+    public DateTimeOffset? DeletionRequestedAt { get; set; }
     public string PlanKey { get; set; } = "pilot";
     public string MarketPack { get; set; } = "us-pilot";
     public string HomeRegion { get; set; } = "us-east-1";

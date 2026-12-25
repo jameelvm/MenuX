@@ -1,5 +1,6 @@
 using MenuX.Infrastructure.Web;
 using MenuX.Tenancy;
+using MenuX.Tenancy.Deletion;
 using MenuX.Host.Api.Bff;
 using MenuX.Host.Api.Tenancy;
 using MenuX.Host.Api.OpenApi;
@@ -37,6 +38,8 @@ builder.Services.AddMenuXDynamo(builder.Configuration);
 // S3 (LocalStack until the final AWS phase): presigned uploads and upload checks; the worker owns the buckets.
 builder.Services.AddMenuXS3(builder.Configuration);
 builder.Services.Configure<TenancyOptions>(builder.Configuration.GetSection(TenancyOptions.Section));
+// The grace period shown to the owner; the worker applies it. Set the same value for both hosts.
+builder.Services.Configure<TenantDeletionOptions>(builder.Configuration.GetSection(TenantDeletionOptions.Section));
 builder.Services.AddMemoryCache();
 
 builder.Services
