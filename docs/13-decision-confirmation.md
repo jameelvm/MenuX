@@ -259,6 +259,37 @@ Reason (found while planning slice 5e): the catalog event handler finds the affe
 
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
+### 1k. Week-8 decisions (product owner, 2026-12-25)
+
+Claude proposed a plan with five recommendations; the product owner **approved it in writing**, changed the fourth (D8-4) and named the extra step 8e. No accepted ADR changes. The 30-day grace period (L1) and the retention periods (L2) stay provisional until the legal check.
+
+- **D8-1 — Confirming a deletion.** [S] The owner types the exact business name. [D] The API checks the name too, not only the screen. Requesting and cancelling need the existing owner-only permission `tenant.delete`.
+- **D8-2 — Export contents.** [S] One ZIP with the business data as JSON and the original photos. [D] Prepared by the worker, because the API may not list a business's data (doc 09 §4.3). The link works for 24 hours and the file is deleted after 7 days (U13). CSV stays last in the priority order (doc 10 §12.3).
+- **D8-3 — Who can export.** [S] Only the owner, also during the 30 days before a deletion. [D] A new owner-only permission `tenant.export`, because the file contains the names and email addresses of the staff.
+- **D8-4 — Suspension and deletion are independent.** [S] The owner of a suspended business can request deletion. [S] Cancelling a deletion never reactivates a business that was suspended. [S] The suspension takedown stays as it is (D5-13, D5-14, D5-17).
+  - [D] The suspension is stored separately from the deletion request (`suspended_at`, new). `status` stays the one authoritative value that publishing, the takedown and the fence read, and is derived: a business with a deletion request is `pending_deletion`, whether suspended or not; without one it is `suspended` if a suspension is set, otherwise `active`.
+
+    | Before | Action | After |
+    |---|---|---|
+    | active | request deletion, cancel | active |
+    | suspended | request deletion, cancel | **suspended** |
+    | deletion requested | suspend, then cancel the deletion | **suspended** |
+    | suspended, deletion requested | lift the suspension | deletion requested; a later cancel gives active |
+
+  - [D] The menus stay offline in every state except active. "Unpublished changes" is marked only when the business really becomes active again (D6-12). A suspension neither stops nor extends the 30 days. Once erasing has started (`deleting`), nothing can be cancelled.
+  - [D] A suspended or pending business stays read-only; requesting or cancelling a deletion and exporting are the only exceptions. Whether the owner of a suspended business **without** a deletion request can export is not decided (open, before 8c).
+- **D8-5 — Missing MVP-1 features.** [S] Built as a separate step before the final validation: add staff, business suspension controls, a basic menu preview, a printable QR sheet (PDF, FR-QR-03), and the cleanup of old menu versions (D5-5). [S] The AWS phase starts after the final validation, so it moves back (C5). [D] Order: add staff first. Details that need a decision (for example how staff are added and who may suspend) are asked before 8e. Two-step login stays with the AWS login work in week 10.
+- **D8-6 — Order of work and branches.** [S] 8a request and cancel (`week8/deletion-request`) → 8b erase → 8c export → 8d admin screens → 8e missing MVP-1 features → 8f final validation. Documentation on `docs/week8-decisions`. Later branch names are confirmed before each part.
+
+| Part | Content |
+|---|---|
+| 8a | Request and cancel a deletion (API), suspension stored separately, menus offline |
+| 8b | Erase order (public files first), checks after 30 minutes and 24 hours, retries with an alarm after 3 failures, login accounts without another business, the platform audit record |
+| 8c | Export in the background, download link, removal after 7 days |
+| 8d | "Export data" and "Delete business" screens, English and Arabic |
+| 8e | The five features of D8-5, in several pull requests |
+| 8f | Crash tests at every erase step, the pre-AWS test list (doc 12 §9.5) and every protected test (doc 10 §12.2) |
+
 ### 1j. Week-7 decisions: ADR-05 (product owner, 2026-12-22) and the week-7 plan (2026-12-23)
 
 Claude presented three options for the guest app and recommended A; the product owner **approved option A in writing** with the clarifications below. **ADR-05 changes from Proposed to Accepted** (P2 now also for the guest app).
