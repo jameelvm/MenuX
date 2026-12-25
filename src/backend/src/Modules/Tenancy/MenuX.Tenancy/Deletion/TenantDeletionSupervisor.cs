@@ -149,6 +149,40 @@ public sealed partial class TenantDeletionSupervisor(
 
     private async Task FinalizeCompletedJobsAsync(CancellationToken cancellationToken)
     {
+        var jobs = new List<Guid>();
+        await using (var select = platform.DataSource.CreateCommand(
+            """
+            SELECT j.id FROM tenancy.tenant_deletion_jobs j
+            WHERE j.status = 'purging'
+              AND NOT EXISTS (SELECT 1 FROM tenancy.tenant_deletion_module_status ms WHERE ms.job_id = j.id AND ms.status <> 'done')
+            """))
+        {
+            await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                jobs.Add(reader.GetGuid(0));
+            }
+        }
+
+        foreach (var job in jobs)
+        {
+            try
+            {
+                await FinalizeJobAsync(job, cancellationToken).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // One business that can't be finished must not hold up the others; the next pass retries it.
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                MenuXTelemetry.PurgeModulesFailing.Add(1, new KeyValuePair<string, object?>(MenuXTelemetry.Keys.Module, "finalize"));
+                LogFinalizeFailed(logger, e, job);
+            }
+        }
+    }
+
+    /// <summary>One transaction per business.</summary>
+    private async Task FinalizeJobAsync(Guid job, CancellationToken cancellationToken)
+    {
         var (connection, transaction) = await platform.BeginAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         await using (transaction.ConfigureAwait(false))
@@ -159,12 +193,13 @@ public sealed partial class TenantDeletionSupervisor(
                 SELECT j.id, j.tenant_id, j.requested_at,
                        (SELECT coalesce(sum(ms.items_deleted), 0)::bigint FROM tenancy.tenant_deletion_module_status ms WHERE ms.job_id = j.id)
                 FROM tenancy.tenant_deletion_jobs j
-                WHERE j.status = 'purging'
+                WHERE j.id = @job AND j.status = 'purging'
                   AND NOT EXISTS (SELECT 1 FROM tenancy.tenant_deletion_module_status ms
                                   WHERE ms.job_id = j.id AND ms.status <> 'done')
                 FOR UPDATE OF j SKIP LOCKED
                 """, connection, transaction))
             {
+                select.Parameters.AddWithValue("job", job);
                 await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
@@ -183,6 +218,7 @@ public sealed partial class TenantDeletionSupervisor(
 
                 // The tenant row stays as status 'deleted' (doc 08 §4.1) without names, because a business name can be a
                 // person's name. Its web address is retired as a hash, so no other business gets it. Sent outbox rows of the tenant are removed.
+                // The new address contains ':', which no business can choose, so nobody can take it first and block this update.
                 // [D] So are its status events (D5-7), including the 'deleted' one the status trigger writes in this
                 // transaction, and its location and profile events (D6-14): their consumers have nothing left to rebuild.
                 await using var finalize = new NpgsqlCommand(
@@ -191,7 +227,7 @@ public sealed partial class TenantDeletionSupervisor(
                     INSERT INTO tenancy.retired_slugs (slug_hash)
                         SELECT tenancy.slug_hash(slug::text) FROM tenancy.tenants WHERE id = @tenant AND status = 'deleting'
                         ON CONFLICT DO NOTHING;
-                    UPDATE tenancy.tenants SET status = 'deleted', slug = 'deleted-' || id, legal_name = '', display_name = '',
+                    UPDATE tenancy.tenants SET status = 'deleted', slug = 'deleted:' || id, legal_name = '', display_name = '',
                         suspended_reason = NULL, created_by = NULL, updated_at = now(), row_version = row_version + 1
                         WHERE id = @tenant AND status = 'deleting';
                     DELETE FROM tenancy.outbox WHERE tenant_id = @tenant
@@ -214,6 +250,9 @@ public sealed partial class TenantDeletionSupervisor(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Tenant deletion job {JobId} completed; tenant {TenantId} is deleted")]
     private static partial void LogJobCompleted(ILogger logger, Guid jobId, Guid tenantId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Tenant deletion job {JobId} could not be finished; the next pass tries again")]
+    private static partial void LogFinalizeFailed(ILogger logger, Exception exception, Guid jobId);
 }
 
 /// <summary>Runs the supervisor on its interval in the worker.</summary>

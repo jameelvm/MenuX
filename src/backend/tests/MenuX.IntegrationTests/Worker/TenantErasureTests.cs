@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MenuX.Identity.Contracts;
 using MenuX.Identity.Infrastructure;
 using MenuX.Infrastructure.Messaging;
 using MenuX.IntegrationTests.Api;
@@ -182,7 +183,7 @@ public sealed class TenantErasureTests(PostgresFixture db, LocalStackFixture loc
         await worker.EraseAsync(tenant);
         await worker.RunSupervisorAsync();
 
-        Assert.Equal($"deleted-{tenant}||", await Sql.ScalarAsync<string>(Admin,
+        Assert.Equal($"deleted:{tenant}||", await Sql.ScalarAsync<string>(Admin,
             "SELECT concat_ws('|', slug, legal_name, display_name) FROM tenancy.tenants WHERE id = @t AND created_by IS NULL", ("t", tenant)));
         Assert.Equal(0L, await Sql.ScalarAsync<long>(Admin, "SELECT count(*) FROM audit.audit_events WHERE tenant_id = @t", ("t", tenant)));
         var metadata = await Sql.ScalarAsync<string>(Admin, // fails if there is none, and the count checks for a second one
@@ -197,6 +198,66 @@ public sealed class TenantErasureTests(PostgresFixture db, LocalStackFixture loc
             body: new { slug, displayName = "Copy", businessType = "restaurant", countryCode = "US" });
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
         await other.CreateTenantAsync();
+    }
+
+    [Fact]
+    public async Task Signing_in_during_the_erase_never_loses_an_account_that_is_in_use()
+    {
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
+        var provider = worker.Services.GetRequiredService<FakeIdentityProvider>();
+        var tenant = await CreateDoomedAsync();
+        var people = new[] { await AddMemberAsync(await CreateUserAsync(), tenant), await AddMemberAsync(await CreateUserAsync(), tenant) };
+
+        // While the first account is being deleted, both people sign in.
+        var outcomes = new Dictionary<string, ProvisioningOutcome>();
+        provider.WhileDeleting = async _ =>
+        {
+            provider.WhileDeleting = null;
+            foreach (var subject in people)
+            {
+                using var scope = _api.Services.CreateScope();
+                var result = await scope.ServiceProvider.GetRequiredService<IIdentityApi>().EnsureUserAsync(
+                    new FirstLoginProfile("https://test.idp", subject, $"{subject}@again.example.test", EmailVerified: true, "Back again"), Ct);
+                outcomes[subject] = result.Outcome;
+            }
+        };
+        await worker.EraseAsync(tenant);
+
+        // The account being deleted gets no new user; the other person is back, so their account stays.
+        var deleted = Assert.Single(provider.Deleted);
+        Assert.Equal(ProvisioningOutcome.Disabled, outcomes[deleted]);
+        Assert.Equal(ProvisioningOutcome.Created, outcomes[people.Single(p => p != deleted)]);
+    }
+
+    [Fact]
+    public async Task Nobody_can_block_a_deletion_by_registering_the_address_it_will_get()
+    {
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
+        var tenant = await CreateDoomedAsync();
+        using var other = await _api.SignInAsync("squatter");
+        await other.CreateTenantAsync($"deleted-{tenant}"); // a valid address
+        var refused = await other.SendAsync(HttpMethod.Post, "/api/tenants",
+            body: new { slug = $"deleted:{tenant}", displayName = "Copy", businessType = "restaurant", countryCode = "US" });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        await worker.EraseAsync(tenant);
+    }
+
+    [Fact]
+    public async Task A_deletion_that_cannot_finish_does_not_hold_up_the_others()
+    {
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
+        var (stuck, fine) = (await CreateDoomedAsync(), await CreateDoomedAsync());
+        var blocker = await Sql.CreateTenantAsync(Admin);
+        await Sql.ExecuteAsync(Admin, "UPDATE tenancy.tenants SET slug = 'deleted:' || @s WHERE id = @t", ("s", stuck.ToString()), ("t", blocker));
+        for (var pass = 0; pass < 6; pass++)
+        {
+            await worker.RunErasePassAsync(stuck);
+            await worker.RunErasePassAsync(fine);
+        }
+
+        Assert.Equal(("deleting", "deleted"), (await StatusAsync(stuck), await StatusAsync(fine)));
+        await Sql.ExecuteAsync(Admin, "UPDATE tenancy.tenants SET slug = @s WHERE id = @t", ("s", $"free-{blocker:N}"), ("t", blocker));
+        await worker.EraseAsync(stuck);
     }
 
     [Fact]

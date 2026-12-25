@@ -13,6 +13,9 @@ namespace MenuX.Identity.Infrastructure;
 /// </summary>
 internal sealed class IdentityTenantPurge(PlatformDataSource platform, IIdentityProviderAccounts accounts) : ITenantDataPurge
 {
+    /// <summary>SQL for the advisory lock of one login account (parameters <c>i</c> = issuer, <c>s</c> = subject).</summary>
+    internal const string AccountLockKey = "hashtextextended('menux.account:' || @i || ' ' || @s, 0)";
+
     public string ModuleKey => "identity";
 
     public async Task<long> PurgeAsync(Guid tenantId, CancellationToken cancellationToken) =>
@@ -21,39 +24,63 @@ internal sealed class IdentityTenantPurge(PlatformDataSource platform, IIdentity
 
     private async Task<long> DeleteAccountsAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        // Someone who signed in again since then has a new MenuX user: their account stays.
-        const string select = """
-            SELECT d.idp_issuer, d.idp_subject,
-                   EXISTS (SELECT 1 FROM identity.users u WHERE u.idp_issuer = d.idp_issuer AND u.idp_subject = d.idp_subject)
-            FROM identity.account_deletions d WHERE d.tenant_id = @t
-            """;
-        var listed = new List<(string Issuer, string Subject, bool InUse)>();
-        await using (var command = platform.DataSource.CreateCommand(select))
+        var listed = new List<(string Issuer, string Subject)>();
+        await using (var command = platform.DataSource.CreateCommand("SELECT idp_issuer, idp_subject FROM identity.account_deletions WHERE tenant_id = @t"))
         {
             command.Parameters.AddWithValue("t", tenantId);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                listed.Add((reader.GetString(0), reader.GetString(1), reader.GetBoolean(2)));
+                listed.Add((reader.GetString(0), reader.GetString(1)));
             }
         }
 
-        foreach (var (issuer, subject, inUse) in listed)
+        foreach (var (issuer, subject) in listed)
         {
-            if (!inUse)
+            await DeleteAccountAsync(tenantId, issuer, subject, cancellationToken).ConfigureAwait(false);
+        }
+
+        return listed.Count;
+    }
+
+    /// <summary>
+    /// One account, under a lock that the first login of the same account also needs (<see cref="AccountLockKey"/>): nobody
+    /// can become a user between the check and the provider's answer. The provider call is limited to seconds.
+    /// </summary>
+    private async Task DeleteAccountAsync(Guid tenantId, string issuer, string subject, CancellationToken cancellationToken)
+    {
+        var (connection, transaction) = await platform.BeginAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        await using (transaction.ConfigureAwait(false))
+        {
+            await using (var wait = new NpgsqlCommand($"SELECT pg_advisory_xact_lock({AccountLockKey})", connection, transaction))
             {
-                await accounts.DeleteAsync(issuer, subject, cancellationToken).ConfigureAwait(false);
+                wait.Parameters.AddWithValue("i", issuer);
+                wait.Parameters.AddWithValue("s", subject);
+                await wait.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await using var done = platform.DataSource.CreateCommand(
-                "DELETE FROM identity.account_deletions WHERE tenant_id = @t AND idp_issuer = @i AND idp_subject = @s");
+            // Its own statement after the lock, so it sees a login that just committed. Someone who signed in again has a
+            // new MenuX user: their account stays.
+            await using (var check = new NpgsqlCommand(
+                "SELECT EXISTS (SELECT 1 FROM identity.users WHERE idp_issuer = @i AND idp_subject = @s)", connection, transaction))
+            {
+                check.Parameters.AddWithValue("i", issuer);
+                check.Parameters.AddWithValue("s", subject);
+                if (await check.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is false)
+                {
+                    await accounts.DeleteAsync(issuer, subject, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            await using var done = new NpgsqlCommand(
+                "DELETE FROM identity.account_deletions WHERE tenant_id = @t AND idp_issuer = @i AND idp_subject = @s", connection, transaction);
             done.Parameters.AddWithValue("t", tenantId);
             done.Parameters.AddWithValue("i", issuer);
             done.Parameters.AddWithValue("s", subject);
             await done.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        return listed.Count;
     }
 
     private async Task<long> PurgeRowsAsync(Guid tenantId, CancellationToken cancellationToken)

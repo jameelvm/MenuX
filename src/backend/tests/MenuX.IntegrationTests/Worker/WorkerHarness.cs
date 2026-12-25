@@ -322,14 +322,21 @@ public sealed class FakeIdentityProvider : IIdentityProviderAccounts
     /// <summary>Thrown instead of deleting, while set.</summary>
     public Exception? Failure { get; set; }
 
-    public Task DeleteAsync(string issuer, string subject, CancellationToken cancellationToken)
+    /// <summary>Runs while an account is being deleted, before the provider confirms.</summary>
+    public Func<string, Task>? WhileDeleting { get; set; }
+
+    public async Task DeleteAsync(string issuer, string subject, CancellationToken cancellationToken)
     {
+        if (WhileDeleting is not null)
+        {
+            await WhileDeleting(subject);
+        }
+
         if (Failure is not null)
         {
             throw Failure;
         }
 
         Deleted.Enqueue(subject);
-        return Task.CompletedTask;
     }
 }
