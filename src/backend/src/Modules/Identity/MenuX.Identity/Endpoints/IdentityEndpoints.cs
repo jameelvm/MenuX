@@ -39,10 +39,14 @@ public static class IdentityEndpoints
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status409Conflict);
         identity.MapInvitationEndpoints();
         identity.MapMyInvitationEndpoints();
+        identity.MapGet("/platform/access", () => Results.NoContent()).RequireSuperAdmin()
+            .WithName("CheckSuperAdminAccess").WithSummary("204 for a Super Admin, 404 for everybody else")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound);
         return api;
     }
 
-    public sealed record MeResponse(Guid Id, string Email, string DisplayName);
+    /// <summary><see cref="SuperAdmin"/> is only for display; every Super Admin endpoint checks again.</summary>
+    public sealed record MeResponse(Guid Id, string Email, string DisplayName, bool SuperAdmin);
 
     /// <summary>What the screens show or hide; every endpoint checks again. No <see cref="Locations"/> = the whole business.</summary>
     public sealed record AccessResponse(IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions, IReadOnlyList<AccessLocation> Locations);
@@ -61,11 +65,11 @@ public static class IdentityEndpoints
     private static async Task<IResult> GetMeAsync(ITenantContext tenant, PostgresUnitOfWork uow, CancellationToken ct)
     {
         var (connection, transaction) = uow.GetOrStart();
-        await using var command = new NpgsqlCommand("SELECT id, email, display_name FROM identity.users WHERE id = @u", connection, transaction);
+        await using var command = new NpgsqlCommand("SELECT id, email, display_name, identity.is_platform_admin() FROM identity.users WHERE id = @u", connection, transaction);
         command.Parameters.AddWithValue("u", tenant.UserId ?? Guid.Empty);
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct)
-            ? Results.Ok(new MeResponse(reader.GetGuid(0), reader.GetString(1), reader.GetString(2)))
+            ? Results.Ok(new MeResponse(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3)))
             : Results.NotFound();
     }
 

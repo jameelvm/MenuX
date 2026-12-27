@@ -7,7 +7,7 @@ namespace MenuX.Identity.Infrastructure;
 /// <summary>
 /// Identity purge (doc 07 §7.3 step 4.5, TI-12): removes the tenant's invitations, memberships, their roles and
 /// location scopes, and the tenant's custom roles; deletes a user only if no other membership remains
-/// (a multi-tenant user keeps their account). One transaction, platform role, no outbox writes. The same
+/// (a multi-tenant user keeps their account), and never a Super Admin (D8-7). One transaction, platform role, no outbox writes. The same
 /// transaction lists the removed users' login accounts; they are deleted at the identity provider afterwards and
 /// taken off the list only when it confirms, so a crash or an outage never leaves an account behind unnoticed.
 /// </summary>
@@ -126,6 +126,7 @@ internal sealed class IdentityTenantPurge(PlatformDataSource platform, IIdentity
                         DELETE FROM identity.users u
                         WHERE u.id = ANY (@ids)
                           AND NOT EXISTS (SELECT 1 FROM identity.memberships m WHERE m.user_id = u.id)
+                          AND NOT EXISTS (SELECT 1 FROM identity.platform_admins a WHERE a.user_id = u.id)
                         RETURNING u.idp_issuer, u.idp_subject)
                     INSERT INTO identity.account_deletions (tenant_id, idp_issuer, idp_subject)
                     SELECT @t, idp_issuer, idp_subject FROM removed

@@ -101,6 +101,16 @@ describe('Shell for a role', () => {
     expect(account).toContain('Only Downtown');
   });
 
+  it('marks a Super Admin in the account menu, and nobody else', async () => {
+    await show('owner', [], []);
+    root.querySelector<HTMLButtonElement>('.avatar')!.click();
+    detect();
+    expect(root.querySelector('#account-menu')!.textContent).not.toContain('Super Admin');
+    TestBed.inject(Session).me.update((me) => ({ ...me!, superAdmin: true }));
+    detect();
+    expect(root.querySelector('#account-menu')!.textContent).toContain('Super Admin');
+  });
+
   it('has the same pages, the role and sign out behind the menu button', async () => {
     await show('owner', ['member.manage', 'tenant.export'], []);
     expect(root.querySelector('.business-state a')).not.toBeNull();

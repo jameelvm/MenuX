@@ -1986,6 +1986,41 @@
         ]
       }
     },
+    "/api/platform/access": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "204 for a Super Admin, 404 for everybody else",
+        "operationId": "CheckSuperAdminAccess",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/audit": {
       "get": {
         "tags": [
@@ -7886,7 +7921,8 @@
         "required": [
           "id",
           "email",
-          "displayName"
+          "displayName",
+          "superAdmin"
         ],
         "type": "object",
         "properties": {
@@ -7899,6 +7935,9 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "superAdmin": {
+            "type": "boolean"
           }
         }
       },

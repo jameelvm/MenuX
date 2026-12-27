@@ -8,6 +8,8 @@ export interface Me {
   readonly id: string;
   readonly email: string;
   readonly displayName: string;
+  /** Only for display; the API checks every Super Admin address itself. */
+  readonly superAdmin?: boolean;
 }
 
 /** `signed-in`; `signed-out`; `no-account` (signed in at the identity provider, no active MenuX user); `unavailable` (API down). */
