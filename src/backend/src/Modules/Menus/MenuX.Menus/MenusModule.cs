@@ -43,6 +43,14 @@ public static class MenusModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddDynamoTenantPurge(PurgeModuleKey, MenusTable.Name);
+
+        // LOCMENU repeats the locations of a menu; META and REACTIVATION are bookkeeping.
+        services.AddDynamoTenantExport(PurgeModuleKey, MenusTable.Name, new DynamoExportMap(
+            new Dictionary<string, string> { ["MENU"] = "menus", ["SEC"] = "sections", ["PLC"] = "placedItems" }, ["META", "LOCMENU", "REACTIVATION", "OUTBOX"])
+        {
+            HiddenAttributes = MenuStore.CounterAttributes,
+            AddFromKey = DynamoExportMap.AddMenuId,
+        });
         services.AddOptions<CatalogCoverageOptions>().BindConfiguration(CatalogCoverageOptions.Section);
         services.AddScoped<CatalogChangeHandler>();
         services.AddMessageHandler<CatalogEventsHandler>(QueueNames.Events, CatalogEvents.ItemChanged);

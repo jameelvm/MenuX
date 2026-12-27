@@ -55,6 +55,9 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
                 headers: new Dictionary<string, string> { ["Idempotency-Key"] = "harness-qr-a" }))
             .Content.ReadFromJsonAsync<MenuX.Publishing.Endpoints.QrCodeResponse>(TestContext.Current.CancellationToken))!.Code;
 
+        var exportA = (await (await ownerA.SendAsync(HttpMethod.Post, "/api/tenant/exports", tenantA))
+            .Content.ReadFromJsonAsync<MenuX.Tenancy.Endpoints.TenantExportResponse>(TestContext.Current.CancellationToken))!.Id;
+
         // Tenant A's resources, by route parameter name.
         var samples = new Dictionary<string, object>(StringComparer.Ordinal)
         {
@@ -67,6 +70,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["menuId"] = menuA,
             ["sectionId"] = sectionA,
             ["jobId"] = jobA,
+            ["exportId"] = exportA,
         };
 
         // Minimal valid bodies, so a 404 can't be masked by a 400.

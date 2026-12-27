@@ -51,6 +51,7 @@ public sealed class LocalStackFixture : IAsyncLifetime
         // Tests reach the LocalStack container directly, not through the admin dev-server proxy that
         // appsettings.Development.json points at.
         ["Media:UploadBaseUrl"] = string.Empty,
+        ["TenantExport:DownloadBaseUrl"] = string.Empty,
         ["Media:PublicBaseUrl"] = $"{Current.ServiceUrl}/{BucketPrefix}-{MenuX.Media.Infrastructure.MediaTable.Bucket}",
     };
 
@@ -62,6 +63,7 @@ public sealed class LocalStackFixture : IAsyncLifetime
         var registry = new S3BucketRegistry();
         registry.Add(MenuX.Media.Infrastructure.MediaTable.Bucket);
         registry.Add(MenuX.Publishing.Infrastructure.PublishingTable.PublicDataBucket);
+        registry.Add(MenuX.Tenancy.Export.TenantExportFiles.Bucket);
         await S3BucketProvisioner.EnsureBucketsAsync(S3, S3Options, registry);
     }
 

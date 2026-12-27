@@ -94,22 +94,7 @@ public sealed class MediaService(
     /// Swaps the scheme and host of a presigned URL for <paramref name="baseUrl"/> (local dev proxy), keeping the
     /// signed path and query exactly as presigned. An empty base URL returns the URL unchanged.
     /// </summary>
-    public static string BrowserUploadUrl(string presignedUrl, string baseUrl)
-    {
-        if (string.IsNullOrEmpty(baseUrl))
-        {
-            return presignedUrl;
-        }
-
-        var schemeEnd = presignedUrl.IndexOf("://", StringComparison.Ordinal);
-        var pathStart = schemeEnd < 0 ? -1 : presignedUrl.IndexOf('/', schemeEnd + 3);
-        if (pathStart < 0)
-        {
-            throw new InvalidOperationException("Unexpected presigned URL format.");
-        }
-
-        return baseUrl.TrimEnd('/') + presignedUrl[pathStart..];
-    }
+    public static string BrowserUploadUrl(string presignedUrl, string baseUrl) => S3Presigner.ForBrowser(presignedUrl, baseUrl);
 
     /// <summary>
     /// Confirms an upload. Idempotent: confirming again (retry, double click, two tabs) returns the asset

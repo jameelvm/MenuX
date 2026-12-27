@@ -1,5 +1,6 @@
 using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Dynamo;
+using MenuX.Infrastructure.Export;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Reconciliation;
 using MenuX.Infrastructure.Storage;
@@ -76,6 +77,7 @@ public static class PublishingModule
         services.AddWorkerCommand<RebuildPublicFilesCommand>();
         services.AddWorkerCommand<RestoreSnapshotsCommand>();
         services.AddSingleton<ITenantDataPurge, PublishingTenantPurge>();
+        services.AddSingleton<ITenantDataExport, PublishingTenantExport>();
         return services;
     }
 }

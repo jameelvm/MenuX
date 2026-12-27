@@ -279,3 +279,4 @@ AI menu import (ADR-15, still the first AI capability, behind human review) and 
 | A7 | Cognito token contract tests against real Cognito | Week 10 |
 | A8 | Restore drills and projection rebuild in AWS | Week 12 |
 | A9 | `me-central-1` account-level checks (opt-in region, RDS versions there) | Before the pilot environment (ADR-17) |
+| A10 | Export download links (D8-2): a link signed with an ECS task role ends when the role's temporary credentials do, which is sooner than 24 hours. Choose how the 24 hours are kept, for example a CloudFront signed URL. Also an S3 lifecycle rule on the `exports` bucket as backstop for the 7 days, and enough task disk space for large exports | Before the first test of the export in AWS |

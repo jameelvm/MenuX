@@ -1,6 +1,7 @@
 using MenuX.Identity.Contracts;
 using MenuX.Identity.Infrastructure;
 using MenuX.Infrastructure.Deletion;
+using MenuX.Infrastructure.Export;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,6 +25,7 @@ public static class IdentityModule
         services.Configure<IdentityProviderOptions>(configuration.GetSection(IdentityProviderOptions.Section));
         services.AddHttpClient<IIdentityProviderAccounts, KeycloakAccounts>(http => http.Timeout = TimeSpan.FromSeconds(15));
         services.AddSingleton<ITenantDataPurge, IdentityTenantPurge>();
+        services.AddSingleton<ITenantDataExport, IdentityTenantExport>();
         return services;
     }
 }

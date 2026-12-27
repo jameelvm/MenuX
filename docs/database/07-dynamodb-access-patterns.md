@@ -334,7 +334,7 @@ sequenceDiagram
 Permissions: purging runs under a dedicated purge-worker role (TenantIndex query, delete items, S3 version deletes, IdP admin). The API role can't query the TenantIndex (doc 09 §4.3).
 
 ### 7.4 Export and orphan audit
-- **Export:** TenantIndex enumeration + `BatchGetItem` (or direct partition queries) → one ZIP with JSON and the original photos (D8-2; CSV is flex scope) in `t/{tenantId}/exports/` → presigned link valid 24 h; object deleted after 7 days.
+- **Export:** TenantIndex enumeration + `BatchGetItem` (or direct partition queries) → one ZIP with JSON and the original photos (D8-2; CSV is flex scope) in `t/{tenantId}/exports/` → presigned link valid 24 h; object deleted after 7 days. Built in slice 8c: each module registers an `ITenantDataExport` next to its purge and lists every kind of item as exported or internal; an unlisted kind is exported under `other`. Details: doc 13 §1k.
 - **Monthly orphan audit:** DynamoDB export to S3 → Athena: `TENANT_PK` values without an active or pending tenant in PostgreSQL, plus untagged items → alarm. The export files themselves expire within 7 days.
 
 ### 7.5 Required tests (protected, doc 10 §12.2)

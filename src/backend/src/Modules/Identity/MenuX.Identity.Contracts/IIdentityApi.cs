@@ -54,6 +54,7 @@ public static class Permissions
 {
     public const string TenantManage = "tenant.manage";
     public const string TenantDelete = "tenant.delete";
+    public const string TenantExport = "tenant.export";
     public const string MemberManage = "member.manage";
     public const string LocationManage = "location.manage";
     public const string AuditRead = "audit.read";
