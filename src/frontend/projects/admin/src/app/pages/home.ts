@@ -1,13 +1,34 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Access } from '../core/access';
 import { BusinessStore } from '../core/business';
 import { TranslatePipe } from '../core/i18n';
+import { MyInvitations } from '../core/my-invitations';
 import { Session } from '../core/session';
+import { Icon } from '../shared/icon';
+import { WaitingInvitations } from './staff/waiting-invitations';
+
+const DATA_LINKS = [
+  {
+    path: '/export-data',
+    title: 'export.title',
+    text: 'home.data.export',
+    danger: false,
+    needs: 'tenant.export',
+  },
+  {
+    path: '/delete-business',
+    title: 'delete.title',
+    text: 'home.data.delete',
+    danger: true,
+    needs: 'tenant.delete',
+  },
+] as const;
 
 /** Start page for the selected business: its market settings and entry points to the main areas. */
 @Component({
   selector: 'adm-home',
-  imports: [TranslatePipe, RouterLink],
+  imports: [TranslatePipe, RouterLink, WaitingInvitations, Icon],
   template: `
     @if (businesses.current(); as business) {
       <div class="page-header">
@@ -21,6 +42,7 @@ import { Session } from '../core/session';
       </div>
 
       <div class="stack">
+        <adm-waiting-invitations />
         <section class="card" aria-labelledby="details-title">
           <div class="card-header">
             <h2 id="details-title">{{ 'home.details' | t }}</h2>
@@ -46,21 +68,7 @@ import { Session } from '../core/session';
           <div class="grid-tiles">
             @for (tile of tiles; track tile.path) {
               <a class="tile" [routerLink]="tile.path">
-                <span class="tile-icon" aria-hidden="true">
-                  <svg
-                    class="icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    @for (d of tile.icon; track $index) {
-                      <path [attr.d]="d" />
-                    }
-                  </svg>
-                </span>
+                <span class="tile-icon"><adm-icon [name]="tile.icon" /></span>
                 <h3>{{ tile.title | t }}</h3>
                 <p class="muted">{{ tile.text | t }}</p>
                 <span class="tile-cta">
@@ -84,75 +92,81 @@ import { Session } from '../core/session';
           </div>
         </section>
 
-        <section class="stack" aria-labelledby="data-title">
-          <h2 id="data-title">{{ 'home.data' | t }}</h2>
-          <ul class="item-list">
-            @for (link of dataLinks; track link.path) {
-              <li>
-                <a class="item-row" [routerLink]="link.path">
-                  <span class="item-text">
-                    <span class="item-name" [class.danger-text]="link.danger">{{
-                      link.title | t
-                    }}</span>
-                    <span class="item-meta">{{ link.text | t }}</span>
-                  </span>
-                  <svg
-                    class="icon icon-directional item-chevron"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M9 6l6 6-6 6" />
-                  </svg>
-                </a>
-              </li>
-            }
-          </ul>
-        </section>
+        @if (dataLinks().length > 0) {
+          <section class="stack" aria-labelledby="data-title">
+            <h2 id="data-title">{{ 'home.data' | t }}</h2>
+            <ul class="item-list">
+              @for (link of dataLinks(); track link.path) {
+                <li>
+                  <a class="item-row" [routerLink]="link.path">
+                    <span class="item-text">
+                      <span class="item-name" [class.danger-text]="link.danger">{{
+                        link.title | t
+                      }}</span>
+                      <span class="item-meta">{{ link.text | t }}</span>
+                    </span>
+                    <svg
+                      class="icon icon-directional item-chevron"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </a>
+                </li>
+              }
+            </ul>
+          </section>
+        }
       </div>
     }
   `,
 })
-export class Home {
+export class Home implements OnInit {
   protected readonly businesses = inject(BusinessStore);
   protected readonly session = inject(Session);
 
-  protected readonly dataLinks = [
-    { path: '/export-data', title: 'export.title', text: 'home.data.export', danger: false },
-    { path: '/delete-business', title: 'delete.title', text: 'home.data.delete', danger: true },
-  ] as const;
+  private readonly access = inject(Access);
+  private readonly invitations = inject(MyInvitations);
+
+  ngOnInit(): Promise<void> {
+    return this.invitations.load();
+  }
+
+  /** Only for someone who may use them: an owner of the whole business. */
+  protected readonly dataLinks = computed(() =>
+    DATA_LINKS.filter((link) => this.access.canEverywhere(link.needs)),
+  );
 
   protected readonly tiles = [
     {
       path: '/menus',
       title: 'nav.menus',
       text: 'home.tile.menus',
-      icon: ['M4 5h16', 'M4 12h16', 'M4 19h10'],
+      icon: 'menus',
     },
     {
       path: '/catalog',
       title: 'nav.catalog',
       text: 'home.tile.catalog',
-      icon: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
+      icon: 'catalog',
     },
     {
       path: '/modifier-groups',
       title: 'nav.modifierGroups',
       text: 'home.tile.modifierGroups',
-      icon: ['M4 7h10', 'M18 7h2', 'M4 17h2', 'M10 17h10', 'M16 5v4', 'M8 15v4'],
+      icon: 'modifierGroups',
     },
     {
       path: '/locations',
       title: 'nav.locations',
       text: 'home.tile.locations',
-      icon: [
-        'M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z',
-        'M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
-      ],
+      icon: 'locations',
     },
   ] as const;
 }

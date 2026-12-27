@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import en from '../../../public/i18n/en.json';
 import { BusinessStore, BusinessSummary } from '../core/business';
 import { I18n } from '../core/i18n';
+import { MyInvitation, StaffApi } from '../core/staff';
 import { BusinessPicker } from './business-picker';
 
 const business = (n: number): BusinessSummary => ({
@@ -23,13 +24,17 @@ describe('BusinessPicker', () => {
   const title = () => element().querySelector('h1')!.textContent!.trim();
   const createButton = () => element().querySelector<HTMLButtonElement>('.page-header button')!;
 
-  async function show(count: number): Promise<void> {
+  async function show(count: number, invitations: MyInvitation[] = []): Promise<void> {
     const list = Array.from({ length: count }, (_, i) => business(i + 1));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: StaffApi,
+          useValue: { mine: async () => ({ kind: 'done', value: invitations }) },
+        },
         {
           provide: BusinessStore,
           useValue: {
@@ -75,6 +80,18 @@ describe('BusinessPicker', () => {
     await show(0);
     expect(element().querySelector('form')).not.toBeNull();
     expect(element().textContent).toContain("You don't belong to a business yet.");
+  });
+
+  it('shows an invitation first to someone without a business', async () => {
+    const invitation = { id: 'i1', roleKey: 'editor', invitedBy: 'Olivia', locations: [] };
+    await show(0, [{ ...invitation, businessName: 'Palm Court' }]);
+    expect(element().querySelector('form')).toBeNull();
+    expect(element().textContent).toContain("You're invited to a business.");
+    expect(element().textContent).toContain('Accept and join');
+    createButton().click();
+    await fixture.whenStable();
+    expect(element().querySelector('form')).not.toBeNull();
+    expect(element().querySelector('.card-footer button[type="button"]')).not.toBeNull();
   });
 
   it('offers a search only for a long list', async () => {

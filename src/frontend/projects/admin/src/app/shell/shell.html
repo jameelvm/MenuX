@@ -3,7 +3,7 @@
   <div class="topbar-inner">
     <a class="brand" routerLink="/home">
       <span class="brand-mark" aria-hidden="true">M</span>
-      <span lang="en" dir="ltr">{{ 'app.name' | t }}</span>
+      <span class="brand-name" lang="en" dir="ltr">{{ 'app.name' | t }}</span>
     </a>
 
     @if (businesses.current(); as business) {
@@ -33,10 +33,10 @@
 
     @if (businesses.hasCurrent()) {
       <nav class="mainnav" [attr.aria-label]="'a11y.mainNav' | t">
-        @for (item of nav; track item.path) {
-          <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-            item.key | t
-          }}</a>
+        @for (item of nav(); track item.path) {
+          <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+            ><adm-icon [name]="item.icon" /><span>{{ item.key | t }}</span></a
+          >
         }
       </nav>
     }
@@ -57,28 +57,90 @@
         </button>
         @if (accountOpen()) {
           <div id="account-menu" class="popover" (click)="$event.stopPropagation()">
-            @if (session.me(); as me) {
-              <div class="popover-header">
-                <bdi
-                  ><strong>{{ me.displayName || me.email }}</strong></bdi
-                >
-                <span class="muted small" dir="ltr">{{ me.email }}</span>
-              </div>
-            }
-            @if (businesses.hasCurrent()) {
-              <button type="button" class="menu-item" (click)="switchBusiness()">
-                {{ 'business.switch' | t }}
-              </button>
-            }
-            <button type="button" class="menu-item" (click)="session.signOut()">
-              {{ 'user.signOut' | t }}
-            </button>
+            <ng-container [ngTemplateOutlet]="account" />
           </div>
         }
       </div>
     </div>
+
+    <button
+      #menuButton
+      type="button"
+      class="btn btn-quiet btn-icon menu-toggle"
+      (click)="toggleMenu($event)"
+      [attr.aria-expanded]="menuOpen()"
+      aria-controls="mobile-menu"
+      [attr.aria-label]="(menuOpen() ? 'a11y.closeNav' : 'a11y.openNav') | t"
+    >
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        @if (menuOpen()) {
+          <path d="M6 6l12 12" />
+          <path d="M18 6L6 18" />
+        } @else {
+          <path d="M4 7h16" />
+          <path d="M4 12h16" />
+          <path d="M4 17h16" />
+        }
+      </svg>
+    </button>
   </div>
+
+  @if (menuOpen()) {
+    <div id="mobile-menu" class="mobile-menu">
+      @if (businesses.hasCurrent()) {
+        <nav class="mobile-nav" [attr.aria-label]="'a11y.mainNav' | t">
+          @for (item of nav(); track item.path) {
+            <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+              ><adm-icon [name]="item.icon" /><span>{{ item.key | t }}</span></a
+            >
+          }
+        </nav>
+      }
+      <div class="mobile-account">
+        <ng-container [ngTemplateOutlet]="account" />
+        <adm-language-toggle />
+      </div>
+    </div>
+  }
 </header>
+
+<ng-template #account>
+  @if (session.me(); as me) {
+    <div class="popover-header">
+      <bdi
+        ><strong>{{ me.displayName || me.email }}</strong></bdi
+      >
+      <span class="muted small" dir="ltr">{{ me.email }}</span>
+      @if (businesses.hasCurrent() && role(); as role) {
+        <span class="my-role">
+          <span class="chip">{{ role }}</span>
+          <bdi class="small">{{ businesses.current()?.displayName }}</bdi>
+        </span>
+        @if (!access.everywhere()) {
+          <span class="muted small">{{ 'user.onlyAt' | t: { locations: places() } }}</span>
+        }
+      }
+    </div>
+  }
+  @if (businesses.hasCurrent()) {
+    <button type="button" class="menu-item" (click)="switchBusiness()">
+      <adm-icon name="switch" />
+      {{ 'business.switch' | t }}
+    </button>
+  }
+  <button type="button" class="menu-item" (click)="session.signOut()">
+    <adm-icon name="signOut" />
+    {{ 'user.signOut' | t }}
+  </button>
+</ng-template>
 
 <main id="main" class="page" tabindex="-1">
   @if (businesses.hasCurrent() && businesses.current(); as business) {
@@ -87,16 +149,20 @@
         <div class="notice notice-warning business-state" role="status">
           <span
             >{{ 'state.pendingDeletion' | t: { date: eraseDate() } }}
-            <a routerLink="/delete-business">{{ 'state.details' | t }}</a></span
-          >
+            @if (access.canEverywhere('tenant.delete')) {
+              <a routerLink="/delete-business">{{ 'state.details' | t }}</a>
+            }
+          </span>
         </div>
       }
       @case ('suspended') {
         <div class="notice notice-warning business-state" role="status">
           <span
             >{{ 'state.suspended' | t }}
-            <a routerLink="/export-data">{{ 'export.title' | t }}</a></span
-          >
+            @if (access.canEverywhere('tenant.export')) {
+              <a routerLink="/export-data">{{ 'export.title' | t }}</a>
+            }
+          </span>
         </div>
       }
       @case ('deleting') {

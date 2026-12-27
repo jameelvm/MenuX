@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Access } from './access';
 import { withoutBusiness } from './http-context';
 
 export interface BusinessSummary {
@@ -42,6 +43,7 @@ const STORAGE_KEY = 'menux.admin.business';
 @Injectable({ providedIn: 'root' })
 export class BusinessStore {
   private readonly http = inject(HttpClient);
+  private readonly access = inject(Access);
 
   readonly selectedId = signal<string | null>(readStored());
   readonly businesses = signal<readonly BusinessSummary[] | null>(null);
@@ -64,7 +66,12 @@ export class BusinessStore {
   async select(id: string): Promise<boolean> {
     this.setSelected(id);
     try {
-      this.current.set(await firstValueFrom(this.http.get<BusinessProfile>('/api/tenant')));
+      const [profile, access] = await Promise.all([
+        firstValueFrom(this.http.get<BusinessProfile>('/api/tenant')),
+        this.access.read(),
+      ]);
+      this.access.info.set(access);
+      this.current.set(profile);
       this.lostAccess.set(false);
       return true;
     } catch (error: unknown) {
@@ -126,10 +133,18 @@ export class BusinessStore {
     );
   }
 
-  /** Reads the profile again; if that fails, the one on screen stays. */
+  /** Reads the profile and the person's own access again; if that fails, the ones on screen stay. */
   async refresh(): Promise<void> {
+    const id = this.selectedId();
     try {
-      this.changed(await firstValueFrom(this.http.get<BusinessProfile>('/api/tenant')));
+      const [profile, access] = await Promise.all([
+        firstValueFrom(this.http.get<BusinessProfile>('/api/tenant')),
+        this.access.read(),
+      ]);
+      if (access && id === this.selectedId()) {
+        this.access.info.set(access);
+      }
+      this.changed(profile);
     } catch {
       // Every change is checked by the API anyway.
     }
@@ -138,6 +153,7 @@ export class BusinessStore {
   clear(): void {
     this.setSelected(null);
     this.current.set(null);
+    this.access.info.set(null);
   }
 
   private setSelected(id: string | null): void {

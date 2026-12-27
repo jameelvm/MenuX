@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import { CatalogApi, CatalogItem, CatalogSettings, CatalogStatus } from '../../core/catalog';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { formatList, pickLanguage, pickText } from '../../core/localized';
@@ -19,7 +20,9 @@ type Thumb =
         <h1>{{ 'nav.catalog' | t }}</h1>
         <p class="page-lead">{{ 'catalog.lead' | t }}</p>
       </div>
-      <a class="btn btn-primary" routerLink="/catalog/new">+ {{ 'catalog.add' | t }}</a>
+      @if (access.can('catalog.edit')) {
+        <a class="btn btn-primary" routerLink="/catalog/new">+ {{ 'catalog.add' | t }}</a>
+      }
     </div>
 
     <div class="toolbar">
@@ -71,10 +74,12 @@ type Thumb =
         </span>
         @if (status() === 'active') {
           <h2>{{ 'catalog.emptyTitle' | t }}</h2>
-          <p>{{ 'catalog.emptyText' | t }}</p>
-          <a class="btn btn-primary btn-small" routerLink="/catalog/new"
-            >+ {{ 'catalog.add' | t }}</a
-          >
+          @if (access.can('catalog.edit')) {
+            <p>{{ 'catalog.emptyText' | t }}</p>
+            <a class="btn btn-primary btn-small" routerLink="/catalog/new"
+              >+ {{ 'catalog.add' | t }}</a
+            >
+          }
         } @else {
           <h2>{{ 'catalog.emptyArchived' | t }}</h2>
         }
@@ -193,6 +198,7 @@ type Thumb =
   `,
 })
 export class CatalogList implements OnInit, OnDestroy {
+  protected readonly access = inject(Access);
   private readonly catalog = inject(CatalogApi);
   private readonly media = inject(MediaApi);
   private readonly i18n = inject(I18n);

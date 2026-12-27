@@ -41,6 +41,7 @@
         [itemName]="nameOfItem"
         [locationName]="nameOfLocation"
         [untaxedLocations]="untaxedLocations()"
+        [allowed]="canPublish()"
         (draftRead)="onDraftRead($event)"
         (reloadRequested)="reloadLatest()"
         (locationsRequested)="tab.set('locations')"
@@ -76,8 +77,12 @@
           {{ n.text }}
         </p>
       }
-      @if (readOnly()) {
+      @if (archived()) {
         <p class="notice notice-warning editor-notice">{{ 'menu.archivedNotice' | t }}</p>
+      } @else if (soldOutOnly()) {
+        <p class="notice editor-notice">{{ 'access.soldOutOnly' | t }}</p>
+      } @else if (!canEdit()) {
+        <p class="notice editor-notice">{{ 'access.viewOnly' | t }}</p>
       }
 
       <div class="tabs" role="tablist" [attr.aria-label]="'menu.sectionsLabel' | t">
@@ -91,7 +96,8 @@
             [attr.aria-controls]="'panel-' + t"
             (click)="tab.set(t); clientErrors.set({})"
           >
-            {{ 'menu.tab.' + t | t }}
+            <adm-icon [name]="tabIcons[t]" />
+            <span>{{ 'menu.tab.' + t | t }}</span>
           </button>
         }
       </div>
@@ -342,7 +348,7 @@
                           }}</bdi></span
                         >
                         <span class="item-meta">
-                          @if (placement.soldOut) {
+                          @if (placement.soldOut && !soldOutOnly()) {
                             <span class="chip chip-warning">{{ 'menu.soldOut' | t }}</span>
                           }
                           @if (placement.hidden) {
@@ -363,6 +369,20 @@
                       <span class="item-price"
                         ><bdi>{{ priceText(placement) }}</bdi></span
                       >
+                      @if (soldOutOnly()) {
+                        <label class="check sold-out-check">
+                          <input
+                            type="checkbox"
+                            [checked]="placement.soldOut"
+                            [disabled]="busy()"
+                            (change)="setSoldOut(section, placement, checked($event))"
+                            [attr.aria-label]="
+                              'menu.soldOutNamed' | t: { name: itemName(placement.itemId) }
+                            "
+                          />
+                          {{ 'menu.soldOut' | t }}
+                        </label>
+                      }
                       @if (!readOnly()) {
                         <div class="row row-tight">
                           <button
@@ -1040,24 +1060,26 @@
             }
           </form>
 
-          <section class="card" aria-labelledby="menu-status-title">
-            <div class="card-header">
-              <h2 id="menu-status-title">
-                {{ (readOnly() ? 'menu.restoreTitle' : 'menu.archiveTitle') | t }}
-              </h2>
-            </div>
-            <p class="muted">{{ (readOnly() ? 'menu.restoreText' : 'menu.archiveText') | t }}</p>
-            <div class="card-footer card-footer-start">
-              <button
-                type="button"
-                class="btn"
-                (click)="setStatus(readOnly() ? 'draft' : 'archived')"
-                [disabled]="busy()"
-              >
-                {{ (readOnly() ? 'item.restore' : 'item.archive') | t }}
-              </button>
-            </div>
-          </section>
+          @if (canEdit()) {
+            <section class="card" aria-labelledby="menu-status-title">
+              <div class="card-header">
+                <h2 id="menu-status-title">
+                  {{ (archived() ? 'menu.restoreTitle' : 'menu.archiveTitle') | t }}
+                </h2>
+              </div>
+              <p class="muted">{{ (archived() ? 'menu.restoreText' : 'menu.archiveText') | t }}</p>
+              <div class="card-footer card-footer-start">
+                <button
+                  type="button"
+                  class="btn"
+                  (click)="setStatus(archived() ? 'draft' : 'archived')"
+                  [disabled]="busy()"
+                >
+                  {{ (archived() ? 'item.restore' : 'item.archive') | t }}
+                </button>
+              </div>
+            </section>
+          }
         </div>
       }
 
@@ -1068,7 +1090,7 @@
             [menuId]="menu.id"
             [publication]="publishing.publication()"
             [disabled]="publishing.working() || publishing.suspended()"
-            [readOnly]="readOnly()"
+            [readOnly]="archived() || !canPublish()"
             [locationName]="nameOfLocation"
             (restore)="publishing.restore($event)"
           />

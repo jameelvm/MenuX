@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import { BusinessStore } from '../../core/business';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { Location, LocationsApi } from '../../core/locations';
@@ -50,9 +51,11 @@ import { QrViewDialog } from './qr-view-dialog';
               <h1>{{ 'qr.title' | t }}</h1>
               <p class="page-lead">{{ 'qr.lead' | t }}</p>
             </div>
-            <button type="button" class="btn btn-primary" (click)="createDialog().open()">
-              + {{ 'qr.create' | t }}
-            </button>
+            @if (access.can('qr.manage')) {
+              <button type="button" class="btn btn-primary" (click)="createDialog().open()">
+                + {{ 'qr.create' | t }}
+              </button>
+            }
           </div>
 
           @if (notice(); as n) {
@@ -76,7 +79,9 @@ import { QrViewDialog } from './qr-view-dialog';
           @if (codes().length === 0) {
             <section class="empty-state">
               <h2>{{ 'qr.emptyTitle' | t }}</h2>
-              <p>{{ 'qr.emptyText' | t }}</p>
+              @if (access.can('qr.manage')) {
+                <p>{{ 'qr.emptyText' | t }}</p>
+              }
             </section>
           } @else if (active().length === 0) {
             <p class="muted">{{ 'qr.noActive' | t }}</p>
@@ -111,15 +116,17 @@ import { QrViewDialog } from './qr-view-dialog';
                     >
                       {{ 'qr.view' | t }}
                     </button>
-                    <button
-                      type="button"
-                      class="btn btn-small btn-quiet btn-danger-text"
-                      [disabled]="busy()"
-                      (click)="askRevoke(code)"
-                      [attr.aria-label]="'qr.revokeNamed' | t: { name: code.name }"
-                    >
-                      {{ 'qr.revoke' | t }}
-                    </button>
+                    @if (access.can('qr.manage')) {
+                      <button
+                        type="button"
+                        class="btn btn-small btn-quiet btn-danger-text"
+                        [disabled]="busy()"
+                        (click)="askRevoke(code)"
+                        [attr.aria-label]="'qr.revokeNamed' | t: { name: code.name }"
+                      >
+                        {{ 'qr.revoke' | t }}
+                      </button>
+                    }
                   </div>
                 </li>
               }
@@ -175,6 +182,7 @@ export class QrCodes implements OnInit {
   /** Route parameter. */
   readonly locationId = input.required<string>();
 
+  protected readonly access = inject(Access);
   private readonly api = inject(QrCodesApi);
   private readonly locations = inject(LocationsApi);
   private readonly i18n = inject(I18n);

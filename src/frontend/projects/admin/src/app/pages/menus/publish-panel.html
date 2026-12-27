@@ -56,7 +56,7 @@
       </div>
 
       <div class="publish-actions">
-        @if (canTakeOffline()) {
+        @if (allowed() && canTakeOffline()) {
           <button
             type="button"
             class="btn publish-take-offline"
@@ -84,7 +84,7 @@
             {{ (goingOffline() ? 'publish.takingOffline' : 'publish.takeOffline') | t }}
           </button>
         }
-        @if (!archived()) {
+        @if (allowed() && !archived()) {
           <button
             type="button"
             class="btn publish-button"
@@ -199,7 +199,9 @@
       </div>
     }
 
-    @if (suspended()) {
+    @if (!allowed()) {
+      <p class="publish-hint">{{ 'publish.notAllowed' | t }}</p>
+    } @else if (suspended()) {
       <p class="notice notice-warning">{{ 'publish.suspended' | t }}</p>
     } @else if (!archived() && !working()) {
       @if (unsavedEdits()) {

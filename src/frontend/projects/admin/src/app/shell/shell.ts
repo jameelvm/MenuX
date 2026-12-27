@@ -1,23 +1,38 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Access, Permission } from '../core/access';
 import { BusinessStore } from '../core/business';
 import { I18n, TranslatePipe } from '../core/i18n';
 import { Session } from '../core/session';
+import { isRole } from '../core/staff';
+import { isolate } from '../pages/menus/publish-text';
+import { Icon, IconName } from '../shared/icon';
 import { AppFooter } from './app-footer';
 import { LanguageToggle } from './language-toggle';
 
 /**
  * Application shell (Menu Studio design): top bar with the brand, the current business, the main navigation
- * once a business is selected, the language switch and the account menu; page content below.
+ * once a business is selected, the language switch and the account menu; page content below. On phones and tablets
+ * the navigation, language and account are behind one menu button, so the bar stays one slim row.
  */
 @Component({
   selector: 'adm-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, LanguageToggle, AppFooter],
+  imports: [
+    NgTemplateOutlet,
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    TranslatePipe,
+    LanguageToggle,
+    AppFooter,
+    Icon,
+  ],
   templateUrl: './shell.html',
   host: {
     class: 'app-frame',
-    '(document:click)': 'accountOpen.set(false)',
-    '(document:keydown.escape)': 'accountOpen.set(false)',
+    '(document:click)': 'close()',
+    '(document:keydown.escape)': 'escape()',
   },
 })
 export class Shell {
@@ -26,16 +41,41 @@ export class Shell {
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
 
-  protected readonly accountOpen = signal(false);
+  protected readonly access = inject(Access);
+  private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
 
-  protected readonly nav = [
-    { path: '/home', key: 'nav.home' },
-    { path: '/menus', key: 'nav.menus' },
-    { path: '/catalog', key: 'nav.catalog' },
-    { path: '/modifier-groups', key: 'nav.modifierGroups' },
-    { path: '/locations', key: 'nav.locations' },
-    { path: '/staff', key: 'nav.staff' },
-  ] as const;
+  protected readonly accountOpen = signal(false);
+  /** The menu of the slim bar. */
+  protected readonly menuOpen = signal(false);
+
+  private readonly allPages: readonly {
+    path: string;
+    key: string;
+    icon: IconName;
+    needs?: Permission;
+  }[] = [
+    { path: '/home', key: 'nav.home', icon: 'home' },
+    { path: '/menus', key: 'nav.menus', icon: 'menus' },
+    { path: '/catalog', key: 'nav.catalog', icon: 'catalog' },
+    { path: '/modifier-groups', key: 'nav.modifierGroups', icon: 'modifierGroups' },
+    { path: '/locations', key: 'nav.locations', icon: 'locations' },
+    { path: '/staff', key: 'nav.staff', icon: 'staff', needs: 'member.manage' },
+  ];
+  protected readonly nav = computed(() =>
+    this.allPages.filter((page) => !page.needs || this.access.can(page.needs)),
+  );
+
+  /** The person's own role in the selected business, and the locations if limited to some. */
+  protected readonly role = computed(() =>
+    (this.access.info()?.roles ?? [])
+      .map((key) => (isRole(key) ? this.i18n.t(`role.${key}`) : key))
+      .join(' · '),
+  );
+  protected readonly places = computed(() =>
+    new Intl.ListFormat(this.i18n.lang(), { type: 'conjunction' }).format(
+      (this.access.info()?.locations ?? []).map((l) => isolate(l.name)),
+    ),
+  );
 
   /** Up to two initials from the display name (any script), else the first letter of the email. */
   protected readonly initials = computed(() => {
@@ -65,8 +105,25 @@ export class Shell {
     this.accountOpen.update((open) => !open);
   }
 
-  protected switchBusiness(): void {
+  protected toggleMenu(event: Event): void {
+    event.stopPropagation();
+    this.menuOpen.update((open) => !open);
+  }
+
+  protected close(): void {
     this.accountOpen.set(false);
+    this.menuOpen.set(false);
+  }
+
+  protected escape(): void {
+    if (this.menuOpen()) {
+      this.menuButton()?.nativeElement.focus();
+    }
+    this.close();
+  }
+
+  protected switchBusiness(): void {
+    this.close();
     void this.router.navigate(['/businesses']);
   }
 }

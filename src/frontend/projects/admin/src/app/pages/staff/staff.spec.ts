@@ -47,6 +47,7 @@ describe('Staff', () => {
     current: signal(null),
     businesses: signal<unknown>([{}]),
     clear: () => void calls.push('clear'),
+    refresh: async () => void calls.push('refresh'),
   };
 
   beforeEach(async () => {

@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import en from '../../../../public/i18n/en.json';
+import { Access } from '../../core/access';
 import { BusinessStore } from '../../core/business';
 import { CatalogApi } from '../../core/catalog';
 import { I18n } from '../../core/i18n';
@@ -106,6 +107,10 @@ describe('MenuEditor prices', () => {
                 location('l3', null, 'inactive'),
                 location('l4', null),
               ]),
+            setSoldOut: (...args: unknown[]) => {
+              updates.push(args);
+              return Promise.resolve({ kind: 'saved', value: draft() });
+            },
             updateItem: (...args: unknown[]) => {
               updates.push(args);
               placements = placements.map((p) =>
@@ -183,6 +188,39 @@ describe('MenuEditor prices', () => {
     expect(element().textContent).toContain('Each size has its own price');
     await openSettings(1);
     expect(element().querySelector('[id^="override-"]')).not.toBeNull();
+  });
+
+  const as = (permissions: string[], ...ids: string[]) =>
+    TestBed.inject(Access).info.set({
+      roles: [],
+      permissions,
+      locations: ids.map((id) => ({ id, name: id })),
+    });
+
+  it('lets an editor edit but not publish', async () => {
+    as(['menu.edit', 'item.sold_out']);
+    await show(place('c', null));
+    expect(rows()[0].querySelector('[aria-expanded]')).not.toBeNull();
+    expect(element().querySelector('.publish-button')).toBeNull();
+    expect(element().textContent).toContain("don't let you publish this menu");
+  });
+
+  it('lets location staff only mark items as sold out', async () => {
+    as(['item.sold_out'], 'l1', 'l2', 'l3');
+    await show(place('c', null));
+    expect(rows()[0].querySelector('button')).toBeNull();
+    expect(element().textContent).toContain('You can mark items as sold out.');
+    rows()[0].querySelector<HTMLInputElement>('.sold-out-check input')!.click();
+    await settle();
+    expect(updates).toEqual([['m1', 's1', 'c', true, 5]]);
+  });
+
+  it('is only shown to someone of other locations', async () => {
+    as(['menu.edit', 'menu.publish', 'item.sold_out'], 'l1');
+    await show(place('c', null));
+    expect(rows()[0].querySelector('button, input')).toBeNull();
+    expect(element().querySelector('.publish-button')).toBeNull();
+    expect(element().textContent).toContain('You can look at this');
   });
 
   it('tells the publish panel which active locations of this menu have no tax setting', async () => {

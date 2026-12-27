@@ -1037,6 +1037,62 @@
         ]
       }
     },
+    "/api/tenant/access": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "The signed-in member\u0027s own roles, permissions and locations in the selected tenant",
+        "operationId": "GetMyAccess",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/roles": {
       "get": {
         "tags": [
@@ -1798,6 +1854,121 @@
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/me/invitations": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "Invitations waiting for the signed-in person\u0027s answer (no business selected)",
+        "operationId": "ListMyInvitations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyInvitationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/me/invitations/{invitationId}/accept": {
+      "post": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "Accept one of the signed-in person\u0027s own invitations (no business selected)",
+        "operationId": "AcceptMyInvitation",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationDetailsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or invalid anti-forgery token, the business is read-only (suspended or being deleted), or the action isn\u0027t allowed.",
+            "content": {
+              "application/problem\u002Bjson": {}
             }
           },
           "401": {
@@ -6374,6 +6545,50 @@
   },
   "components": {
     "schemas": {
+      "AccessLocation": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessResponse": {
+        "required": [
+          "roles",
+          "permissions",
+          "locations"
+        ],
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessLocation"
+            }
+          }
+        }
+      },
       "AllergenSchemeResponse": {
         "required": [
           "key",
@@ -7933,6 +8148,40 @@
               "string"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "MyInvitationResponse": {
+        "required": [
+          "id",
+          "businessName",
+          "roleKey",
+          "invitedBy",
+          "locations"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "roleKey": {
+            "type": "string"
+          },
+          "invitedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

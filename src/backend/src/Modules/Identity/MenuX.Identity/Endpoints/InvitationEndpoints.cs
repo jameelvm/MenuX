@@ -38,6 +38,9 @@ public sealed record InvitationTokenRequest(string? Token)
 public sealed record InvitationDetailsResponse(
     Guid TenantId, string BusinessName, string RoleKey, string? InvitedBy, IReadOnlyList<string> Locations, bool AlreadyAccepted);
 
+/// <summary>An invitation the signed-in person can accept. No <see cref="Locations"/> = the whole business.</summary>
+public sealed record MyInvitationResponse(Guid Id, string BusinessName, string RoleKey, string? InvitedBy, IReadOnlyList<string> Locations);
+
 /// <summary>Staff invitations by email (slice 8e-1; D8-8).</summary>
 internal static class InvitationEndpoints
 {
@@ -76,6 +79,34 @@ internal static class InvitationEndpoints
             .Produces<InvitationDetailsResponse>().ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status410Gone);
     }
+
+    /// <summary>The signed-in person's own invitations, without a link: found by their verified email (no business selected).</summary>
+    public static void MapMyInvitationEndpoints(this IEndpointRouteBuilder identity)
+    {
+        identity.MapGet("/me/invitations", ListMineAsync)
+            .WithName("ListMyInvitations").WithSummary("Invitations waiting for the signed-in person's answer (no business selected)")
+            .Produces<List<MyInvitationResponse>>();
+        identity.MapPost("/me/invitations/{invitationId:guid}/accept", AcceptMineAsync)
+            .WithName("AcceptMyInvitation").WithSummary("Accept one of the signed-in person's own invitations (no business selected)")
+            .Produces<InvitationDetailsResponse>().ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status410Gone);
+    }
+
+    private static async Task<IResult> ListMineAsync(ITenantContext tenant, InvitationAcceptance invitations, HttpContext http, CancellationToken ct)
+    {
+        if (RefuseForPerson(tenant) is { } refusal)
+        {
+            return refusal;
+        }
+
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok((await invitations.ListAsync(tenant.UserId!.Value, ct))
+            .Select(v => new MyInvitationResponse(v.InvitationId, v.BusinessName, v.RoleKey, v.InvitedBy, v.Locations)).ToList());
+    }
+
+    private static async Task<IResult> AcceptMineAsync(
+        Guid invitationId, ITenantContext tenant, InvitationAcceptance invitations, IMembershipCache cache, HttpContext http, CancellationToken ct) =>
+        Joined(await AnswerAsync(tenant, userId => invitations.AcceptOwnAsync(userId, invitationId, ct), http), tenant, cache);
 
     private static async Task<IResult> ListAsync(ITenantContext tenant, PostgresUnitOfWork uow, CancellationToken ct) =>
         Results.Ok(await ReadAsync(uow, tenant.TenantId!.Value, null, ct));
@@ -217,12 +248,14 @@ internal static class InvitationEndpoints
 
     private static async Task<IResult> ViewAsync(
         InvitationTokenRequest request, ITenantContext tenant, InvitationAcceptance invitations, HttpContext http, CancellationToken ct) =>
-        await AnswerAsync(request, tenant, invitations.ViewAsync, http, ct);
+        await AnswerAsync(tenant, userId => invitations.ViewAsync(userId, request.Token, ct), http);
 
     private static async Task<IResult> AcceptAsync(
-        InvitationTokenRequest request, ITenantContext tenant, InvitationAcceptance invitations, IMembershipCache cache, HttpContext http, CancellationToken ct)
+        InvitationTokenRequest request, ITenantContext tenant, InvitationAcceptance invitations, IMembershipCache cache, HttpContext http, CancellationToken ct) =>
+        Joined(await AnswerAsync(tenant, userId => invitations.AcceptAsync(userId, request.Token, ct), http), tenant, cache);
+
+    private static IResult Joined(IResult result, ITenantContext tenant, IMembershipCache cache)
     {
-        var result = await AnswerAsync(request, tenant, invitations.AcceptAsync, http, ct);
         if (result is IValueHttpResult { Value: InvitationDetailsResponse joined })
         {
             cache.Forget(tenant.UserId!.Value, joined.TenantId); // already committed: the new member can go in at once
@@ -231,22 +264,21 @@ internal static class InvitationEndpoints
         return result;
     }
 
-    private static async Task<IResult> AnswerAsync(
-        InvitationTokenRequest request, ITenantContext tenant,
-        Func<Guid, string?, CancellationToken, Task<(InvitationOutcome Outcome, InvitationView? View)>> run, HttpContext http, CancellationToken ct)
-    {
-        if (tenant.UserId is not { } userId)
-        {
-            return Results.Unauthorized();
-        }
+    private static IResult? RefuseForPerson(ITenantContext tenant) =>
+        tenant.UserId is null ? Results.Unauthorized()
+        : tenant.TenantId is not null ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Don't send X-Tenant-Id for your own invitations.")
+        : null;
 
-        if (tenant.TenantId is not null)
+    private static async Task<IResult> AnswerAsync(
+        ITenantContext tenant, Func<Guid, Task<(InvitationOutcome Outcome, InvitationView? View)>> run, HttpContext http)
+    {
+        if (RefuseForPerson(tenant) is { } refusal)
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Don't send X-Tenant-Id for an invitation link.");
+            return refusal;
         }
 
         http.Response.Headers.CacheControl = "no-store";
-        var (outcome, view) = await run(userId, request.Token, ct);
+        var (outcome, view) = await run(tenant.UserId!.Value);
         return outcome switch
         {
             InvitationOutcome.Ok or InvitationOutcome.AlreadyAccepted => Results.Ok(new InvitationDetailsResponse(

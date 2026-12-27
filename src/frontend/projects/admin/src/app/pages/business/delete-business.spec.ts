@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import en from '../../../../public/i18n/en.json';
+import { Access } from '../../core/access';
 import { BusinessProfile, BusinessStore } from '../../core/business';
 import { BusinessDataApi, DataResult } from '../../core/business-data';
 import { I18n } from '../../core/i18n';
@@ -86,6 +87,17 @@ describe('DeleteBusiness', () => {
     expect(requests).toEqual([]);
     expect(text()).toContain("This isn't the exact name");
     expect(root().querySelector('input')!.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('shows no form to someone who is not an owner of the whole business', async () => {
+    TestBed.inject(Access).info.set({
+      roles: ['editor'],
+      permissions: ['menu.edit'],
+      locations: [],
+    });
+    await open(profile());
+    expect(root().querySelector('form')).toBeNull();
+    expect(text()).toContain('Only an owner of the whole business can do this.');
   });
 
   it('asks for the deletion with the exact name, then shows the dates', async () => {

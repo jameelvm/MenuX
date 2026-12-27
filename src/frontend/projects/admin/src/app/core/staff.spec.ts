@@ -36,6 +36,19 @@ describe('StaffApi', () => {
     expect(await result).toEqual({ kind: 'done', value: { id: 'i1' } });
   });
 
+  it('reads and accepts own invitations without a business', async () => {
+    const list = api.mine();
+    const read = http.expectOne('/api/me/invitations');
+    expect(read.request.headers.has('X-Tenant-Id')).toBe(false);
+    read.flush([]);
+    expect(await list).toEqual({ kind: 'done', value: [] });
+    const accepted = api.acceptMine('i1');
+    const call = http.expectOne({ method: 'POST', url: '/api/me/invitations/i1/accept' });
+    expect(call.request.headers.has('X-Tenant-Id')).toBe(false);
+    call.flush({ code: 'invitation_not_valid' }, { status: 404, statusText: 'x' });
+    expect((await accepted).kind).toBe('not-valid');
+  });
+
   it('changes a role', async () => {
     const result = api.changeRole('m1', 'owner');
     const call = http.expectOne({ method: 'PUT', url: '/api/members/m1/roles' });

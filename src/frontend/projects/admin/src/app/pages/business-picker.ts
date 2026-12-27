@@ -14,6 +14,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BusinessStore, BusinessSummary } from '../core/business';
 import { I18n, TranslatePipe } from '../core/i18n';
+import { MyInvitations } from '../core/my-invitations';
+import { WaitingInvitations } from './staff/waiting-invitations';
 
 const BUSINESS_TYPES = ['restaurant', 'cafe', 'hotel', 'shop', 'other'] as const;
 const COUNTRIES = ['US', 'AE'] as const;
@@ -26,7 +28,7 @@ const SEARCH_ABOVE = 8;
  */
 @Component({
   selector: 'adm-business-picker',
-  imports: [TranslatePipe, FormsModule],
+  imports: [TranslatePipe, FormsModule, WaitingInvitations],
   template: `
     <div class="narrow">
       <div class="page-header">
@@ -34,15 +36,17 @@ const SEARCH_ABOVE = 8;
           <h1 id="picker-title">
             {{ (creating() ? 'business.create.title' : 'business.title') | t }}
           </h1>
-          @if (creating() && businesses.businesses()?.length) {
+          @if (creating() && canGoBack()) {
             <p class="page-lead">{{ 'business.create.lead' | t }}</p>
           } @else if (businesses.businesses()?.length) {
             <p class="page-lead">{{ 'business.lead' | t }}</p>
+          } @else if (invitations.list().length > 0) {
+            <p class="page-lead">{{ 'invitations.lead' | t }}</p>
           } @else if (businesses.businesses()) {
             <p class="page-lead">{{ 'business.none' | t }}</p>
           }
         </div>
-        @if (businesses.businesses()?.length && !creating()) {
+        @if (businesses.businesses() && !creating()) {
           <button #createButton type="button" class="btn btn-dashed" (click)="startCreate()">
             + {{ 'business.create.title' | t }}
           </button>
@@ -50,6 +54,9 @@ const SEARCH_ABOVE = 8;
       </div>
 
       <div class="stack">
+        @if (!creating()) {
+          <adm-waiting-invitations />
+        }
         @if (businesses.lostAccess()) {
           <p class="notice notice-warning" role="status">{{ 'business.unavailable' | t }}</p>
         }
@@ -183,7 +190,7 @@ const SEARCH_ABOVE = 8;
               </div>
             </div>
             <div class="card-footer">
-              @if (businesses.businesses()?.length) {
+              @if (canGoBack()) {
                 <button type="button" class="btn" (click)="cancelCreate()">
                   {{ 'business.create.cancel' | t }}
                 </button>
@@ -208,7 +215,12 @@ export class BusinessPicker implements OnInit {
 
   protected readonly businessTypes = BUSINESS_TYPES;
   protected readonly countries = COUNTRIES;
+  protected readonly invitations = inject(MyInvitations);
   protected readonly creating = signal(false);
+  /** Something to show in place of the create form. */
+  protected readonly canGoBack = computed(
+    () => !!this.businesses.businesses()?.length || this.invitations.list().length > 0,
+  );
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly fieldErrors = signal<Readonly<Record<string, readonly string[]>>>({});
@@ -270,8 +282,11 @@ export class BusinessPicker implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       // Reuse the list the business guard loaded during this navigation; creating a business reloads it.
-      const list = this.businesses.businesses() ?? (await this.businesses.loadBusinesses());
-      this.creating.set(list.length === 0);
+      const [list] = await Promise.all([
+        this.businesses.businesses() ?? this.businesses.loadBusinesses(),
+        this.invitations.load(),
+      ]);
+      this.creating.set(list.length === 0 && this.invitations.list().length === 0);
     } catch {
       this.error.set('error.generic');
     }

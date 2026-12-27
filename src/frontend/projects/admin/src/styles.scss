@@ -180,9 +180,13 @@ a:hover {
   padding-block: var(--space-3);
   padding-inline: var(--space-6);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
+}
+
+.icon-host {
+  display: inline-flex;
+  flex: none;
 }
 
 .brand {
@@ -219,6 +223,7 @@ a:hover {
   block-size: var(--control-height-small);
   padding-inline: var(--space-3);
   max-inline-size: 20rem;
+  min-inline-size: 0;
   font: inherit;
   color: var(--color-text);
   background: var(--color-surface);
@@ -244,14 +249,18 @@ a:hover {
 
 .mainnav {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: var(--space-1);
   margin-inline-start: auto;
 }
 
 .mainnav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding-block: var(--space-2);
-  padding-inline: var(--space-3);
+  padding-inline: 10px;
+  white-space: nowrap;
   border-radius: var(--radius-control);
   color: var(--color-muted);
   text-decoration: none;
@@ -271,6 +280,7 @@ a:hover {
 
 .topbar-end {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
 }
@@ -320,6 +330,7 @@ a:hover {
   margin-block-end: var(--space-2);
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   overflow-wrap: anywhere;
 }
@@ -448,18 +459,110 @@ a:hover {
   .footer-inner {
     padding-inline: var(--space-4);
   }
+}
 
-  .mainnav {
-    order: 3;
-    inline-size: 100%;
-    margin-inline-start: 0;
-    overflow-x: auto;
-    flex-wrap: nowrap;
+/* The slim bar of phones and tablets: logo, business and one menu button for everything else. Wider than that, the
+ * navigation fits next to them. */
+.topbar .menu-toggle,
+.mobile-menu {
+  display: none;
+}
+
+/* With icons the full bar needs the room of the label. */
+@media (width <= 1360px) {
+  .business-switch-label {
+    display: none;
   }
+}
 
+@media (width <= 1200px) {
+  .mainnav,
   .topbar-end {
-    margin-inline-start: auto;
+    display: none;
   }
+
+  .topbar-inner {
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+
+  .topbar-inner:has(.business-switch) .brand-name {
+    display: none;
+  }
+
+  .business-switch {
+    block-size: 44px;
+  }
+
+  .topbar .menu-toggle {
+    display: inline-flex;
+    flex: none;
+    margin-inline-start: auto;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .mobile-menu {
+    display: block;
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    max-block-size: calc(100dvh - 61px);
+    overflow-y: auto;
+    padding: var(--space-3) var(--space-4) var(--space-5);
+    background: var(--color-surface);
+    border-block-end: 1px solid var(--color-border);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .mobile-nav {
+    display: grid;
+    gap: 2px;
+    padding-block-end: var(--space-3);
+    margin-block-end: var(--space-3);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .mobile-nav a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: 48px;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--color-text);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  .mobile-menu .icon-host,
+  .mobile-menu .icon {
+    color: var(--color-muted);
+  }
+
+  .mobile-nav a.active .icon {
+    color: var(--color-accent);
+  }
+
+  .mobile-nav a.active {
+    background: var(--color-neutral-soft);
+    font-weight: 600;
+  }
+
+  .mobile-account .menu-item,
+  .mobile-account .btn {
+    gap: var(--space-3);
+    min-block-size: 48px;
+    padding-inline: var(--space-3);
+  }
+}
+
+.my-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
 }
 
 /* ---------------------------------------------------------------- sign-in */
@@ -553,7 +656,7 @@ a:hover {
 
 .grid-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: var(--space-4);
 }
 
@@ -768,7 +871,8 @@ html[lang='ar'] .facts dt {
   align-items: flex-start;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
-  border: 1px solid transparent;
+  background: var(--color-neutral-soft);
+  border: 1px solid var(--color-border);
 }
 
 .notice-warning {
@@ -859,7 +963,7 @@ html[lang='ar'] .facts dt {
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: var(--space-4);
 }
 
@@ -1089,8 +1193,7 @@ html[lang='ar'] .facts dt {
   }
 
   .editor-aside {
-    position: static;
-    order: -1;
+    position: static; /* below the form: on a phone the fields come first */
   }
 }
 
@@ -1109,7 +1212,7 @@ html[lang='ar'] .facts dt {
 
 .lang-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--space-5);
 }
 
@@ -1190,6 +1293,7 @@ html[lang='ar'] .facts dt {
 
 /* Allergen and dietary choices: checkboxes styled as chips. */
 .chip-fieldset {
+  min-inline-size: 0;
   margin: 0 0 var(--space-4);
   padding: 0;
   border: 0;
@@ -1479,7 +1583,7 @@ html[lang='ar'] .facts dt {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: var(--space-1) var(--space-4);
 }
 
@@ -1493,6 +1597,9 @@ html[lang='ar'] .facts dt {
 }
 
 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   min-block-size: var(--control-height);
   padding-inline: var(--space-4);
   border: 0;
@@ -1513,6 +1620,25 @@ html[lang='ar'] .facts dt {
 .tab:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+
+/* On a phone all tabs share one row: icon above, name below. */
+@media (width <= 600px) {
+  .tabs {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .tab {
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+    padding-inline: 2px;
+    font-size: 12px;
+    line-height: 1.25;
+    text-align: center;
+  }
 }
 
 /* Sections and placements */
@@ -2309,6 +2435,8 @@ adm-publish-panel {
 
   .publish-actions .btn {
     flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: var(--space-2);
   }
 
   .version {
@@ -2596,4 +2724,63 @@ adm-publish-panel {
   margin: 0;
   font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+/* A form someone may only look at: the fieldset switches its controls off and adds no box of its own. */
+.form-lock {
+  display: contents;
+}
+
+.invitation-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  border-color: var(--color-accent);
+}
+
+@media (width <= 600px) {
+  .invitation-card > .btn {
+    inline-size: 100%;
+  }
+}
+
+.form-lock:disabled :is(input, select, textarea) {
+  background: var(--color-surface-sunken);
+  color: var(--color-text-soft);
+}
+
+/* Lists on a phone: long prices wrap beside the name, and an item's buttons get their own row. */
+@media (width <= 600px) {
+  .item-row,
+  .placement-row {
+    gap: var(--space-3);
+  }
+
+  .item-row > .item-text,
+  .placement-row > .item-text {
+    flex: 1 1 0;
+  }
+
+  .item-price {
+    max-inline-size: 38%;
+    white-space: normal;
+    text-align: end;
+  }
+
+  .placement-row {
+    flex-wrap: wrap;
+  }
+
+  .placement-row > .row,
+  .placement-row > .sold-out-check {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (width <= 600px) {
+  .check-list .check {
+    flex-wrap: wrap;
+  }
 }

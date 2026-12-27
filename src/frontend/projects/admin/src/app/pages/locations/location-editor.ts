@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import { BusinessStore } from '../../core/business';
 import { Combobox } from '../../shared/combobox';
 import { FieldErrors } from '../../core/catalog';
@@ -83,171 +84,181 @@ import { DeactivateDialog } from './status-dialog';
           </p>
         }
 
+        @if (!canEdit()) {
+          <p class="notice editor-notice">{{ 'access.viewOnly' | t }}</p>
+        }
         <form class="card stack" (submit)="$event.preventDefault(); save()" novalidate>
-          <div class="form-grid">
-            <div class="field">
-              <label for="loc-name">{{ 'locations.name' | t }}</label>
-              <input
-                id="loc-name"
-                [value]="form.name"
-                (input)="setName(value($event))"
-                dir="auto"
-                [attr.maxlength]="maxName"
-                autocomplete="off"
-                [placeholder]="'locations.namePlaceholder' | t"
-                [attr.aria-invalid]="error('name') ? 'true' : null"
-                aria-describedby="loc-name-error"
-              />
-              @if (error('name'); as message) {
-                <p id="loc-name-error" class="field-error" dir="auto">{{ message }}</p>
-              }
-            </div>
-
-            <div class="field">
-              <label for="loc-type"
-                >{{ 'locations.type' | t }}
-                <span class="muted small">{{ 'common.optional' | t }}</span></label
-              >
-              <select id="loc-type" (change)="form.type = value($event)">
-                <option value="" [selected]="form.type === ''">
-                  {{ 'locations.type.none' | t }}
-                </option>
-                @for (type of types; track type) {
-                  <option [value]="type" [selected]="form.type === type">
-                    {{ 'businessType.' + type | t }}
-                  </option>
-                }
-                @if (storedUnknownType(); as stored) {
-                  <option [value]="stored" [selected]="form.type === stored">{{ stored }}</option>
-                }
-              </select>
-              @if (storedUnknownType()) {
-                <span class="field-hint">{{ 'locations.typeUnknownHint' | t }}</span>
-              }
-            </div>
-
-            <div class="field">
-              <label for="loc-zone">{{ 'locations.timezone' | t }}</label>
-              <adm-combobox
-                inputId="loc-zone"
-                dir="ltr"
-                [groups]="zoneGroups()"
-                [value]="zone()"
-                [invalid]="!!error('timezone')"
-                describedBy="loc-zone-hint"
-                emptyKey="locations.zoneNoMatch"
-                [placeholder]="'locations.zoneSearch' | t"
-                [ariaLabel]="'locations.timezone' | t"
-                (valueChange)="setZone($event)"
-              />
-              <span id="loc-zone-hint" class="field-hint">
-                {{ (creating() ? 'locations.timezoneHintNew' : 'locations.timezoneHint') | t }}
-              </span>
-              @if (error('timezone'); as message) {
-                <p class="field-error" dir="auto">{{ message }}</p>
-              }
-            </div>
-
-            <div class="field">
-              <label for="loc-slug">{{ 'locations.slug' | t }}</label>
-              @if (creating()) {
-                <input
-                  id="loc-slug"
-                  dir="ltr"
-                  autocomplete="off"
-                  spellcheck="false"
-                  maxlength="50"
-                  [value]="form.slug"
-                  (input)="setSlug(value($event))"
-                  [attr.aria-invalid]="error('slug') ? 'true' : null"
-                  aria-describedby="loc-slug-hint"
-                />
-                <span id="loc-slug-hint" class="field-hint">{{ 'locations.slugHint' | t }}</span>
-                @if (needsLatinSlug()) {
-                  <span class="field-hint">{{ 'locations.slugLatin' | t }}</span>
-                }
-              } @else {
-                <input
-                  id="loc-slug"
-                  dir="ltr"
-                  [value]="form.slug"
-                  readonly
-                  aria-describedby="loc-slug-hint"
-                />
-                <span id="loc-slug-hint" class="field-hint">{{ 'locations.slugFixed' | t }}</span>
-              }
-              @if (error('slug'); as message) {
-                <p class="field-error" dir="auto">{{ message }}</p>
-              }
-            </div>
-
-            <div class="field">
-              <label for="loc-currency">{{ 'locations.currency' | t }}</label>
-              <input
-                id="loc-currency"
-                dir="ltr"
-                readonly
-                [value]="currency()"
-                aria-describedby="loc-currency-hint"
-              />
-              <span id="loc-currency-hint" class="field-hint">{{
-                'locations.currencyHint' | t
-              }}</span>
-            </div>
-          </div>
-
-          <fieldset class="plain-fieldset stack price-display">
-            <legend class="field-label">{{ 'locations.prices' | t }}</legend>
-            @if (form.tax === '') {
-              <p class="notice notice-warning tax-missing">{{ 'locations.taxMissing' | t }}</p>
-            }
+          <fieldset class="form-lock" [disabled]="!canEdit()">
             <div class="form-grid">
               <div class="field">
-                <label for="loc-tax">{{ 'locations.tax' | t }}</label>
-                <select id="loc-tax" (change)="setTax(value($event))">
-                  @for (option of taxOptions; track option) {
-                    <option [value]="option" [selected]="form.tax === option">
-                      {{ 'locations.tax.' + (option || 'none') | t }}
+                <label for="loc-name">{{ 'locations.name' | t }}</label>
+                <input
+                  id="loc-name"
+                  [value]="form.name"
+                  (input)="setName(value($event))"
+                  dir="auto"
+                  [attr.maxlength]="maxName"
+                  autocomplete="off"
+                  [placeholder]="'locations.namePlaceholder' | t"
+                  [attr.aria-invalid]="error('name') ? 'true' : null"
+                  aria-describedby="loc-name-error"
+                />
+                @if (error('name'); as message) {
+                  <p id="loc-name-error" class="field-error" dir="auto">{{ message }}</p>
+                }
+              </div>
+
+              <div class="field">
+                <label for="loc-type"
+                  >{{ 'locations.type' | t }}
+                  <span class="muted small">{{ 'common.optional' | t }}</span></label
+                >
+                <select id="loc-type" (change)="form.type = value($event)">
+                  <option value="" [selected]="form.type === ''">
+                    {{ 'locations.type.none' | t }}
+                  </option>
+                  @for (type of types; track type) {
+                    <option [value]="type" [selected]="form.type === type">
+                      {{ 'businessType.' + type | t }}
                     </option>
                   }
+                  @if (storedUnknownType(); as stored) {
+                    <option [value]="stored" [selected]="form.type === stored">{{ stored }}</option>
+                  }
                 </select>
+                @if (storedUnknownType()) {
+                  <span class="field-hint">{{ 'locations.typeUnknownHint' | t }}</span>
+                }
+              </div>
+
+              <div class="field">
+                <label for="loc-zone">{{ 'locations.timezone' | t }}</label>
+                <adm-combobox
+                  inputId="loc-zone"
+                  dir="ltr"
+                  [groups]="zoneGroups()"
+                  [value]="zone()"
+                  [invalid]="!!error('timezone')"
+                  describedBy="loc-zone-hint"
+                  emptyKey="locations.zoneNoMatch"
+                  [placeholder]="'locations.zoneSearch' | t"
+                  [ariaLabel]="'locations.timezone' | t"
+                  (valueChange)="setZone($event)"
+                />
+                <span id="loc-zone-hint" class="field-hint">
+                  {{ (creating() ? 'locations.timezoneHintNew' : 'locations.timezoneHint') | t }}
+                </span>
+                @if (error('timezone'); as message) {
+                  <p class="field-error" dir="auto">{{ message }}</p>
+                }
+              </div>
+
+              <div class="field">
+                <label for="loc-slug">{{ 'locations.slug' | t }}</label>
+                @if (creating()) {
+                  <input
+                    id="loc-slug"
+                    dir="ltr"
+                    autocomplete="off"
+                    spellcheck="false"
+                    maxlength="50"
+                    [value]="form.slug"
+                    (input)="setSlug(value($event))"
+                    [attr.aria-invalid]="error('slug') ? 'true' : null"
+                    aria-describedby="loc-slug-hint"
+                  />
+                  <span id="loc-slug-hint" class="field-hint">{{ 'locations.slugHint' | t }}</span>
+                  @if (needsLatinSlug()) {
+                    <span class="field-hint">{{ 'locations.slugLatin' | t }}</span>
+                  }
+                } @else {
+                  <input
+                    id="loc-slug"
+                    dir="ltr"
+                    [value]="form.slug"
+                    readonly
+                    aria-describedby="loc-slug-hint"
+                  />
+                  <span id="loc-slug-hint" class="field-hint">{{ 'locations.slugFixed' | t }}</span>
+                }
+                @if (error('slug'); as message) {
+                  <p class="field-error" dir="auto">{{ message }}</p>
+                }
+              </div>
+
+              <div class="field">
+                <label for="loc-currency">{{ 'locations.currency' | t }}</label>
+                <input
+                  id="loc-currency"
+                  dir="ltr"
+                  readonly
+                  [value]="currency()"
+                  aria-describedby="loc-currency-hint"
+                />
+                <span id="loc-currency-hint" class="field-hint">{{
+                  'locations.currencyHint' | t
+                }}</span>
               </div>
             </div>
-            <div class="form-grid">
-              @for (tag of languages(); track tag) {
-                <div class="field" [attr.lang]="tag">
-                  <label [for]="'loc-note-' + tag" [attr.lang]="i18n.lang()">
-                    {{ 'locations.priceNote' | t: { language: languageLabel(tag) } }}
-                    <span class="muted small">{{ 'common.optional' | t }}</span>
-                  </label>
-                  <textarea
-                    [id]="'loc-note-' + tag"
-                    rows="2"
-                    [dir]="dir(tag)"
-                    [value]="form.note[tag]"
-                    (input)="form.note[tag] = value($event)"
-                    [attr.maxlength]="maxNote"
-                    [attr.aria-invalid]="error('priceDisplay.priceNote') ? 'true' : null"
-                    aria-describedby="loc-note-hint"
-                  ></textarea>
-                </div>
-              }
-            </div>
-            <span id="loc-note-hint" class="field-hint">{{ 'locations.priceNoteHint' | t }}</span>
-            @if (error('priceDisplay.priceNote'); as message) {
-              <p class="field-error" dir="auto">{{ message }}</p>
-            }
-          </fieldset>
 
+            <fieldset class="plain-fieldset stack price-display">
+              <legend class="field-label">{{ 'locations.prices' | t }}</legend>
+              @if (form.tax === '') {
+                <p class="notice notice-warning tax-missing">{{ 'locations.taxMissing' | t }}</p>
+              }
+              <div class="form-grid">
+                <div class="field">
+                  <label for="loc-tax">{{ 'locations.tax' | t }}</label>
+                  <select id="loc-tax" (change)="setTax(value($event))">
+                    @for (option of taxOptions; track option) {
+                      <option [value]="option" [selected]="form.tax === option">
+                        {{ 'locations.tax.' + (option || 'none') | t }}
+                      </option>
+                    }
+                  </select>
+                </div>
+              </div>
+              <div class="form-grid">
+                @for (tag of languages(); track tag) {
+                  <div class="field" [attr.lang]="tag">
+                    <label [for]="'loc-note-' + tag" [attr.lang]="i18n.lang()">
+                      {{ 'locations.priceNote' | t: { language: languageLabel(tag) } }}
+                      <span class="muted small">{{ 'common.optional' | t }}</span>
+                    </label>
+                    <textarea
+                      [id]="'loc-note-' + tag"
+                      rows="2"
+                      [dir]="dir(tag)"
+                      [value]="form.note[tag]"
+                      (input)="form.note[tag] = value($event)"
+                      [attr.maxlength]="maxNote"
+                      [attr.aria-invalid]="error('priceDisplay.priceNote') ? 'true' : null"
+                      aria-describedby="loc-note-hint"
+                    ></textarea>
+                  </div>
+                }
+              </div>
+              <span id="loc-note-hint" class="field-hint">{{ 'locations.priceNoteHint' | t }}</span>
+              @if (error('priceDisplay.priceNote'); as message) {
+                <p class="field-error" dir="auto">{{ message }}</p>
+              }
+            </fieldset>
+          </fieldset>
           <div class="card-footer">
-            <a class="btn" routerLink="/locations">{{ 'common.cancel' | t }}</a>
-            <button type="submit" class="btn btn-primary" [disabled]="busy()">
-              {{ (busy() ? 'common.saving' : creating() ? 'locations.create' : 'common.save') | t }}
-            </button>
+            <a class="btn" routerLink="/locations">{{
+              (canEdit() ? 'common.cancel' : 'common.back') | t
+            }}</a>
+            @if (canEdit()) {
+              <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                {{
+                  (busy() ? 'common.saving' : creating() ? 'locations.create' : 'common.save') | t
+                }}
+              </button>
+            }
           </div>
         </form>
 
-        @if (location(); as current) {
+        @if (canEdit() && location(); as current) {
           <section class="card" aria-labelledby="loc-status-title">
             <div class="card-header">
               <h2 id="loc-status-title">
@@ -294,6 +305,9 @@ export class LocationEditor implements OnInit {
   /** Route parameter; absent on /locations/new. */
   readonly locationId = input<string>();
 
+  private readonly access = inject(Access);
+  /** Without it the form is only shown; the API refuses changes anyway. */
+  protected readonly canEdit = computed(() => this.access.can('location.manage'));
   private readonly api = inject(LocationsApi);
   private readonly businesses = inject(BusinessStore);
   private readonly router = inject(Router);

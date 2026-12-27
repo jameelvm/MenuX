@@ -358,6 +358,14 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Open before the pilot:** how long an accepted or cancelled invitation keeps the email address (now: until the business is erased).
 - **Screens:** "Staff" in the main navigation, and the page behind the link (`/invitation`). The invite form is in the page, in place of the lists, not a pop-up (product owner, 2026-12-26) [S]. The code is after the `#`, so it never reaches a server log; the page removes it from the address and keeps it for that browser tab only, until the person accepted. English and Arabic; the Arabic texts are drafts until the native review.
 
+**Navigation and roles (2026-12-26)**, agreed with the product owner after trying slice 8e-1 [S]; details [D]:
+
+- **Icons** next to every item of the navigation and the account menu [S]; the home page uses the same ones. The menu editor's tabs have icons too; on a phone all five share one row.
+- **Phones and tablets** (up to 1200 px): one slim bar with the logo, the business and a menu button; pages, role, language and sign out are behind the button. Wider screens keep the full bar.
+- **Own role:** the account menu shows the person's role in the selected business, and the locations if limited to some. `GET /api/tenant/access` returns the person's own roles, permissions and locations, read fresh.
+- **Only what the role allows:** the screens hide pages and buttons a person can't use ("Delete business" and "Export data" only for an owner of the whole business, "Staff" for owners and admins, "Publish" not for editors). Forms someone can't change are shown switched off. Location staff mark items as sold out directly in the menu's list. This is only for clarity: every endpoint checks as before, and if the access can't be read, everything is shown and the API answers.
+- **Waiting invitations after sign-in:** shown on the home page and on the list of businesses, with an "Accept and join" button; the emailed link still works. `GET /api/me/invitations` and `POST /api/me/invitations/{id}/accept` find invitations only by the signed-in person's own verified email (database function `identity.my_invitations`, no argument, newest 20) and follow the same checks as the link: one member change at a time, expiry, an active business, and the inviter's current rights.
+
 **How the export works (slice 8c)** [D]; values marked [A] are assumptions:
 
 - **API** (permission `tenant.export`; refused for a member limited to some locations): `POST /api/tenant/exports` asks for an export or returns the one being prepared, `GET /api/tenant/exports` lists the latest ten, `POST /api/tenant/exports/{id}/link` gives a download link for one file. The link works for 24 hours, never longer than the file. Anyone who has the link can use it. Requests and links are in the audit log. All three work while a business is suspended or waiting for its deletion, and are refused once erasing has started.
