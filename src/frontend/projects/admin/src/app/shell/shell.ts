@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BusinessStore } from '../core/business';
-import { TranslatePipe } from '../core/i18n';
+import { I18n, TranslatePipe } from '../core/i18n';
 import { Session } from '../core/session';
 import { AppFooter } from './app-footer';
 import { LanguageToggle } from './language-toggle';
@@ -24,6 +24,7 @@ export class Shell {
   protected readonly session = inject(Session);
   protected readonly businesses = inject(BusinessStore);
   private readonly router = inject(Router);
+  private readonly i18n = inject(I18n);
 
   protected readonly accountOpen = signal(false);
 
@@ -48,6 +49,14 @@ export class Shell {
         .toUpperCase();
     }
     return (Array.from(me?.email ?? '?')[0] ?? '?').toUpperCase();
+  });
+
+  /** The day from which a business with a deletion request is erased. */
+  protected readonly eraseDate = computed(() => {
+    const at = this.businesses.current()?.deletion?.eraseAfter;
+    return at
+      ? new Intl.DateTimeFormat(this.i18n.lang(), { dateStyle: 'long' }).format(new Date(at))
+      : '';
   });
 
   protected toggleAccount(event: Event): void {

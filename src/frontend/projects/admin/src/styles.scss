@@ -1444,6 +1444,13 @@ html[lang='ar'] .facts dt {
   color: #ffffff;
 }
 
+.btn-danger:hover:not(:disabled) {
+  background: #7f1616;
+  border-color: #7f1616;
+  color: #ffffff;
+}
+
+.danger-text,
 .btn-danger-text {
   color: var(--color-error-text);
 }
@@ -2468,4 +2475,43 @@ adm-publish-panel {
 .price-removal .price-removal-text {
   margin-block-start: var(--space-2);
   color: var(--color-error-text);
+}
+
+/* ---------------------------------------------------------------- export and deletion (week 8, slice 8d) */
+
+.business-state {
+  margin-block-end: var(--space-5);
+}
+
+.business-state a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.data-points {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.data-state {
+  padding: var(--space-4);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.data-state-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* Shown exactly as it must be typed, spaces included. */
+.exact-name {
+  font-weight: 600;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

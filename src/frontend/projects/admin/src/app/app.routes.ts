@@ -56,6 +56,15 @@ export const routes: Routes = [
             path: 'locations/:locationId/qr-codes',
             loadComponent: () => import('./pages/qr-codes/qr-codes').then((m) => m.QrCodes),
           },
+          {
+            path: 'export-data',
+            loadComponent: () => import('./pages/business/export-data').then((m) => m.ExportData),
+          },
+          {
+            path: 'delete-business',
+            loadComponent: () =>
+              import('./pages/business/delete-business').then((m) => m.DeleteBusiness),
+          },
         ],
       },
     ],

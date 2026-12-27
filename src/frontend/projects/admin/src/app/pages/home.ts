@@ -83,6 +83,36 @@ import { Session } from '../core/session';
             }
           </div>
         </section>
+
+        <section class="stack" aria-labelledby="data-title">
+          <h2 id="data-title">{{ 'home.data' | t }}</h2>
+          <ul class="item-list">
+            @for (link of dataLinks; track link.path) {
+              <li>
+                <a class="item-row" [routerLink]="link.path">
+                  <span class="item-text">
+                    <span class="item-name" [class.danger-text]="link.danger">{{
+                      link.title | t
+                    }}</span>
+                    <span class="item-meta">{{ link.text | t }}</span>
+                  </span>
+                  <svg
+                    class="icon icon-directional item-chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
+                </a>
+              </li>
+            }
+          </ul>
+        </section>
       </div>
     }
   `,
@@ -90,6 +120,11 @@ import { Session } from '../core/session';
 export class Home {
   protected readonly businesses = inject(BusinessStore);
   protected readonly session = inject(Session);
+
+  protected readonly dataLinks = [
+    { path: '/export-data', title: 'export.title', text: 'home.data.export', danger: false },
+    { path: '/delete-business', title: 'delete.title', text: 'home.data.delete', danger: true },
+  ] as const;
 
   protected readonly tiles = [
     {
