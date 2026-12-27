@@ -4,6 +4,7 @@ using MenuX.Identity.Contracts;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Tenancy;
 using MenuX.Infrastructure.Web;
+using MenuX.Tenancy.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -21,6 +22,9 @@ public static class IdentityEndpoints
         identity.MapGet("/me", GetMeAsync)
             .WithName("GetMe").WithSummary("The signed-in user's profile")
             .Produces<MeResponse>();
+        identity.MapGet("/tenant/access", GetAccessAsync).RequireTenant()
+            .WithName("GetMyAccess").WithSummary("The signed-in member's own roles, permissions and locations in the selected tenant")
+            .Produces<AccessResponse>();
         identity.MapGet("/roles", ListRolesAsync).RequirePermission(Permissions.MemberManage)
             .WithName("ListRoles").WithSummary("System roles and the selected tenant's custom roles")
             .Produces<List<RoleResponse>>();
@@ -34,10 +38,16 @@ public static class IdentityEndpoints
             .WithName("RemoveMember").WithSummary("Remove a member's access (only an Owner can remove an Owner; the last Owner stays)")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status409Conflict);
         identity.MapInvitationEndpoints();
+        identity.MapMyInvitationEndpoints();
         return api;
     }
 
     public sealed record MeResponse(Guid Id, string Email, string DisplayName);
+
+    /// <summary>What the screens show or hide; every endpoint checks again. No <see cref="Locations"/> = the whole business.</summary>
+    public sealed record AccessResponse(IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions, IReadOnlyList<AccessLocation> Locations);
+
+    public sealed record AccessLocation(Guid Id, string Name);
 
     public sealed record MemberResponse(Guid MembershipId, string Status, Guid UserId, string Email, string DisplayName, IReadOnlyList<string> Roles,
         IReadOnlyList<Guid> LocationIds);
@@ -72,6 +82,24 @@ public static class IdentityEndpoints
         }
 
         return Results.Ok(roles);
+    }
+
+    /// <summary>Read from the database, not the 60 s cache: right after a role change the screens must show the new one.</summary>
+    private static async Task<IResult> GetAccessAsync(ITenantContext tenant, PostgresUnitOfWork uow, ITenancyApi tenancy, CancellationToken ct)
+    {
+        var tenantId = tenant.TenantId!.Value;
+        var (connection, transaction) = uow.GetOrStart();
+        if (await MemberAccess.FindAsync(connection, transaction, tenantId, tenant.UserId!.Value, ct) is not { } access
+            || await FindMemberAsync(connection, transaction, tenantId, access.MembershipId, ct) is not { } member)
+        {
+            return Results.NotFound();
+        }
+
+        IReadOnlyList<AccessLocation> locations = member.LocationIds.Count == 0
+            ? []
+            : [.. (await tenancy.ListPublicLocationStatesAsync(tenantId, ct)).Where(l => member.LocationIds.Contains(l.LocationId))
+                .Select(l => new AccessLocation(l.LocationId, l.State.LocationName ?? string.Empty))];
+        return Results.Ok(new AccessResponse([.. member.Roles.Order()], [.. access.Permissions.Order()], locations));
     }
 
     private static async Task<IResult> ListMembersAsync(ITenantContext tenant, PostgresUnitOfWork uow, CancellationToken ct)

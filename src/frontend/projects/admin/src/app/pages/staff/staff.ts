@@ -343,10 +343,13 @@ export class Staff implements OnInit, OnDestroy {
     );
   }
 
-  protected roleChanged(member: Member, role: RoleKey): Promise<void> {
+  protected async roleChanged(member: Member, role: RoleKey): Promise<void> {
     this.closeChange(member);
     this.say('staff.roleChanged', { name: this.nameOf(member), role: this.roleName(role) });
-    return this.refresh();
+    if (this.isMe(member)) {
+      await this.businesses.refresh(); // the navigation follows the new role
+    }
+    await this.refresh();
   }
 
   protected resend(invitation: Invitation): Promise<void> {

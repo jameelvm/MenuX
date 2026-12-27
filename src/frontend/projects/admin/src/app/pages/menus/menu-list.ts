@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import { CatalogApi, CatalogSettings, FieldErrors } from '../../core/catalog';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { compact, directionOf, languageName, pickLanguage, pickText } from '../../core/localized';
@@ -17,7 +18,7 @@ import { MAX_NAME, emptyText } from '../catalog/item-form';
         <h1>{{ 'nav.menus' | t }}</h1>
         <p class="page-lead">{{ 'menus.lead' | t }}</p>
       </div>
-      @if (!creating()) {
+      @if (!creating() && access.canEverywhere('menu.edit')) {
         <button type="button" class="btn btn-primary" (click)="startCreate()">
           + {{ 'menus.add' | t }}
         </button>
@@ -81,7 +82,9 @@ import { MAX_NAME, emptyText } from '../catalog/item-form';
       <section class="empty-state">
         @if (status() === 'draft') {
           <h2>{{ 'menus.emptyTitle' | t }}</h2>
-          <p>{{ 'menus.emptyText' | t }}</p>
+          @if (access.canEverywhere('menu.edit')) {
+            <p>{{ 'menus.emptyText' | t }}</p>
+          }
         } @else {
           <h2>{{ 'menus.emptyArchived' | t }}</h2>
         }
@@ -148,6 +151,7 @@ import { MAX_NAME, emptyText } from '../catalog/item-form';
   `,
 })
 export class MenuList implements OnInit {
+  protected readonly access = inject(Access);
   private readonly api = inject(MenusApi);
   private readonly publishing = inject(PublishingApi);
   private readonly catalog = inject(CatalogApi);

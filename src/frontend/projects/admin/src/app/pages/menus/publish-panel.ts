@@ -83,6 +83,8 @@ export const CHANGE_NOTICE_KEYS: Readonly<Partial<Record<Notice, string>>> = {
 })
 export class PublishPanel implements OnInit {
   readonly menu = input.required<MenuDraft>();
+  /** False for someone whose role or locations don't include publishing this menu: they only see its state. */
+  readonly allowed = input(true);
   /** A draft change is being saved; its result decides which version can be published. */
   readonly saving = input(false);
   /** Edits on this page that aren't saved yet: they aren't in the draft, so they wouldn't be published. */

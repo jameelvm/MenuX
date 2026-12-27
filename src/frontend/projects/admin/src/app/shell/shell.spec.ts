@@ -4,8 +4,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import en from '../../../public/i18n/en.json';
+import { Access } from '../core/access';
 import { BusinessStore } from '../core/business';
 import { I18n } from '../core/i18n';
+import { Session } from '../core/session';
 import { Shell } from './shell';
 
 describe('Shell business state', () => {
@@ -42,5 +44,87 @@ describe('Shell business state', () => {
     } else {
       expect(notice).toBeNull();
     }
+  });
+});
+
+describe('Shell for a role', () => {
+  let root: HTMLElement;
+  let detect: () => void;
+  const pages = (nav: string) =>
+    Array.from(root.querySelectorAll(`${nav} a`), (a) => a.textContent!.trim());
+  const toggle = () => root.querySelector<HTMLButtonElement>('.menu-toggle')!;
+
+  async function show(role: string, permissions: string[], locations: string[]): Promise<void> {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: BusinessStore,
+          useValue: {
+            hasCurrent: signal(true),
+            current: signal({ id: 'b1', displayName: 'Nour', status: 'suspended' }),
+          },
+        },
+      ],
+    });
+    const init = TestBed.inject(I18n).init();
+    TestBed.inject(HttpTestingController).expectOne('/i18n/en.json').flush(en);
+    await init;
+    TestBed.inject(Session).me.set({ id: 'u', email: 'ed@example.test', displayName: 'Ed' });
+    TestBed.inject(Access).info.set({
+      roles: [role],
+      permissions,
+      locations: locations.map((name) => ({ id: name, name })),
+    });
+    const fixture = TestBed.createComponent(Shell);
+    root = fixture.nativeElement as HTMLElement;
+    document.body.append(root);
+    detect = () => fixture.detectChanges();
+    detect();
+  }
+
+  afterEach(() => root.remove());
+
+  it('hides staff and owner links from an editor and shows their role and locations', async () => {
+    await show('editor', ['menu.edit'], ['Downtown']);
+    expect(pages('.mainnav')).not.toContain('Staff');
+    expect(root.querySelector('.business-state a')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.avatar')!.click();
+    detect();
+    const account = root
+      .querySelector('#account-menu')!
+      .textContent!.replace(/[\u2068\u2069]/g, '');
+    expect(account).toContain('Menu editor');
+    expect(account).toContain('Only Downtown');
+  });
+
+  it('has the same pages, the role and sign out behind the menu button', async () => {
+    await show('owner', ['member.manage', 'tenant.export'], []);
+    expect(root.querySelector('.business-state a')).not.toBeNull();
+    expect(root.querySelector('#mobile-menu')).toBeNull();
+    toggle().click();
+    detect();
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(pages('.mobile-nav')).toEqual(pages('.mainnav'));
+    expect(pages('.mobile-nav')).toContain('Staff');
+    expect(root.querySelectorAll('.mobile-nav a svg')).toHaveLength(6);
+    const menu = root.querySelector('#mobile-menu')!;
+    expect(menu.textContent).toContain('Owner');
+    expect(menu.textContent).not.toContain('Only');
+    expect(menu.textContent).toContain('Sign out');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    detect();
+    expect(root.querySelector('#mobile-menu')).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+
+    toggle().click();
+    detect();
+    root.querySelector<HTMLElement>('.mobile-nav a')!.click();
+    detect();
+    expect(root.querySelector('#mobile-menu')).toBeNull();
   });
 });

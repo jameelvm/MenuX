@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import {
   CatalogApi,
   CatalogItem,
@@ -21,6 +22,7 @@ import {
   Weekday,
 } from '../../core/menus';
 import { formatMoney, parseDecimal, toDecimalText } from '../../core/money';
+import { Icon, IconName } from '../../shared/icon';
 import { ClientError, MAX_DESCRIPTION, MAX_NAME, emptyText } from '../catalog/item-form';
 import { lacksTaxSetting } from '../locations/location-form';
 import { placeRelative, step } from './menu-order';
@@ -37,6 +39,14 @@ import { VersionHistory } from './version-history';
 
 export const MENU_TABS = ['content', 'locations', 'schedule', 'details', 'history'] as const;
 type Tab = (typeof MENU_TABS)[number];
+
+const TAB_ICONS: Record<Tab, IconName> = {
+  content: 'menus',
+  locations: 'locations',
+  schedule: 'schedule',
+  details: 'details',
+  history: 'history',
+};
 type Drag =
   | { readonly kind: 'item'; readonly sectionId: string; readonly itemId: string }
   | { readonly kind: 'section'; readonly sectionId: string };
@@ -64,7 +74,7 @@ export const MAX_LOCATIONS = 90;
  */
 @Component({
   selector: 'adm-menu-editor',
-  imports: [PublishPanel, RouterLink, TranslatePipe, VersionHistory],
+  imports: [Icon, PublishPanel, RouterLink, TranslatePipe, VersionHistory],
   templateUrl: './menu-editor.html',
 })
 export class MenuEditor implements OnInit {
@@ -80,6 +90,7 @@ export class MenuEditor implements OnInit {
   protected readonly maxLocations = MAX_LOCATIONS;
   protected readonly weekdays = WEEKDAYS;
   protected readonly tabs = MENU_TABS;
+  protected readonly tabIcons = TAB_ICONS;
 
   protected readonly loadState = signal<'loading' | 'ready' | 'not-found' | 'failed'>('loading');
   protected readonly draft = signal<MenuDraft | null>(null);
@@ -114,7 +125,23 @@ export class MenuEditor implements OnInit {
     description: {},
   };
 
-  protected readonly readOnly = computed(() => this.draft()?.status === 'archived');
+  private readonly access = inject(Access);
+  protected readonly archived = computed(() => this.draft()?.status === 'archived');
+  /** By role and locations; the API checks every change again (D5-8). */
+  protected readonly canEdit = computed(() =>
+    this.access.canAt('menu.edit', this.draft()?.locationIds ?? []),
+  );
+  protected readonly readOnly = computed(() => this.archived() || !this.canEdit());
+  /** Location staff can't edit a menu, but they do mark items as sold out: right in the list. */
+  protected readonly soldOutOnly = computed(
+    () =>
+      !this.archived() &&
+      !this.canEdit() &&
+      this.access.canAt('item.sold_out', this.draft()?.locationIds ?? []),
+  );
+  protected readonly canPublish = computed(() =>
+    this.access.canAt('menu.publish', this.draft()?.locationIds ?? []),
+  );
   protected readonly languages = computed(() => {
     const s = this.settings();
     return s

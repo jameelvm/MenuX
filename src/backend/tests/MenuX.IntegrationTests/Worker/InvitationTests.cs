@@ -428,6 +428,77 @@ public sealed class InvitationTests(PostgresFixture db, LocalStackFixture localS
     }
 
     [Fact]
+    public async Task After_signing_in_a_person_sees_and_accepts_only_their_own_waiting_invitations()
+    {
+        await using var worker = await WorkerAsync();
+        using var owner = await _api.SignInAsync("mine-owner");
+        using var person = await _api.SignInAsync("mine-person");
+        using var other = await _api.SignInAsync("mine-other");
+        var tenant = await owner.CreateTenantAsync();
+        var suspended = await owner.CreateTenantAsync();
+        var downtown = await owner.CreateLocationAsync(tenant);
+        var address = await AddressAsync(person);
+        Task<List<MyInvitationResponse>> MineAsync(ApiClient client) => client.GetJsonAsync<List<MyInvitationResponse>>("/api/me/invitations");
+        Task<HttpResponseMessage> AcceptMineAsync(ApiClient client, Guid id) => client.SendAsync(HttpMethod.Post, $"/api/me/invitations/{id}/accept");
+
+        Assert.Empty(await MineAsync(person));
+        var invited = await InviteAsync(owner, tenant, address.ToUpperInvariant(), "staff", downtown);
+        var token = await DeliverAsync(worker, tenant, address);
+        var expired = await InviteAsync(owner, suspended, address, "editor");
+
+        // The business must be active, and the invitation still valid.
+        Assert.Equal(2, (await MineAsync(person)).Count);
+        await Sql.ExecuteAsync(Admin, "UPDATE identity.invitations SET expires_at = now() WHERE id = @i", ("i", expired.Id));
+        var mine = Assert.Single(await MineAsync(person));
+        Assert.Equal((invited.Id, "Test Bistro", "staff", "mine-owner"), (mine.Id, mine.BusinessName, mine.RoleKey, mine.InvitedBy));
+        Assert.Equal(["Downtown"], mine.Locations);
+        await RefusedAsync(await AcceptMineAsync(person, expired.Id), HttpStatusCode.NotFound, "invitation_not_valid");
+        await Sql.ExecuteAsync(Admin, "UPDATE identity.invitations SET expires_at = now() + interval '1 day' WHERE id = @i", ("i", expired.Id));
+        await Sql.ExecuteAsync(Admin, "UPDATE tenancy.tenants SET status = 'suspended' WHERE id = @t", ("t", suspended));
+        Assert.Single(await MineAsync(person));
+        await RefusedAsync(await AcceptMineAsync(person, expired.Id), HttpStatusCode.Conflict, "business_unavailable");
+
+        // Nobody else sees or accepts it (an active account always has a verified email: a database rule).
+        Assert.Empty(await MineAsync(other));
+        await RefusedAsync(await AcceptMineAsync(other, invited.Id), HttpStatusCode.NotFound, "invitation_not_valid");
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.SendAsync(HttpMethod.Get, "/api/me/invitations", tenant)).StatusCode);
+        Assert.Single(await MembersAsync(owner, tenant)); // looking isn't accepting
+
+        // Accepted once, although clicked several times; the emailed link is used up too.
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => AcceptMineAsync(person, invited.Id)));
+        Assert.Contains(answers, a => a.StatusCode == HttpStatusCode.OK);
+        Assert.All(answers, a => Assert.True(a.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound));
+        Assert.Equal(HttpStatusCode.OK, (await person.SendAsync(HttpMethod.Get, "/api/tenant", tenant)).StatusCode);
+        Assert.Equal([downtown], (await MembersAsync(owner, tenant)).Single(m => m.UserId == person.UserId).LocationIds);
+        Assert.Single(await AuditAsync(owner, tenant), a => a == "invitation.accepted");
+        Assert.Empty(await MineAsync(person));
+        Assert.True((await OkAsync(await AcceptAsync(person, token))).AlreadyAccepted);
+    }
+
+    [Fact]
+    public async Task A_member_reads_their_own_role_permissions_and_locations()
+    {
+        using var owner = await _api.SignInAsync("access-owner");
+        using var editor = await _api.SignInAsync("access-editor");
+        var tenant = await owner.CreateTenantAsync();
+        var downtown = await owner.CreateLocationAsync(tenant);
+        var membership = await TestDb.AddMemberAsync(db, tenant, editor.UserId, TestDb.EditorRole, downtown);
+        Task<IdentityEndpoints.AccessResponse> AccessAsync(ApiClient client) => client.GetJsonAsync<IdentityEndpoints.AccessResponse>("/api/tenant/access", tenant);
+
+        var all = await AccessAsync(owner);
+        Assert.Equal(["owner"], all.Roles);
+        Assert.Contains("tenant.delete", all.Permissions);
+        Assert.Empty(all.Locations);
+        var limited = await AccessAsync(editor);
+        Assert.Equal(["editor"], limited.Roles);
+        Assert.Equal(["catalog.edit", "item.sold_out", "menu.edit"], limited.Permissions);
+        Assert.Equal(new IdentityEndpoints.AccessLocation(downtown, "Downtown"), Assert.Single(limited.Locations));
+
+        Assert.Equal(HttpStatusCode.OK, (await owner.SendAsync(HttpMethod.Put, $"/api/members/{membership}/roles", tenant, new { roleKeys = new[] { "staff" } })).StatusCode);
+        Assert.Equal(["item.sold_out"], (await AccessAsync(editor)).Permissions);
+    }
+
+    [Fact]
     public async Task Erasing_a_business_deletes_its_invitations_and_no_others()
     {
         await using var worker = await WorkerAsync();

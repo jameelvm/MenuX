@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { Location, LocationStatus, LocationsApi } from '../../core/locations';
 import { isKnownType, lacksTaxSetting } from './location-form';
@@ -20,7 +21,9 @@ export interface LocationListState {
         <h1>{{ 'nav.locations' | t }}</h1>
         <p class="page-lead">{{ 'locations.lead' | t }}</p>
       </div>
-      <a class="btn btn-primary" routerLink="/locations/new">+ {{ 'locations.add' | t }}</a>
+      @if (access.can('location.manage')) {
+        <a class="btn btn-primary" routerLink="/locations/new">+ {{ 'locations.add' | t }}</a>
+      }
     </div>
 
     @if (notice(); as n) {
@@ -69,10 +72,12 @@ export interface LocationListState {
       <section class="empty-state">
         @if (status() === 'active') {
           <h2>{{ 'locations.emptyTitle' | t }}</h2>
-          <p>{{ 'locations.emptyText' | t }}</p>
-          <a class="btn btn-primary btn-small" routerLink="/locations/new"
-            >+ {{ 'locations.add' | t }}</a
-          >
+          @if (access.can('location.manage')) {
+            <p>{{ 'locations.emptyText' | t }}</p>
+            <a class="btn btn-primary btn-small" routerLink="/locations/new"
+              >+ {{ 'locations.add' | t }}</a
+            >
+          }
         } @else {
           <h2>{{ 'locations.emptyInactive' | t }}</h2>
         }
@@ -109,32 +114,34 @@ export interface LocationListState {
                 [routerLink]="['/locations', location.id, 'qr-codes']"
                 >{{ 'qr.title' | t }}<span class="visually-hidden"> {{ location.name }}</span></a
               >
-              <a
-                class="btn btn-small btn-quiet"
-                [routerLink]="['/locations', location.id]"
-                [attr.aria-label]="'locations.editNamed' | t: { name: location.name }"
-                >{{ 'common.edit' | t }}</a
-              >
-              @if (location.status === 'active') {
-                <button
-                  type="button"
-                  class="btn btn-small btn-quiet btn-danger-text"
-                  [disabled]="busy()"
-                  (click)="askDeactivate(location)"
-                  [attr.aria-label]="'locations.deactivateNamed' | t: { name: location.name }"
+              @if (access.can('location.manage')) {
+                <a
+                  class="btn btn-small btn-quiet"
+                  [routerLink]="['/locations', location.id]"
+                  [attr.aria-label]="'locations.editNamed' | t: { name: location.name }"
+                  >{{ 'common.edit' | t }}</a
                 >
-                  {{ 'locations.deactivate' | t }}
-                </button>
-              } @else {
-                <button
-                  type="button"
-                  class="btn btn-small"
-                  [disabled]="busy()"
-                  (click)="setStatus(location, 'active')"
-                  [attr.aria-label]="'locations.reactivateNamed' | t: { name: location.name }"
-                >
-                  {{ 'locations.reactivate' | t }}
-                </button>
+                @if (location.status === 'active') {
+                  <button
+                    type="button"
+                    class="btn btn-small btn-quiet btn-danger-text"
+                    [disabled]="busy()"
+                    (click)="askDeactivate(location)"
+                    [attr.aria-label]="'locations.deactivateNamed' | t: { name: location.name }"
+                  >
+                    {{ 'locations.deactivate' | t }}
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn btn-small"
+                    [disabled]="busy()"
+                    (click)="setStatus(location, 'active')"
+                    [attr.aria-label]="'locations.reactivateNamed' | t: { name: location.name }"
+                  >
+                    {{ 'locations.reactivate' | t }}
+                  </button>
+                }
               }
             </div>
           </li>
@@ -147,6 +154,7 @@ export interface LocationListState {
 })
 export class LocationList implements OnInit {
   protected readonly lacksTax = lacksTaxSetting;
+  protected readonly access = inject(Access);
   private readonly api = inject(LocationsApi);
   private readonly i18n = inject(I18n);
   private readonly router = inject(Router);

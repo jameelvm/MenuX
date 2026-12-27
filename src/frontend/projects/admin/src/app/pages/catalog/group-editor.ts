@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import {
   CatalogApi,
   CatalogSettings,
@@ -27,6 +28,9 @@ export class GroupEditor implements OnInit {
   /** Route parameter; absent on /modifier-groups/new. */
   readonly groupId = input<string>();
 
+  private readonly access = inject(Access);
+  /** Without it the form is only shown; the API refuses changes anyway. */
+  protected readonly canEdit = computed(() => this.access.can('catalog.edit'));
   private readonly catalog = inject(CatalogApi);
   private readonly router = inject(Router);
   protected readonly i18n = inject(I18n);

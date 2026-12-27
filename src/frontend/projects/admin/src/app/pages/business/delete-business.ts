@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import { BusinessProfile, BusinessStore } from '../../core/business';
 import { BusinessDataApi, DataResult, Refusal } from '../../core/business-data';
 import { I18n, TranslatePipe } from '../../core/i18n';
@@ -34,7 +35,9 @@ import { formatDateTime } from '../menus/publish-text';
             <p class="notice notice-error" role="alert">{{ 'delete.problem.' + p | t }}</p>
           }
 
-          @if (business.status === 'deleting' || business.status === 'deleted') {
+          @if (!access.canEverywhere('tenant.delete')) {
+            <p class="notice notice-warning" role="alert">{{ 'delete.problem.forbidden' | t }}</p>
+          } @else if (business.status === 'deleting' || business.status === 'deleted') {
             <section class="card stack" aria-labelledby="erasing-title">
               <h2 id="erasing-title">{{ 'delete.erasing' | t }}</h2>
               <p>{{ 'delete.erasingText' | t }}</p>
@@ -120,6 +123,7 @@ import { formatDateTime } from '../menus/publish-text';
 })
 export class DeleteBusiness implements OnInit {
   protected readonly businesses = inject(BusinessStore);
+  protected readonly access = inject(Access);
   private readonly api = inject(BusinessDataApi);
   private readonly i18n = inject(I18n);
 

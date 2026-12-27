@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import { CatalogApi, CatalogSettings, CatalogStatus, ModifierGroup } from '../../core/catalog';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { pickLanguage, pickText } from '../../core/localized';
@@ -16,7 +17,9 @@ import { groupRule } from './group-rule';
         <h1>{{ 'nav.modifierGroups' | t }}</h1>
         <p class="page-lead">{{ 'groups.lead' | t }}</p>
       </div>
-      <a class="btn btn-primary" routerLink="/modifier-groups/new">+ {{ 'groups.add' | t }}</a>
+      @if (access.can('catalog.edit')) {
+        <a class="btn btn-primary" routerLink="/modifier-groups/new">+ {{ 'groups.add' | t }}</a>
+      }
     </div>
 
     <div class="toolbar">
@@ -37,10 +40,12 @@ import { groupRule } from './group-rule';
       <section class="empty-state">
         @if (status() === 'active') {
           <h2>{{ 'groups.emptyTitle' | t }}</h2>
-          <p>{{ 'groups.emptyText' | t }}</p>
-          <a class="btn btn-primary btn-small" routerLink="/modifier-groups/new"
-            >+ {{ 'groups.add' | t }}</a
-          >
+          @if (access.can('catalog.edit')) {
+            <p>{{ 'groups.emptyText' | t }}</p>
+            <a class="btn btn-primary btn-small" routerLink="/modifier-groups/new"
+              >+ {{ 'groups.add' | t }}</a
+            >
+          }
         } @else {
           <h2>{{ 'groups.emptyArchived' | t }}</h2>
         }
@@ -79,6 +84,7 @@ import { groupRule } from './group-rule';
   `,
 })
 export class GroupList implements OnInit {
+  protected readonly access = inject(Access);
   private readonly catalog = inject(CatalogApi);
   private readonly i18n = inject(I18n);
 

@@ -1,0 +1,52 @@
+import { Component, computed, input } from '@angular/core';
+
+/** Line drawings on a 24 × 24 grid. A page has the same icon in the navigation and on the home page. */
+const ICONS = {
+  home: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-6h4v6'],
+  menus: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M9 9h6', 'M9 13h6'],
+  catalog: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
+  modifierGroups: ['M4 7h10', 'M18 7h2', 'M4 17h2', 'M10 17h10', 'M16 5v4', 'M8 15v4'],
+  locations: [
+    'M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z',
+    'M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  ],
+  staff: [
+    'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+    'M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1',
+    'M16 4.3a3.5 3.5 0 0 1 0 6.4',
+    'M18.5 14.4a5 5 0 0 1 3 4.6v1',
+  ],
+  schedule: ['M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M12 8v4l3 2'],
+  details: ['M4 20l1-4L16 5l3 3L8 19z', 'M14 7l3 3'],
+  history: ['M4 12a8 8 0 1 0 2.5-5.8L4 8.5', 'M4 4v4.5h4.5', 'M12 8v4l3 2'],
+  switch: ['M4 8h15', 'M15 4l4 4-4 4', 'M20 16H5', 'M9 12l-4 4 4 4'],
+  signOut: ['M10 4H5v16h5', 'M10 12h10', 'M16 8l4 4-4 4'],
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+/** Decoration next to a text, so it is hidden from screen readers. */
+@Component({
+  selector: 'adm-icon',
+  host: { class: 'icon-host', 'aria-hidden': 'true' },
+  template: `
+    <svg
+      class="icon"
+      [class.icon-directional]="name() === 'signOut'"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      @for (d of paths(); track $index) {
+        <path [attr.d]="d" />
+      }
+    </svg>
+  `,
+})
+export class Icon {
+  readonly name = input.required<IconName>();
+  protected readonly paths = computed(() => ICONS[this.name()]);
+}

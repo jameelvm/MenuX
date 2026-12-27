@@ -19,6 +19,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
     {
         "GET /api/me", "GET /api/me/tenants", "POST /api/tenants",
         "POST /api/invitations/view", "POST /api/invitations/accept", // by secret code, for the invited person only (InvitationTests)
+        "GET /api/me/invitations", "POST /api/me/invitations/{invitationId:guid}/accept", // by the person's own verified email (InvitationTests)
     };
 
     private static readonly Dictionary<string, string> HijackedName = new() { ["en-US"] = "Hijacked" };

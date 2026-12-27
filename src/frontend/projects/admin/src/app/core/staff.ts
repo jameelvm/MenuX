@@ -48,6 +48,15 @@ export interface InvitationDetails {
   readonly alreadyAccepted: boolean;
 }
 
+/** An invitation of the signed-in person. No `locations` = the whole business. */
+export interface MyInvitation {
+  readonly id: string;
+  readonly businessName: string;
+  readonly roleKey: string;
+  readonly invitedBy: string | null;
+  readonly locations: readonly string[];
+}
+
 /** Refusals the API names with a `code`, by the name used in the UI texts. */
 const CODES = {
   owner_only: 'owner-only',
@@ -70,6 +79,7 @@ export type StaffResult<T> =
 
 const MEMBERS = '/api/members';
 const INVITATIONS = '/api/invitations';
+const MINE = '/api/me/invitations';
 
 /** Staff of the selected business and invitations by email (D8-8). The API decides who may do what. */
 @Injectable({ providedIn: 'root' })
@@ -114,6 +124,19 @@ export class StaffApi {
 
   accept(token: string): Promise<StaffResult<InvitationDetails>> {
     return this.answer('accept', token);
+  }
+
+  /** Invitations to the signed-in person's own confirmed email address. */
+  mine(): Promise<StaffResult<readonly MyInvitation[]>> {
+    return run(this.http.get<MyInvitation[]>(MINE, { context: withoutBusiness() }));
+  }
+
+  acceptMine(id: string): Promise<StaffResult<InvitationDetails>> {
+    return run(
+      this.http.post<InvitationDetails>(`${MINE}/${id}/accept`, null, {
+        context: withoutBusiness(),
+      }),
+    );
   }
 
   private answer(

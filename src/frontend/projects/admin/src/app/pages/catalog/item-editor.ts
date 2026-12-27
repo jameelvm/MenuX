@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { Access } from '../../core/access';
 import {
   CatalogApi,
   CatalogItem,
@@ -43,6 +44,9 @@ export class ItemEditor implements OnInit {
   /** Route parameter; absent on /catalog/new. */
   readonly itemId = input<string>();
 
+  private readonly access = inject(Access);
+  /** Without it the form is only shown; the API refuses changes anyway. */
+  protected readonly canEdit = computed(() => this.access.can('catalog.edit'));
   private readonly catalog = inject(CatalogApi);
   private readonly media = inject(MediaApi);
   private readonly menus = inject(MenusApi);
