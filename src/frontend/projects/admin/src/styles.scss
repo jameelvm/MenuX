@@ -2923,3 +2923,88 @@ a.menu-item {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Super Admin: Tenant Deletion Monitor */
+.chip-error {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+.deletion-notice {
+  margin-block-end: var(--space-4);
+}
+
+.deletion-updated {
+  margin-block-start: var(--space-3);
+}
+
+.deletion-id {
+  overflow-wrap: anywhere;
+}
+
+.deletion-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.deletion-stage {
+  --stage-colour: var(--color-border-dashed);
+
+  position: relative;
+  display: flex;
+  gap: var(--space-4);
+  padding-block-end: var(--space-5);
+}
+
+.deletion-stage-done {
+  --stage-colour: var(--color-accent);
+}
+
+.deletion-stage-active {
+  --stage-colour: var(--color-warning-dot);
+}
+
+.deletion-stage-error {
+  --stage-colour: var(--color-error-border);
+}
+
+.deletion-stage:last-child {
+  padding-block-end: 0;
+}
+
+/* The line from one step to the next */
+.deletion-stage:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-block: 20px -4px;
+  inset-inline-start: 6px;
+  inline-size: 2px;
+  background: var(--color-border);
+}
+
+.deletion-mark {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-block-start: 4px;
+  border: 3px solid var(--stage-colour);
+  border-radius: 50%;
+}
+
+.deletion-stage-done .deletion-mark {
+  background: var(--stage-colour);
+}
+
+.deletion-stage-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+}
+
+.deletion-stage-text {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}

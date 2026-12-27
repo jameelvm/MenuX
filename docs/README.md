@@ -118,6 +118,7 @@ Every requirement is tagged with where it came from:
 | 0.3 | 2026-12-26 | **Navigation and roles.** Slim bar on phones and tablets, own role shown, screens follow the role, waiting invitations after sign-in. Reason: found by the product owner while trying slice 8e-1. Changes: doc 13 §1k; doc 08 §4.2; `openapi.v1.json`. No ADR status changed. |
 | 0.3 | 2026-12-26 | **Slice 8e-2 built: Super Admin access (D8-7).** Reason: records the list, the operator command, the server check and the exclusion from erasing. Changes: doc 13 §1k; doc 08 §4.2; `openapi.v1.json`. No ADR status changed. |
 | 0.3 | 2026-12-27 | **Suspension reason decided (product owner; D8-9), slice 8e-3 built: suspension controls.** A reason is required, stored in the audit history and visible to Super Admins only. Reason: closes the open question before 8e-3. The reason text is erased when the business is permanently deleted (decided 2026-12-27, migration `audit/0006`). Changes: doc 13 §1k; doc 08 §4; doc 09 §2; `openapi.v1.json`. No ADR status changed. |
+| 0.3 | 2026-12-27 | **Slice 8e-4 built: Tenant Deletion Monitor (D8-7, FR-OPS-04).** Reason: records the read-only login, the views, the failure codes and what "needs attention" means. Changes: doc 13 §1k; doc 08 §4.1; doc 09 §4.2; doc 10 §12.7 (A12, the login in AWS); `openapi.v1.json`. No ADR status changed. |
 
 ### What changed in Rev 0.3, by document
 

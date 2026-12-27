@@ -32,6 +32,7 @@ public sealed class ApiFactory(PostgresFixture db, Action<IServiceCollection>? c
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:App"] = db.App(),
+            ["ConnectionStrings:Monitor"] = db.MonitorConnectionString,
             ["Oidc:Authority"] = "https://test.idp/realms/menux",
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = string.Empty, // tests capture telemetry in memory; no collector
             // Tests drive far more requests per minute than a person (race and scope tests); the real limits are

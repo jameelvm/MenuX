@@ -32,6 +32,48 @@ export interface PlatformBusinessList {
   readonly hasMore: boolean;
 }
 
+/** One stage of a deletion. `state` and `lastFailureCode` are fixed lists; the raw error never leaves the server (D8-7). */
+export interface DeletionStage {
+  readonly module: string;
+  readonly state:
+    'waiting' | 'waiting_for_publishing' | 'running' | 'checking' | 'retrying' | 'done';
+  readonly check: number | null;
+  readonly needsAttention: boolean;
+  readonly startedAt: string | null;
+  readonly completedAt: string | null;
+  readonly nextAttemptAt: string | null;
+  readonly failuresInARow: number;
+  readonly totalFailures: number;
+  readonly lastFailedAt: string | null;
+  readonly lastFailureCode: string | null;
+}
+
+interface DeletionBase {
+  readonly businessId: string;
+  /** Null once the business is erased. */
+  readonly name: string | null;
+  readonly state: 'waiting' | 'erasing' | 'finishing' | 'completed';
+  readonly needsAttention: boolean;
+  readonly requestedAt: string;
+  readonly eraseAfter: string;
+  readonly startedAt: string | null;
+  readonly completedAt: string | null;
+}
+
+export interface DeletionRow extends DeletionBase {
+  readonly stagesDone: number;
+  readonly stagesTotal: number;
+}
+
+export interface BusinessDeletion extends DeletionBase {
+  readonly stages: readonly DeletionStage[];
+}
+
+export interface DeletionRows {
+  readonly items: readonly DeletionRow[];
+  readonly hasMore: boolean;
+}
+
 /** `changed`: someone else was faster, or the business can't be suspended now. `gone`: unknown, or no longer a Super Admin. */
 export type PlatformRefusal = 'reason' | 'changed' | 'gone' | 'failed';
 export type PlatformResult<T> =
@@ -39,6 +81,7 @@ export type PlatformResult<T> =
 
 export const MAX_REASON = 1000;
 const BASE = '/api/platform/businesses';
+const DELETIONS = '/api/platform/deletions';
 
 /** The Super Admin addresses (D8-7). The API checks the person on every call. */
 @Injectable({ providedIn: 'root' })
@@ -68,6 +111,25 @@ export class PlatformApi {
         { reason },
         { context: withoutBusiness() },
       ),
+    );
+  }
+
+  /** `refresh`: the page reads again by itself, so the API doesn't record another opening. */
+  deletions(refresh: boolean): Promise<PlatformResult<DeletionRows>> {
+    return run(
+      this.http.get<DeletionRows>(DELETIONS, {
+        context: withoutBusiness(),
+        params: refresh ? { refresh } : {},
+      }),
+    );
+  }
+
+  deletion(businessId: string, refresh: boolean): Promise<PlatformResult<BusinessDeletion>> {
+    return run(
+      this.http.get<BusinessDeletion>(`${DELETIONS}/${businessId}`, {
+        context: withoutBusiness(),
+        params: refresh ? { refresh } : {},
+      }),
     );
   }
 

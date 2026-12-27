@@ -54,6 +54,12 @@ builder.Services
     .AddNotificationsModule()
     .AddAuditModule();
 
+// Tenant Deletion Monitor: its own read-only login, never the worker's (D8-7).
+builder.Services.AddDeletionMonitor(sp =>
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("Monitor") is { Length: > 0 } monitor
+        ? monitor
+        : throw new InvalidOperationException("ConnectionStrings:Monitor is not configured."));
+
 // Admin BFF: server-side OIDC (Keycloak locally, Cognito in AWS) + HttpOnly session cookie (ADR-06).
 builder.Services.AddMenuXBff(builder.Configuration);
 
@@ -87,6 +93,7 @@ var api = app.MapGroup("/api")
     .AddEndpointFilter(ApiPipelineFilters.CommitOnSuccess);
 api.MapTenancyEndpoints();
 api.MapSuperAdminBusinessEndpoints();
+api.MapSuperAdminDeletionEndpoints();
 api.MapIdentityEndpoints();
 api.MapAuditEndpoints();
 api.MapCatalogEndpoints();

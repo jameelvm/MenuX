@@ -91,7 +91,7 @@ public sealed partial class PurgeModuleHandler(
             UPDATE tenancy.tenant_deletion_module_status ms
             SET status = 'running', lease_owner = @owner, lease_until = now() + @lease,
                 verify_stage = CASE WHEN ms.status = 'running' THEN 0 ELSE ms.verify_stage END,
-                attempts = ms.attempts + 1, updated_at = now()
+                started_at = coalesce(ms.started_at, now()), attempts = ms.attempts + 1, updated_at = now()
             FROM tenancy.tenant_deletion_jobs j, tenancy.tenants t
             WHERE ms.job_id = @job AND ms.module = @module
               AND j.id = ms.job_id AND j.status = 'purging' AND j.tenant_id = @tenant
@@ -156,13 +156,15 @@ public sealed partial class PurgeModuleHandler(
                 UPDATE tenancy.tenant_deletion_module_status
                 SET status = 'failed', failures = failures + 1, verify_stage = 0, verify_after = NULL,
                     next_attempt_at = now() + least(@retry * power(2, least(failures, 20)), @max),
-                    last_error = left(@error, 1000), lease_owner = NULL, lease_until = NULL, updated_at = now()
+                    last_error = left(@error, 1000), last_failed_at = now(), last_failure_code = @code,
+                    total_failures = total_failures + 1, lease_owner = NULL, lease_until = NULL, updated_at = now()
                 WHERE job_id = @job AND module = @module AND lease_owner = @owner
                 RETURNING failures
                 """, connection, transaction);
             command.Parameters.AddWithValue("retry", options.Value.RetryDelay);
             command.Parameters.AddWithValue("max", options.Value.MaxRetryDelay);
             command.Parameters.AddWithValue("error", $"{error.GetType().Name}: {error.Message}");
+            command.Parameters.AddWithValue("code", PurgeFailureCodes.From(error));
             command.Parameters.AddWithValue("job", task.JobId);
             command.Parameters.AddWithValue("module", task.Module);
             command.Parameters.AddWithValue("owner", leaseOwner);

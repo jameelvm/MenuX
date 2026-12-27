@@ -10,6 +10,9 @@ using MenuX.Tenancy.Export;
 using MenuX.Tenancy.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace MenuX.Tenancy;
 
@@ -25,6 +28,17 @@ public static class TenancyModule
         services.AddS3Bucket(TenantExportFiles.Bucket);
         services.AddOptions<TenantExportOptions>().BindConfiguration(TenantExportOptions.Section);
         services.AddSingleton<ITenantAccessPolicy, BillingRulesPendingAccessPolicy>();
+        return services;
+    }
+
+    /// <summary>API host only: the Tenant Deletion Monitor with its own read-only login (D8-7).</summary>
+    public static IServiceCollection AddDeletionMonitor(this IServiceCollection services, Func<IServiceProvider, string> monitorConnectionString)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(monitorConnectionString);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(sp => new DeletionMonitor(
+            NpgsqlDataSource.Create(monitorConnectionString(sp)), sp.GetRequiredService<IOptions<TenantDeletionOptions>>(), sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 
