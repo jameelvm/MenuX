@@ -220,6 +220,41 @@ public sealed class TenantErasureTests(PostgresFixture db, LocalStackFixture loc
     }
 
     [Fact]
+    public async Task Erasing_a_business_removes_the_suspension_reason_and_keeps_who_and_when()
+    {
+        const string History = """
+            SELECT string_agg(concat_ws(' ', action, actor_id, occurred_at, metadata), ';' ORDER BY occurred_at, id) FROM audit.audit_events
+            WHERE tenant_id IS NULL AND actor_type = 'staff' AND target_id = @t
+            """;
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
+        using var superAdmin = await _api.SignInAsync("erase-reason");
+        await Sql.ExecuteAsync(Admin, "INSERT INTO identity.platform_admins (user_id) VALUES (@u)", ("u", superAdmin.UserId));
+        var (doomed, other) = (await superAdmin.CreateTenantAsync(), await superAdmin.CreateTenantAsync());
+        foreach (var tenant in new[] { doomed, other })
+        {
+            var url = $"/api/platform/businesses/{tenant}/suspension";
+            foreach (var reason in new[] { "Complaint by Jane Roe", "Jane Roe again" })
+            {
+                Assert.Equal(HttpStatusCode.OK, (await superAdmin.SendAsync(HttpMethod.Post, url, body: new { reason })).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await superAdmin.SendAsync(HttpMethod.Delete, url)).StatusCode);
+            }
+        }
+
+        var before = await Sql.ScalarAsync<string>(Admin, History, ("t", doomed.ToString()));
+        var otherBefore = await Sql.ScalarAsync<string>(Admin, History, ("t", other.ToString()));
+        Assert.Contains("Jane Roe", before, StringComparison.Ordinal);
+
+        await Sql.ExecuteAsync(Admin, "UPDATE tenancy.tenants SET deletion_requested_at = now() - interval '31 days' WHERE id = @t", ("t", doomed));
+        await worker.EraseAsync(doomed);
+
+        // Only the text is gone: the four events, the person and the times are unchanged. The other business keeps everything.
+        Assert.Equal(
+            before.Replace("{\"reason\": \"Complaint by Jane Roe\"}", "{}", StringComparison.Ordinal).Replace("{\"reason\": \"Jane Roe again\"}", "{}", StringComparison.Ordinal),
+            await Sql.ScalarAsync<string>(Admin, History, ("t", doomed.ToString())));
+        Assert.Equal(otherBefore, await Sql.ScalarAsync<string>(Admin, History, ("t", other.ToString())));
+    }
+
+    [Fact]
     public async Task Signing_in_during_the_erase_never_loses_an_account_that_is_in_use()
     {
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);

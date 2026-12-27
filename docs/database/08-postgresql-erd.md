@@ -219,7 +219,7 @@ Invariant: each active tenant has at least one active owner. Enforced in applica
 Open: is the platform the merchant of record or a marketplace facilitator? Do platform fees apply per order? This decides whether a full ledger is needed or the PSP's records are enough. **Don't build the ledger until this is answered.**
 
 ### 4.7 `audit`
-**audit_events** (partitioned by month on `occurred_at`): id, tenant_id NULL (NULL = platform-level), actor_type (user/staff/system/support), actor_id, action (`menu.published`, `member.role_changed`, `support.access_granted`, ...), target_type, target_id, ip, user_agent, correlation_id, metadata jsonb, occurred_at. Super Admin events (D8-9, migration `audit/0005`) have no tenant_id and actor_type `staff`; they are written and read only through functions that check the Super Admin list, so a business never sees them.
+**audit_events** (partitioned by month on `occurred_at`): id, tenant_id NULL (NULL = platform-level), actor_type (user/staff/system/support), actor_id, action (`menu.published`, `member.role_changed`, `support.access_granted`, ...), target_type, target_id, ip, user_agent, correlation_id, metadata jsonb, occurred_at. Super Admin events (D8-9, migration `audit/0005`) have no tenant_id and actor_type `staff`; they are written and read only through functions that check the Super Admin list, so a business never sees them. Erasing a business removes the text of its suspension reasons and keeps the events (`audit/0006`).
 Retention: 1 year hot (proposed), then exported to S3 (Object Lock for tamper evidence). App role has INSERT only.
 
 ### 4.7a `publishing` and `ratelimit` (slice 6e, 2026-12-21)
