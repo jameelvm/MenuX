@@ -172,6 +172,7 @@ import { QrViewDialog } from './qr-view-dialog';
 
     <adm-qr-view-dialog
       [businessName]="businesses.current()?.displayName ?? ''"
+      [countryCode]="businesses.current()?.countryCode"
       [locationName]="location()?.name ?? ''"
       [locationSlug]="location()?.slug ?? ''"
       (revoked)="onRevokedElsewhere($event)"

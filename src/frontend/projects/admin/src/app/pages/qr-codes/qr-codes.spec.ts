@@ -8,6 +8,7 @@ import { LocationsApi } from '../../core/locations';
 import { QrCode, QrCodesApi, QrImageResult, QrResult } from '../../core/qr-codes';
 import { stubDialogs } from '../../shared/dialog-testing';
 import { QrCodes } from './qr-codes';
+import { QrSheet, QrSheetContent } from './qr-sheet';
 
 const code = (name: string, over: Partial<QrCode> = {}): QrCode => ({
   code: `code-${name}`,
@@ -30,6 +31,8 @@ describe('QrCodes', () => {
   let revokeResult: QrResult;
   let images: string[];
   let imageResult: QrImageResult;
+  let sheets: QrSheetContent[];
+  let sheetFails: boolean;
 
   beforeEach(async () => {
     stubDialogs();
@@ -42,6 +45,8 @@ describe('QrCodes', () => {
     revokeResult = { kind: 'forbidden' };
     images = [];
     imageResult = { kind: 'done', value: new Blob(['x']) };
+    sheets = [];
+    sheetFails = false;
     URL.createObjectURL = () => 'blob:qr';
     URL.revokeObjectURL = () => undefined;
     TestBed.configureTestingModule({
@@ -50,6 +55,15 @@ describe('QrCodes', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: LocationsApi, useValue: { get: () => Promise.resolve(location) } },
+        {
+          provide: QrSheet,
+          useValue: {
+            pdf: (content: QrSheetContent) => {
+              sheets.push(content);
+              return sheetFails ? Promise.reject(new Error('x')) : Promise.resolve(new Blob(['p']));
+            },
+          },
+        },
         {
           provide: QrCodesApi,
           useValue: {
@@ -239,7 +253,7 @@ describe('QrCodes', () => {
     expect(root().querySelector('.qr-sheet')).toBeNull();
   });
 
-  it('downloads both formats under a readable name', async () => {
+  it('downloads every format under a readable name', async () => {
     await show();
     const names: string[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
@@ -250,8 +264,33 @@ describe('QrCodes', () => {
     await press('View and print');
     await press('Download SVG', openDialog()!);
     await press('Download PNG', openDialog()!);
+    await press('Download PDF', openDialog()!);
+    expect(names).toEqual(['qr-downtown-Door.svg', 'qr-downtown-Door.png', 'qr-downtown-Door.pdf']);
+
+    // The sheet carries the business and the location, never the code's internal name.
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0]).toMatchObject({ locationName: 'Downtown', paper: 'a4' });
+    expect(JSON.stringify(sheets[0])).not.toContain('Door');
+    const paper = openDialog()!.querySelector('select')!;
+    paper.value = 'letter';
+    paper.dispatchEvent(new Event('change'));
+    await press('Download PDF', openDialog()!);
+    expect(sheets[1].paper).toBe('letter');
+
+    sheetFails = true;
+    await press('Download PDF', openDialog()!);
     click.mockRestore();
-    expect(names).toEqual(['qr-downtown-Door.svg', 'qr-downtown-Door.png']);
+    expect(names).toHaveLength(4);
+    expect(openDialog()!.querySelector('[role=alert]')!.textContent).toContain("couldn't be made");
+  });
+
+  it('makes no PDF of a code that was revoked meanwhile', async () => {
+    await show();
+    await press('View and print');
+    imageResult = { kind: 'revoked' };
+    await press('Download PDF', openDialog()!);
+    expect(sheets).toEqual([]);
+    expect(openDialog()).toBeNull();
   });
 
   it('reloads the list when the code was revoked by someone else', async () => {

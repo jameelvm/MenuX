@@ -2,11 +2,19 @@ import ar from '../../../../public/i18n/ar.json';
 import en from '../../../../public/i18n/en.json';
 import { I18n } from '../../core/i18n';
 import { QR_REFUSALS } from '../../core/qr-codes';
+import { PAPERS } from './qr-sheet';
 import { isLocalAddress, qrFileName, qrNameError, refusalText } from './qr-text';
 
 describe('QR code texts and rules', () => {
   it('has every text built at run time in both languages', () => {
     for (const key of [...QR_REFUSALS, 'unknown'].map((kind) => `qr.refusal.${kind}`)) {
+      expect(en, key).toHaveProperty([key]);
+      expect(ar, key).toHaveProperty([key]);
+    }
+  });
+
+  it('has a text for every paper size', () => {
+    for (const key of PAPERS.map((paper) => `qr.paper.${paper}`)) {
       expect(en, key).toHaveProperty([key]);
       expect(ar, key).toHaveProperty([key]);
     }
