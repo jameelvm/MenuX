@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { I18n, TranslatePipe } from '../../core/i18n';
 import { QrCode, QrCodesApi, QrImageFormat, QrRefusal } from '../../core/qr-codes';
+import { PAPERS, Paper, QrSheet, usualPaper } from './qr-sheet';
 import { isLocalAddress, qrFileName, refusalText } from './qr-text';
 
 /** Pixels; the largest PNG the API makes, enough for a poster. An SVG scales to any size. */
@@ -50,6 +51,30 @@ const PREVIEW_SIZE = 1024;
             }
           </div>
         }
+        <div class="row qr-outputs qr-pdf">
+          <label class="field">
+            <span>{{ 'qr.paper' | t }}</span>
+            <select
+              #paperSelect
+              [value]="paper()"
+              (change)="chosenPaper.set($any(paperSelect.value))"
+            >
+              @for (option of papers; track option) {
+                <option [value]="option" [selected]="option === paper()">
+                  {{ 'qr.paper.' + option | t }}
+                </option>
+              }
+            </select>
+          </label>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="!ready()"
+            (click)="download('pdf')"
+          >
+            {{ 'qr.downloadPdf' | t }}
+          </button>
+        </div>
         <div class="row qr-outputs">
           <button type="button" class="btn" [disabled]="!ready()" (click)="download('svg')">
             {{ 'qr.downloadSvg' | t }}
@@ -57,7 +82,7 @@ const PREVIEW_SIZE = 1024;
           <button type="button" class="btn" [disabled]="!ready()" (click)="download('png')">
             {{ 'qr.downloadPng' | t }}
           </button>
-          <button type="button" class="btn btn-primary" [disabled]="!ready()" (click)="print()">
+          <button type="button" class="btn" [disabled]="!ready()" (click)="print()">
             {{ 'qr.print' | t }}
           </button>
         </div>
@@ -81,11 +106,13 @@ export class QrViewDialog {
   readonly businessName = input.required<string>();
   readonly locationName = input.required<string>();
   readonly locationSlug = input.required<string>();
+  readonly countryCode = input<string>();
   /** The code was revoked meanwhile (by someone else), so it can't be printed. */
   readonly revoked = output<QrCode>();
 
   private readonly api = inject(QrCodesApi);
   private readonly i18n = inject(I18n);
+  private readonly sheet = inject(QrSheet);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly sheetImage = viewChild<ElementRef<HTMLImageElement>>('sheetImage');
 
@@ -94,6 +121,9 @@ export class QrViewDialog {
   protected readonly error = signal<string | null>(null);
   private readonly downloading = signal(false);
   protected readonly ready = computed(() => this.imageUrl() !== null && !this.downloading());
+  protected readonly papers = PAPERS;
+  protected readonly chosenPaper = signal<Paper | null>(null);
+  protected readonly paper = computed(() => this.chosenPaper() ?? usualPaper(this.countryCode()));
   protected readonly local = computed(() => {
     const code = this.code();
     return code !== null && isLocalAddress(code.url);
@@ -142,14 +172,17 @@ export class QrViewDialog {
     }
   }
 
-  protected async download(format: QrImageFormat): Promise<void> {
+  protected async download(format: QrImageFormat | 'pdf'): Promise<void> {
     const code = this.code();
     if (!code || this.downloading()) {
       return;
     }
     this.downloading.set(true);
     this.error.set(null);
-    const result = await this.api.image(code.code, format, SIZES[format]);
+    const image = format === 'pdf' ? 'png' : format;
+    const result = await this.api.image(code.code, image, SIZES[image]); // refused if revoked meanwhile
+    const file =
+      result.kind === 'done' && format === 'pdf' ? await this.makePdf(result.value) : null;
     this.downloading.set(false);
     if (this.code() !== code) {
       return;
@@ -158,12 +191,29 @@ export class QrViewDialog {
       this.refuse(code, result);
       return;
     }
-    const url = URL.createObjectURL(result.value);
+    if (format === 'pdf' && !file) {
+      this.error.set(this.i18n.t('qr.pdfFailed'));
+      return;
+    }
+    const url = URL.createObjectURL(file ?? result.value);
     const link = document.createElement('a');
     link.href = url;
     link.download = qrFileName(this.locationSlug(), code.name, format);
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000); // after the browser has started the download
+  }
+
+  private async makePdf(qrPng: Blob): Promise<Blob | null> {
+    try {
+      return await this.sheet.pdf({
+        qrPng,
+        businessName: this.businessName(),
+        locationName: this.locationName(),
+        paper: this.paper(),
+      });
+    } catch {
+      return null; // an old browser, or no memory for the pictures
+    }
   }
 
   protected async print(): Promise<void> {

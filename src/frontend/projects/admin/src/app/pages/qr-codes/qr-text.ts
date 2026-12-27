@@ -22,7 +22,11 @@ export function refusalText(refusal: QrRefusal, i18n: I18n): string {
 }
 
 /** `qr-downtown-Front-window.png`: letters and digits of any script, so an Arabic name stays readable. */
-export function qrFileName(locationSlug: string, name: string, format: QrImageFormat): string {
+export function qrFileName(
+  locationSlug: string,
+  name: string,
+  format: QrImageFormat | 'pdf',
+): string {
   const safe = name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
   return ['qr', locationSlug, safe].filter((part) => part !== '').join('-') + `.${format}`;
 }

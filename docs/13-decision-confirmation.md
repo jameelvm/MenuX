@@ -320,7 +320,7 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 | 8e-2 | Super Admin access: the list, the operator command, the server-side check, the exclusion from erasing | – |
 | 8e-3 | Suspension controls: suspend and reactivate a business | – (D8-9) |
 | 8e-4 | Deletion Monitor: stage times and failure codes, read-only role and views, two endpoints, two screens in English and Arabic | – |
-| 8e-5 | Basic menu preview | – |
+| 8e-5 | Basic menu preview. **On hold** [S] (product owner, 2026-12-27): to be built later together with a menu builder. Open: what the menu builder contains, and whether both come before 8f | – |
 | 8e-6 | Printable QR sheet (PDF) | – |
 | 8e-7 | Cleanup of old menu versions (D5-5) | – |
 - **D8-9 — Suspension reason (slice 8e-3)** (product owner, written decision, 2026-12-26).
@@ -394,6 +394,14 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Refresh:** every 15 seconds [A] while the browser tab is visible. If one fails, the last state stays on screen with a message.
 - **Audit:** opening the list or a business is recorded (`deletion_monitor.opened`, a platform event with the person and the business ID); the automatic refresh isn't. The server decides which it is: a request that calls itself a refresh is recorded too, unless the same person opened the same page and it has kept refreshing (at most 1 minute apart [A]).
 - **Known limit:** if closing a finished deletion fails, the page shows "Finishing" and later "Needs attention", without a failure code; the reason is in the log.
+
+**Implementation details of slice 8e-6** (printable QR sheet as PDF, FR-QR-03, 2026-12-27) [D]; values marked [A] are assumptions:
+
+- **"Download PDF"** in the code's dialog, next to SVG, PNG and Print. One page with one code and the content decided in D6-23: business name, QR code (100 mm), location name; never the code's own name.
+- **Paper:** A4 or US Letter. The first choice is the usual paper of the business's country (Unicode CLDR); the member can change it.
+- **Made in the browser** from the existing QR image, without a new library, API or stored file. Reason: the browser already joins Arabic letters, orders mixed text and has fonts for other scripts; a PDF made on the server would need a text-shaping library and its own fonts. Trade-off: the names in the file are pictures (600 dots per inch), so they can't be selected or searched.
+- **Long names** use two lines, then smaller letters, down to half the size [A]; then they are cut with "…".
+- A revoked code gives no PDF: the image is requested again for every download.
 
 **Navigation and roles (2026-12-26)**, agreed with the product owner after trying slice 8e-1 [S]; details [D]:
 

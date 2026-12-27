@@ -63,7 +63,7 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 |----|-------------|-----|----------|
 | FR-QR-01 | Generate a QR code per location/menu that opens the public menu. Codes carry at least 96 random bits (NFR-SEC-01). | [S] | Must |
 | FR-QR-02 | QR codes point to a **stable, short URL that can be redirected**, so printed codes never need reprinting when menus change. | [R] | Must |
-| FR-QR-03 | Download QR codes as print-ready PNG/SVG/PDF. | [D] | Must |
+| FR-QR-03 | Download QR codes as print-ready PNG/SVG/PDF. *(PDF: slice 8e-6, 2026-12-27.)* | [D] | Must |
 | FR-QR-04 | QR per table (table number passed to menu/order). | [A] | Future (with ordering) |
 | FR-QR-05 | The public menu works without login or app install. | [D] | Must |
 | FR-QR-06 | The public menu shows the menus active now (venue timezone) first, then the others, alphabetically; if none is open, "Closed now" with the menus by next opening time, still readable (D7-7). | [S] U6, D7-7 | Must |
