@@ -13,7 +13,7 @@ import { Shell } from './shell';
 describe('Shell business state', () => {
   it.each([
     ['active', null],
-    ['suspended', 'This business is suspended.'],
+    ['suspended', 'Your business has been suspended. Please contact MenuX Support for assistance.'],
     ['pending_deletion', 'erased after January 25, 2027'],
     ['deleting', "This can't be undone."],
   ])('%s shows %s', async (status, message) => {
@@ -109,11 +109,15 @@ describe('Shell for a role', () => {
     TestBed.inject(Session).me.update((me) => ({ ...me!, superAdmin: true }));
     detect();
     expect(root.querySelector('#account-menu')!.textContent).toContain('Super Admin');
+    expect(root.querySelector('#account-menu a[href="/platform/businesses"]')).not.toBeNull();
   });
 
   it('has the same pages, the role and sign out behind the menu button', async () => {
     await show('owner', ['member.manage', 'tenant.export'], []);
-    expect(root.querySelector('.business-state a')).not.toBeNull();
+    // D8-9: everyone in the business sees this sentence and nothing else.
+    expect(root.querySelector('.business-state')!.textContent!.trim()).toBe(
+      'Your business has been suspended. Please contact MenuX Support for assistance.',
+    );
     expect(root.querySelector('#mobile-menu')).toBeNull();
     toggle().click();
     detect();

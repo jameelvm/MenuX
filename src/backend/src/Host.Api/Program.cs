@@ -42,6 +42,7 @@ builder.Services.Configure<TenancyOptions>(builder.Configuration.GetSection(Tena
 builder.Services.Configure<TenantDeletionOptions>(builder.Configuration.GetSection(TenantDeletionOptions.Section));
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<MenuX.Identity.Contracts.IMembershipCache, MembershipCache>();
+builder.Services.AddSingleton<MenuX.Tenancy.Contracts.ITenantStateCache, TenantStateCache>();
 
 builder.Services
     .AddTenancyModule()
@@ -85,6 +86,7 @@ var api = app.MapGroup("/api")
     .AddEndpointFilter(ApiPipelineFilters.GuardWrites)
     .AddEndpointFilter(ApiPipelineFilters.CommitOnSuccess);
 api.MapTenancyEndpoints();
+api.MapSuperAdminBusinessEndpoints();
 api.MapIdentityEndpoints();
 api.MapAuditEndpoints();
 api.MapCatalogEndpoints();

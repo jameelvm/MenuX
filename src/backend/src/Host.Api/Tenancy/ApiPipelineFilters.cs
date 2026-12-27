@@ -2,7 +2,6 @@ using MenuX.Host.Api.Bff;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Web;
 using MenuX.Tenancy.Contracts;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace MenuX.Host.Api.Tenancy;
 
@@ -49,7 +48,7 @@ public static class ApiPipelineFilters
             {
                 // Committed by the inner filter: this server applies the new status at once, others within 60 s.
                 var result = await next(context);
-                http.RequestServices.GetRequiredService<IMemoryCache>().Remove(("tenant-state", state.TenantId));
+                http.RequestServices.GetRequiredService<ITenantStateCache>().Forget(state.TenantId);
                 return result;
             }
         }

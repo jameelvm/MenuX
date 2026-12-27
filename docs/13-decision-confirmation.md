@@ -318,11 +318,16 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 |---|---|---|
 | 8e-1 | Add staff by email invitation, remove access (D8-8) | – (decided 2026-12-26) |
 | 8e-2 | Super Admin access: the list, the operator command, the server-side check, the exclusion from erasing | – |
-| 8e-3 | Suspension controls: suspend and reactivate a business | Whether a reason is required and whether the owner sees it |
+| 8e-3 | Suspension controls: suspend and reactivate a business | – (D8-9) |
 | 8e-4 | Deletion Monitor: stage times and failure codes, read-only role and views, two endpoints, two screens in English and Arabic | – |
 | 8e-5 | Basic menu preview | – |
 | 8e-6 | Printable QR sheet (PDF) | – |
 | 8e-7 | Cleanup of old menu versions (D5-5) | – |
+- **D8-9 — Suspension reason (slice 8e-3)** (product owner, written decision, 2026-12-26).
+  - **Required.** [S] A Super Admin must enter a reason before suspending a business. It is stored in the audit history with who suspended the business and when.
+  - **Internal.** [S] Only Super Admins can read it. It is never exposed through an owner-facing API. Owners and staff see only: "Your business has been suspended. Please contact MenuX Support for assistance."
+  - **History.** [S] The audit history is preserved.
+  - **After permanent deletion.** [S] (product owner, 2026-12-27) The text of the reason is erased, because it can contain personal details; who suspended the business, when, and the business ID are kept. Built as a separate change after the suspension controls.
 
 **Impact of D8-7 on the deletion code** [D]:
 - **Four new columns** in `tenant_deletion_module_status`: `started_at` (first claim), `last_failed_at`, `last_failure_code` and `total_failures`. The worker sets them in the updates it already makes, so there are no extra steps. `failures` (in a row) and `attempts` (every claim, checks included) keep their meaning.
@@ -368,6 +373,17 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Screen:** `GET /api/me` says whether the person is a Super Admin; the account menu shows a label. The pages come with 8e-3 and 8e-4.
 - **Unchanged gate:** before any real business uses MenuX, the separate staff login and mandatory two-step sign-in must be in place.
 
+**Implementation details of slice 8e-3** (suspension controls, 2026-12-27) [D]; values marked [A] are assumptions:
+
+- **API**, Super Admins only: `GET /api/platform/businesses` (by name, first 50 [A], search in name and web address), `GET /api/platform/businesses/{id}` (with the history), `POST` and `DELETE /api/platform/businesses/{id}/suspension`. The reason has at most 1000 characters [A]. Reactivating needs no reason.
+- **Write path:** three narrow groups of database functions (migrations `tenancy/0012`, `audit/0005`, `identity/0009`). Each checks the Super Admin list itself, so a missing check in the API opens nothing. The API still has neither the worker's login nor a way around tenant isolation (D8-7).
+- **Where the reason is:** only in a platform audit event without a business (`tenant.suspended`, `tenant.reactivated`), written in the same transaction as the change. It isn't in the business's row, its audit log, its export, a message or a log line. `tenants.suspended_reason` stays empty.
+- **Independent of deletion (D8-4):** a business waiting for its deletion can be suspended and reactivated; neither changes the other. A business that isn't active yet or is being erased can't (`409`).
+- **Effect:** the existing status event takes the menus offline or puts them back. The API server that handles the change applies it at once, others within 60 seconds.
+- **Super Admin area** (product owner, 2026-12-27) [S]: the Super Admin pages have their own frame in the usual light look, with a lightly tinted top bar, a shield badge instead of the "M", the label "Super Admin" and a menu at the side that opens and closes. [D] On wide screens it shrinks to icons and this is remembered; on phones it slides over the page. Later Super Admin features are added to this menu. The account menu has one entry, "Super Admin area".
+- **Screens:** the list "All businesses", and one page per business with the reason form in the page, the reactivate button and the history. English and Arabic; the Arabic texts are drafts until the native review.
+- **Owners** can still export their data and request deletion while suspended (D8-3, D8-4), from Home. The link to the export was removed from the notice, because the notice shows only the agreed sentence.
+
 **Navigation and roles (2026-12-26)**, agreed with the product owner after trying slice 8e-1 [S]; details [D]:
 
 - **Icons** next to every item of the navigation and the account menu [S]; the home page uses the same ones. The menu editor's tabs have icons too; on a phone all five share one row.
@@ -389,7 +405,7 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 
 - **Export data** (`/export-data`): what the file contains, the state of the newest export (read again every 4 seconds while it is prepared) and the download. Every download asks for a new link. An earlier file stays available until a newer one is ready.
 - **Delete business** (`/delete-business`): what happens, a link to the export, and the exact name typed by the owner. While the deletion waits: both dates and "Cancel the deletion". Cancelling for a suspended business says that it is still suspended (D8-4).
-- **Notice on every page** while a business is suspended, waiting for its deletion or being erased, because everything else is read-only then. It gives no reason for a suspension (open until 8e-3).
+- **Notice on every page** while a business is suspended, waiting for its deletion or being erased, because everything else is read-only then. It gives no reason for a suspension (D8-9).
 - Every member sees the two links on Home; the API decides, and anyone who isn't an owner of the whole business gets a clear message.
 
 ### 1j. Week-7 decisions: ADR-05 (product owner, 2026-12-22) and the week-7 plan (2026-12-23)

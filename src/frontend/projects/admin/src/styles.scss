@@ -2784,3 +2784,142 @@ adm-publish-panel {
     flex-wrap: wrap;
   }
 }
+
+/* Super Admin frame: the usual look, a shield, a green line and a menu at the side */
+.sa-topbar {
+  background: var(--color-accent-soft);
+  border-block-start: 3px solid var(--color-accent);
+}
+
+.sa-topbar .chip {
+  background: var(--color-surface);
+}
+
+/* The logo is a badge that hangs from the green line. */
+.sa-topbar .topbar-inner {
+  position: relative;
+}
+
+.sa-topbar .brand {
+  padding-inline-start: 50px;
+}
+
+.sa-badge {
+  position: absolute;
+  inset-block-start: 0;
+  margin-inline-start: -50px;
+  inline-size: 40px;
+  block-size: 50px;
+}
+
+.sa-body {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  inline-size: 100%;
+  max-inline-size: var(--page-width);
+  margin-inline: auto;
+}
+
+.sa-body.sa-collapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.sa-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-block: var(--space-6);
+  padding-inline: var(--space-3);
+  background: var(--color-surface);
+  border-inline: 1px solid var(--color-border);
+}
+
+.sa-person {
+  display: grid;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.sa-menu .menu-item.active {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  font-weight: 600;
+}
+
+.sa-menu-end {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-border);
+}
+
+@media (min-width: 60.01rem) {
+  .sa-collapsed .sa-person {
+    display: none;
+  }
+
+  .sa-collapsed .sa-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sa-collapsed .sa-menu .menu-item {
+    padding-inline: 0;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 60rem) {
+  .sa-body,
+  .sa-body.sa-collapsed {
+    display: flex;
+  }
+
+  .sa-menu {
+    display: none;
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 12;
+    inline-size: min(280px, 82vw);
+    overflow-y: auto;
+    box-shadow: var(--shadow-popover);
+  }
+
+  .sa-open .sa-menu {
+    display: flex;
+  }
+
+  .sa-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+    background: rgb(27 29 34 / 40%);
+  }
+}
+
+/* Super Admin: suspension history */
+a.menu-item {
+  text-decoration: none;
+}
+
+.suspension-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.suspension-history li {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-neutral-soft);
+}
+
+.suspension-reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

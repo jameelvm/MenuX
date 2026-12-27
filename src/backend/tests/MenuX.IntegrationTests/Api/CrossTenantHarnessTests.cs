@@ -67,6 +67,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var samples = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["code"] = codeA,
+            ["businessId"] = tenantA, // Super Admin addresses: 404 for every owner
             ["locationId"] = locationA,
             ["membershipId"] = membershipA,
             ["itemId"] = itemA,

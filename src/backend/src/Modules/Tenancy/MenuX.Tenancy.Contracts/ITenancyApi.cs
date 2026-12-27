@@ -56,6 +56,12 @@ public sealed record PublicLocationState(
     public bool IsAvailable => Tenant.IsActive && LocationStatus == "active";
 }
 
+/// <summary>The API host's short cache of tenant states; a server forgets an entry when it changes the status itself.</summary>
+public interface ITenantStateCache
+{
+    void Forget(Guid tenantId);
+}
+
 /// <summary>Events written by the Tenancy module (queue <c>events</c>).</summary>
 public static class TenancyEvents
 {

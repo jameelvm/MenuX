@@ -12,6 +12,7 @@ public static class AuditModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<ISuperAdminAuditLog, SuperAdminAuditLog>();
         return services;
     }
 
