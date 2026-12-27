@@ -119,6 +119,9 @@
         ><strong>{{ me.displayName || me.email }}</strong></bdi
       >
       <span class="muted small" dir="ltr">{{ me.email }}</span>
+      @if (me.superAdmin) {
+        <span class="chip chip-success">{{ 'user.superAdmin' | t }}</span>
+      }
       @if (businesses.hasCurrent() && role(); as role) {
         <span class="my-role">
           <span class="chip">{{ role }}</span>

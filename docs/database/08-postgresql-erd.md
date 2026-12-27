@@ -128,7 +128,7 @@ erDiagram
 
 **identity.account_deletions** ([D] 2026-12-25, migration `identity/0004`): `tenant_id`, `idp_issuer`, `idp_subject`. Login accounts still to be deleted at the identity provider; rows leave when it confirms. Platform role only.
 
-**identity.platform_admins** (**planned for 8e, D8-7; not built**): the Super Admins, by user. Filled by an operator command; the app role can only check the signed-in user. The identity erase skips these users.
+**identity.platform_admins** ([D] 2026-12-26, migration `identity/0008`, D8-7): `user_id` (PK, FK to users without cascade), `added_at`. The Super Admins. Changed only by the operator command (`set_platform_admin`, owner role); the app role can only check the signed-in user (`is_platform_admin()`). The identity erase skips these users.
 
 **tenant_exports** ([D] 2026-12-25, migration 0011; D8-2): PK (`tenant_id`, `id`), `requested_by`, `status` CHECK (pending, running, ready, failed, expired), `requested_at`, `completed_at`, `expires_at`, `size_bytes`, `attempts`, `next_attempt_at`, `lease_owner`, `lease_until`, `last_error`. At most one pending or running export per business (partial unique index). RLS forced; the app role can't read the error or the lease. Rows are deleted with the business.
 

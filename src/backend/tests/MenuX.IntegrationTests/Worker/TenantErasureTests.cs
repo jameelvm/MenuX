@@ -173,6 +173,25 @@ public sealed class TenantErasureTests(PostgresFixture db, LocalStackFixture loc
     }
 
     [Fact]
+    public async Task A_super_admin_keeps_their_account_when_their_business_is_erased()
+    {
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
+        var provider = worker.Services.GetRequiredService<FakeIdentityProvider>();
+        var tenant = await CreateDoomedAsync();
+        var (superAdmin, colleague) = (await CreateUserAsync(), await CreateUserAsync());
+        var superAdminSubject = await AddMemberAsync(superAdmin, tenant);
+        var colleagueSubject = await AddMemberAsync(colleague, tenant);
+        await Sql.ExecuteAsync(Admin, "INSERT INTO identity.platform_admins (user_id) VALUES (@u)", ("u", superAdmin));
+
+        await worker.EraseAsync(tenant);
+
+        Assert.Contains(colleagueSubject, provider.Deleted);
+        Assert.DoesNotContain(superAdminSubject, provider.Deleted);
+        Assert.Equal(superAdmin, await Sql.ScalarAsync<Guid>(Admin, "SELECT id FROM identity.users WHERE id = ANY (@ids)", ("ids", new[] { superAdmin, colleague })));
+        Assert.Equal(0L, await Sql.ScalarAsync<long>(Admin, "SELECT count(*) FROM identity.memberships WHERE tenant_id = @t", ("t", tenant)));
+    }
+
+    [Fact]
     public async Task A_deleted_business_leaves_one_record_without_names_and_its_address_stays_blocked()
     {
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);

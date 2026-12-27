@@ -116,6 +116,7 @@ Every requirement is tagged with where it came from:
 | 0.3 | 2026-12-26 | **Slice 8d built: "Export data" and "Delete business" screens.** Reason: records how the approved screens (D8-1…D8-4) behave. Changes: doc 13 §1k ("The screens", implementation details [D]). No ADR or API change. |
 | 0.3 | 2026-12-26 | **Add staff by email invitation decided (product owner; D8-8), slice 8e-1.** Owners and admins invite, only owners invite owners, 7 days, single-use link, explicit acceptance, remove access with a protected last owner. Reason: closes the open question before 8e-1. Changes: doc 13 §1k; ADR-18 queue list (`notifications`, approved addition; status unchanged); doc 08 §4.2; doc 09 §2; doc 10 §12.7 (A11, real email); FR-TEN-02; MailKit in versions.md and library-licences.md; `openapi.v1.json`. |
 | 0.3 | 2026-12-26 | **Navigation and roles.** Slim bar on phones and tablets, own role shown, screens follow the role, waiting invitations after sign-in. Reason: found by the product owner while trying slice 8e-1. Changes: doc 13 §1k; doc 08 §4.2; `openapi.v1.json`. No ADR status changed. |
+| 0.3 | 2026-12-26 | **Slice 8e-2 built: Super Admin access (D8-7).** Reason: records the list, the operator command, the server check and the exclusion from erasing. Changes: doc 13 §1k; doc 08 §4.2; `openapi.v1.json`. No ADR status changed. |
 
 ### What changed in Rev 0.3, by document
 

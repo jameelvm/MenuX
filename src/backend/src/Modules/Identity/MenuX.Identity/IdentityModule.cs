@@ -4,6 +4,7 @@ using MenuX.Identity.Infrastructure;
 using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Export;
 using MenuX.Infrastructure.Messaging;
+using MenuX.Infrastructure.Web;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,6 +19,7 @@ public static class IdentityModule
         services.AddOptions<InvitationOptions>().BindConfiguration(InvitationOptions.Section);
         services.AddScoped<IIdentityApi, IdentityApi>();
         services.AddSingleton<InvitationAcceptance>();
+        services.AddScoped<ISuperAdminCheck, SuperAdminCheck>();
         return services;
     }
 

@@ -750,6 +750,7 @@
   "a11y.openNav": "Open navigation",
   "a11y.closeNav": "Close navigation",
   "common.back": "Back",
+  "user.superAdmin": "Super Admin",
   "user.onlyAt": "Only {locations}",
   "access.viewOnly": "You can look at this, but your role or locations don't let you change it.",
   "access.soldOutOnly": "You can mark items as sold out. Guests see it after an owner or admin publishes the menu.",

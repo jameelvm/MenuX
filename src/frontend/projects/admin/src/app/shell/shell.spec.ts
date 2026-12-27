@@ -58,7 +58,7 @@ describe('Shell for a role', () => {
     localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([]),
+        provideRouter([{ path: '**', children: [] }]),
         provideHttpClient(),
         provideHttpClientTesting(),
         {
@@ -99,6 +99,16 @@ describe('Shell for a role', () => {
       .textContent!.replace(/[\u2068\u2069]/g, '');
     expect(account).toContain('Menu editor');
     expect(account).toContain('Only Downtown');
+  });
+
+  it('marks a Super Admin in the account menu, and nobody else', async () => {
+    await show('owner', [], []);
+    root.querySelector<HTMLButtonElement>('.avatar')!.click();
+    detect();
+    expect(root.querySelector('#account-menu')!.textContent).not.toContain('Super Admin');
+    TestBed.inject(Session).me.update((me) => ({ ...me!, superAdmin: true }));
+    detect();
+    expect(root.querySelector('#account-menu')!.textContent).toContain('Super Admin');
   });
 
   it('has the same pages, the role and sign out behind the menu button', async () => {

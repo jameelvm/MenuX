@@ -358,6 +358,16 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Open before the pilot:** how long an accepted or cancelled invitation keeps the email address (now: until the business is erased).
 - **Screens:** "Staff" in the main navigation, and the page behind the link (`/invitation`). The invite form is in the page, in place of the lists, not a pop-up (product owner, 2026-12-26) [S]. The code is after the `#`, so it never reaches a server log; the page removes it from the address and keeps it for that browser tab only, until the person accepted. English and Arabic; the Arabic texts are drafts until the native review.
 
+**Implementation details of slice 8e-2** (Super Admin access, 2026-12-26) [D]:
+
+- **The list** is `identity.platform_admins` (migration `identity/0008`). The application's database login can't read or change it; it can only ask whether the signed-in person is on it (`identity.is_platform_admin`, no argument, active accounts only).
+- **Operator command**, run with the schema owner's login, never by the API or the worker: `MenuX.Host.Migrator super-admin add <email>`, `super-admin remove <email>`, `super-admin list`. The person must have signed in to MenuX once. The change and its audit event (`super_admin.added` / `super_admin.removed`, user ID only, no business) are one transaction (migration `audit/0004`).
+- **Server check:** `RequireSuperAdmin()` on every address under `/api/platform`; everybody else gets `404`, signed-out users `401`. It asks the database on every request, so removing someone works at once. A test goes through all these addresses and fails if one has no check, so 8e-3 and 8e-4 are covered as soon as they add theirs. The first address is `GET /api/platform/access` (204).
+- **No access to businesses:** tenant addresses still need a membership.
+- **Erasing a business** removes a Super Admin's membership but keeps the user and the login account; a foreign key also refuses to delete such a user. Someone who is later taken off the list keeps their account, even without a business.
+- **Screen:** `GET /api/me` says whether the person is a Super Admin; the account menu shows a label. The pages come with 8e-3 and 8e-4.
+- **Unchanged gate:** before any real business uses MenuX, the separate staff login and mandatory two-step sign-in must be in place.
+
 **Navigation and roles (2026-12-26)**, agreed with the product owner after trying slice 8e-1 [S]; details [D]:
 
 - **Icons** next to every item of the navigation and the account menu [S]; the home page uses the same ones. The menu editor's tabs have icons too; on a phone all five share one row.
