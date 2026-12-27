@@ -53,6 +53,15 @@ Development only: never part of either app.
 | **lighthouse** | 13.9.1 | Apache-2.0 | Speed check |
 | **chrome-launcher** | 1.2.3 | Apache-2.0 | Starts Chrome for Lighthouse |
 
+## 2c. Email (added 2026-12-26, slice 8e-1)
+
+| Package | Version | Licence (NuGet field) | Used for |
+|---------|---------|-----------------------|----------|
+| **MailKit** | 5.2.0 | MIT | Sends the invitation emails (SMTP) |
+| **MimeKit.Core** | 5.2.0 | MIT | Dependency of MailKit; builds the message |
+
+Approved by the product owner on 2026-12-26 subject to this check. .NET's own `SmtpClient` isn't recommended by Microsoft for new development.
+
 ## 3. Licence follow-ups (L6)
 
 - Keep a third-party notices file when the first runtime package is added.

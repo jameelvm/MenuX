@@ -56,6 +56,7 @@ public static class WorkerComposition
             .AddMenusWorker()
             .AddPublishingWorker()
             .AddMediaWorker()
+            .AddNotificationsWorker(configuration)
             .AddAuditWorker();
         return services;
     }

@@ -189,6 +189,9 @@ public interface ITenancyApi
     /// </summary>
     Task<Guid?> RequestTenantStatusRecheckAsync(Guid tenantId, string reason, CancellationToken cancellationToken = default);
 
+    /// <summary>The business's name as its staff and guests see it, or null if it doesn't exist; outside the request unit of work.</summary>
+    Task<string?> GetBusinessNameAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
     /// <summary>Within the current unit of work: true if every location belongs to the selected tenant.</summary>
     Task<bool> LocationsBelongToTenantAsync(IReadOnlyCollection<Guid> locationIds, CancellationToken cancellationToken = default);
 

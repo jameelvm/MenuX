@@ -78,7 +78,7 @@ public sealed class ModuleBoundaryTests
         // doc 09 §2: the tenant comes from a verified membership; handlers can't set it.
         const string setter = "MenuX.Infrastructure.Tenancy.ITenantContextSetter";
         var allowed = new System.Text.RegularExpressions.Regex(
-            @"^(MenuX\.Infrastructure\..*|MenuX\.Host\.Api\.Tenancy\.TenantResolutionMiddleware.*|MenuX\.Tenancy\.Endpoints\.TenancyEndpoints.*)$");
+            @"^(MenuX\.Infrastructure\..*|MenuX\.Host\.Api\.Tenancy\.TenantResolutionMiddleware.*|MenuX\.Tenancy\.Endpoints\.TenancyEndpoints.*|MenuX\.Identity\.Application\.InvitationAcceptance.*)$");
 
         var users = Architecture.Types
             .Where(t => t.Dependencies.Any(d => d.Target.FullName == setter))

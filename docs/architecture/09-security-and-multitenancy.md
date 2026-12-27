@@ -57,7 +57,7 @@ Token handling for the SPA [R]: short-lived access tokens (≤ 15 min), refresh 
 - Writes: anti-forgery token → tenant-status gate (`suspended`, `pending_deletion`, `deleting` are read-only; week 8, D8-3 and D8-4: the owner can still request or cancel a deletion, and export while `suspended` or `pending_deletion`) → billing access policy (`ITenantAccessPolicy`, allow-all until billing rules exist).
 - One PostgreSQL transaction per request shared by all module contexts (`PostgresUnitOfWork`), committed only when the endpoint succeeds; tenant creation uses its own unit of work for the new tenant.
 - Permissions checked per endpoint (`RequirePermission`), never role names; new permission `tenant.manage` (Owner, Admin). Owner role changes need the owner-only `tenant.delete` permission; a tenant always keeps one active owner.
-- `ITenantContextSetter` is only used by the middleware and tenant onboarding (architecture test). Cross-tenant harness covers every `/api` endpoint automatically.
+- `ITenantContextSetter` is only used by the middleware, tenant onboarding and accepting an invitation (architecture test). When accepting, the tenant comes from the invitation found by its secret token, never from the request, and the signed-in verified email must match (D8-8). Cross-tenant harness covers every `/api` endpoint automatically.
 
 [D] **BFF implementation notes (week 2, 2026-11-22):**
 - Endpoints: `GET /bff/login?returnUrl=` (local paths only; no open redirect), `GET /bff/session` (200 with the session and a fresh anti-forgery token, or **401**, never a redirect), `POST /bff/logout` (anti-forgery token required; ends the local and the identity-provider session).

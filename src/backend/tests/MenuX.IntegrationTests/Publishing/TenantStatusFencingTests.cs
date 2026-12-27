@@ -264,6 +264,8 @@ public sealed class TenantStatusFencingTests(PostgresFixture db, LocalStackFixtu
         public Task<Guid?> RequestTenantStatusRecheckAsync(Guid tenantId, string reason, CancellationToken cancellationToken = default) =>
             throw new NpgsqlException("database unavailable");
 
+        public Task<string?> GetBusinessNameAsync(Guid tenantId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<TenantState?> GetTenantStateAsync(Guid tenantId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<TenantStatusSnapshot?> GetTenantStatusAsync(Guid tenantId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

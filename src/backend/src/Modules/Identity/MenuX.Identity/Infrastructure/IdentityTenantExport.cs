@@ -4,7 +4,7 @@ using MenuX.Infrastructure.Persistence;
 namespace MenuX.Identity.Infrastructure;
 
 /// <summary>
-/// Identity's part of a business's export (D8-3): <c>identity.json</c> with the staff (name, email, roles, locations) and
+/// Identity's part of a business's export (D8-3): <c>identity.json</c> with the staff (name, email, roles, locations), waiting invitations and
 /// the business's own roles. Nothing about a person's other businesses or login account. Platform role, read only.
 /// </summary>
 internal sealed class IdentityTenantExport(PlatformDataSource platform) : ITenantDataExport
@@ -19,6 +19,10 @@ internal sealed class IdentityTenantExport(PlatformDataSource platform) : ITenan
                     'limitedToLocationIds', (SELECT coalesce(json_agg(ml.location_id ORDER BY ml.location_id), '[]') FROM identity.membership_locations ml
                               WHERE ml.tenant_id = m.tenant_id AND ml.membership_id = m.id)) ORDER BY m.created_at, m.id)
                 FROM identity.memberships m JOIN identity.users u ON u.id = m.user_id WHERE m.tenant_id = @t), '[]'),
+            'waitingInvitations', coalesce((
+                SELECT json_agg(json_build_object('email', i.email, 'role', r.key, 'limitedToLocationIds', i.location_ids,
+                    'invitedAt', i.created_at, 'expiresAt', i.expires_at) ORDER BY i.created_at, i.id)
+                FROM identity.invitations i JOIN identity.roles r ON r.id = i.role_id WHERE i.tenant_id = @t AND i.status = 'pending'), '[]'),
             'customRoles', coalesce((
                 SELECT json_agg(json_build_object('key', r.key, 'name', r.name,
                     'permissions', (SELECT coalesce(json_agg(p.permission_key ORDER BY p.permission_key), '[]') FROM identity.role_permissions p WHERE p.role_id = r.id)) ORDER BY r.key)

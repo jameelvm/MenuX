@@ -233,6 +233,8 @@ internal sealed class ScriptedTenancy(ITenancyApi inner, TenancyScript script) :
         return inner.RequestTenantStatusRecheckAsync(tenantId, reason, cancellationToken);
     }
 
+    public Task<string?> GetBusinessNameAsync(Guid tenantId, CancellationToken cancellationToken = default) => inner.GetBusinessNameAsync(tenantId, cancellationToken);
+
     public Task<TenantState?> GetTenantStateAsync(Guid tenantId, CancellationToken cancellationToken = default) => inner.GetTenantStateAsync(tenantId, cancellationToken);
 
     public Task<TenantStatusSnapshot?> GetTenantStatusAsync(Guid tenantId, CancellationToken cancellationToken = default) => inner.GetTenantStatusAsync(tenantId, cancellationToken);

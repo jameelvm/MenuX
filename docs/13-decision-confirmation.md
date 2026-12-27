@@ -289,6 +289,18 @@ Claude proposed a plan with five recommendations; the product owner **approved i
   - **Completed deletions.** [S] ID, request date, completion date and final status only. The erased name is neither kept nor shown.
   - **Before the 30 days end** [D] there is no job row; the page shows the waiting time from `tenants`. Cancelled requests aren't listed; they stay in the audit log.
   - **Audit.** [R] Opening the list or a business is recorded in the audit log; the automatic refresh isn't.
+- **D8-8 — Add staff by email invitation (slice 8e-1)** (product owner, written decision, 2026-12-26).
+  - **Flow.** [S] An owner or admin enters an email address and picks a role. The person gets a link by email, signs in or creates an account, and joins only after explicitly accepting. This works for people with and without a MenuX account. Nobody shares or asks for another person's password.
+  - **Who may invite.** [S] Owners and admins; only an owner can invite another owner. Checked on the server. [D] An invitation never gives more rights than the inviter has, and this is checked again when it is accepted: if the inviter has lost the right by then, the invitation no longer works.
+  - **Locations.** [S] An invitation can name locations; none selected means all locations, as for existing members. [D] Someone limited to some locations can only invite for those (as D5-8). [D] An owner always has all locations.
+  - **Role.** [S] Applied when the invitation is accepted.
+  - **Link.** [S] Secure and single-use. [D] 32 random bytes; only the SHA-256 hash is stored; the code is never in logs, queue messages or web server addresses. [D] The signed-in, verified email address must be the invited one, so a forwarded link doesn't work for someone else.
+  - **Limits.** [S] Valid for 7 days; "Send again" restarts them and stops the old link. At most one email per minute for each invitation and 50 invitations per day for each business.
+  - **Duplicates.** [S] One waiting invitation per email address and business; an existing member can't be invited. [D] The inviter is never told whether an address has an account elsewhere.
+  - **Remove access.** [S] Part of this slice. The last owner can never be removed; enforced in the transaction, so owners removed at the same moment can't leave a business without one. [D] Only an owner can remove an owner (existing rule for roles).
+  - **Email.** [S] Sent by the worker through a new queue `notifications`, so a long export doesn't delay it, with the MailKit package (MIT, checked 2026-12-26). [S] Local emails go only to the test mailbox (Mailpit). Real email is pending AWS (doc 10 §12.7, A11).
+  - **Change role.** [S] The role of someone who already joined can be changed on the Staff page (product owner, 2026-12-26; first left out). [D] It applies at once, without an email. Only an owner makes, changes or removes an owner; the last owner keeps the role; a new owner gets all locations; otherwise the locations stay.
+  - **Not included.** Changing the locations of an existing member on screen, custom roles, two-step sign-in.
 - **D8-6 — Order of work and branches.** [S] 8a request and cancel (`week8/deletion-request`) → 8b erase → 8c export → 8d admin screens → 8e missing MVP-1 features → 8f final validation. Documentation on `docs/week8-decisions`. Later branch names are confirmed before each part.
 
 | Part | Content |
@@ -304,7 +316,7 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 
 | Part | Content | Open before it starts |
 |---|---|---|
-| 8e-1 | Add staff | How staff are added |
+| 8e-1 | Add staff by email invitation, remove access (D8-8) | – (decided 2026-12-26) |
 | 8e-2 | Super Admin access: the list, the operator command, the server-side check, the exclusion from erasing | – |
 | 8e-3 | Suspension controls: suspend and reactivate a business | Whether a reason is required and whether the owner sees it |
 | 8e-4 | Deletion Monitor: stage times and failure codes, read-only role and views, two endpoints, two screens in English and Arabic | – |
@@ -332,6 +344,19 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Login accounts:** deleted at the identity provider only if the person belongs to no other business. The account is put on a list in the same transaction that deletes the user, and leaves it only when the provider confirms. Without configured access the erase fails; it never skips the account. Each deletion holds a lock that the first login of the same account also needs: someone who signed in again keeps their account, and a login during the deletion is refused. Keycloak now; Cognito is pending AWS.
 - **What stays:** the business row without names, creator and suspension reason, the deletion job, and one platform audit event `tenant.deleted` with dates and a count. The web address is never given to another business, so old links can't open someone else's menu; only its SHA-256 is kept. A known address can still be compared with that hash (legal check L1/L2). The row's address becomes `deleted:<id>`; no business can choose a `:`, so nobody can take it first. Each business is finished in its own transaction, so one that can't be finished raises the alarm and doesn't hold up the others.
 - **Not in 8b:** the exports bucket (it comes with 8c), CDN invalidation (pending AWS), and the crash test at every erase step (8f).
+
+**Implementation details of slice 8e-1** (2026-12-26) [D]:
+- **API** (permission `member.manage`): `GET`/`POST /api/invitations`, `POST /api/invitations/{id}/resend`, `DELETE /api/invitations/{id}`, `DELETE /api/members/{membershipId}`. For the invited person, signed in and without a selected business: `POST /api/invitations/view` and `/accept`, with the code in the body. The business comes from the invitation, never from the request.
+- **One change at a time.** Inviting, sending again, cancelling, accepting, removing and changing roles take one lock per business, and the caller's rights are read again after it. This keeps the last owner, single use and "one waiting invitation" safe when requests arrive together.
+- **Email.** The worker creates the code when it sends, so the code is never in the database or a message. If the mail server's answer is lost, the email is sent again with a new code and only the newest link works. The list shows "Email not sent yet" after 5 minutes [A]; the worker keeps trying as for any queue message. Until the AWS phase only a mail server on the same machine is accepted.
+- **Sending again** makes the person who does it the inviter, so the invitation then depends on their rights.
+- **The daily limit** counts new invitations in the last 24 hours, cancelled ones included; sending again isn't counted.
+- **Removing access** takes effect at once on the server that handles it; with several API servers, another one may still let the person work for up to 60 seconds (the existing membership cache), but changes to staff always use fresh rights. Someone invited again gets the new role only. Removing yourself is possible unless you are the only owner.
+- **Suspended or waiting for deletion:** nobody can be invited or join, and emails that wait are dropped; the owner can send the invitation again later.
+- **Changing roles** (`PUT /api/members/{id}/roles`) follows the same rules: the lock, fresh rights, the caller's own locations, and no rights the caller doesn't have.
+- **Export and erasing:** waiting invitations are in `identity.json`; erasing a business deletes all its invitations.
+- **Open before the pilot:** how long an accepted or cancelled invitation keeps the email address (now: until the business is erased).
+- **Screens:** "Staff" in the main navigation, and the page behind the link (`/invitation`). The invite form is in the page, in place of the lists, not a pop-up (product owner, 2026-12-26) [S]. The code is after the `#`, so it never reaches a server log; the page removes it from the address and keeps it for that browser tab only, until the person accepted. English and Arabic; the Arabic texts are drafts until the native review.
 
 **How the export works (slice 8c)** [D]; values marked [A] are assumptions:
 

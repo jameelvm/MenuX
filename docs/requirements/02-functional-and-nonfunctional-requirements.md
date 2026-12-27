@@ -13,7 +13,7 @@ Revision 0.2: multiple locations (FR-TEN-04, FR-MENU-05) accepted; food-first ca
 | ID | Requirement | Tag | Priority |
 |----|-------------|-----|----------|
 | FR-TEN-01 | A business can sign up and gets an isolated tenant. | [D] | Must |
-| FR-TEN-02 | A tenant can invite staff users. | [D] | Must (email invitations are flex scope; fallback: the owner creates users directly) |
+| FR-TEN-02 | A tenant can invite staff users by email and remove their access (D8-8). | [S] D8-8 | Must |
 | FR-TEN-03 | Tenant users have roles that limit what they can do. | [D] | Must |
 | FR-TEN-04 | A tenant can have several locations (venues/outlets). Hotel outlets are locations; no hierarchy above the tenant (U4). | [S] Rev 0.2 #8, U4 | Must |
 | FR-TEN-05 | Platform staff can view and support tenants, with every access logged. | [D] | Phase 2. MVP-1: suspend/reactivate via an admin endpoint only |

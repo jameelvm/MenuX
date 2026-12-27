@@ -8,7 +8,10 @@ public static class QueueNames
     public const string Tenancy = "tenancy";
     public const string Events = "events";
 
-    public static IReadOnlyList<string> All { get; } = [Publishing, Media, Tenancy, Events];
+    /// <summary>Emails (D8-8): on its own queue, so a long export doesn't delay an invitation.</summary>
+    public const string Notifications = "notifications";
+
+    public static IReadOnlyList<string> All { get; } = [Publishing, Media, Tenancy, Events, Notifications];
 }
 
 /// <summary>

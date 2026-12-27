@@ -54,13 +54,13 @@ public sealed class ApiFactory(PostgresFixture db, Action<IServiceCollection>? c
     }
 
     /// <summary>Creates (first login) a verified user and returns a client signed in as that user.</summary>
-    public async Task<ApiClient> SignInAsync(string name)
+    public async Task<ApiClient> SignInAsync(string name, string? email = null)
     {
         var subject = $"{name}-{Guid.NewGuid():N}";
         using (var scope = Services.CreateScope())
         {
             var result = await scope.ServiceProvider.GetRequiredService<IIdentityApi>().EnsureUserAsync(
-                new FirstLoginProfile(Issuer, subject, $"{subject}@example.test", EmailVerified: true, name));
+                new FirstLoginProfile(Issuer, subject, email ?? $"{subject}@example.test", EmailVerified: true, name));
             Assert.Equal(ProvisioningOutcome.Created, result.Outcome);
             var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
             client.DefaultRequestHeaders.Add(TestAuthHandler.SubjectHeader, subject);
@@ -218,6 +218,7 @@ internal sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOption
 /// <summary>Direct database helpers for test setup (as the app role, with explicit tenant context).</summary>
 internal static class TestDb
 {
+    internal static readonly Guid OwnerRole = Guid.Parse("0193a000-0000-7000-8000-000000000001");
     internal static readonly Guid AdminRole = Guid.Parse("0193a000-0000-7000-8000-000000000002");
     internal static readonly Guid EditorRole = Guid.Parse("0193a000-0000-7000-8000-000000000003");
     internal static readonly Guid StaffRole = Guid.Parse("0193a000-0000-7000-8000-000000000004");

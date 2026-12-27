@@ -2515,3 +2515,85 @@ adm-publish-panel {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Staff and invitations */
+.plain-fieldset > .field-label {
+  padding: 0;
+}
+
+.staff-lists {
+  gap: var(--space-6);
+}
+
+.role-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-2);
+}
+
+.role-choices legend {
+  margin-block-end: var(--space-2);
+}
+
+.role-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: 10px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.role-choice-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.role-choice:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.role-choice input {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--color-accent);
+}
+
+.role-choice > span {
+  display: grid;
+}
+
+.role-name {
+  font-weight: 600;
+}
+
+/* On a phone the two buttons share the width. */
+@media (width <= 600px) {
+  .invite-actions > .btn {
+    flex: 1;
+  }
+}
+
+.accept-facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.accept-facts dt {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.accept-facts dd {
+  display: grid;
+  justify-items: start;
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}

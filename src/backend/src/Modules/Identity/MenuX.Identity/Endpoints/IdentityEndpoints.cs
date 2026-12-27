@@ -1,4 +1,5 @@
 using MenuX.Audit.Contracts;
+using MenuX.Identity.Application;
 using MenuX.Identity.Contracts;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Tenancy;
@@ -29,12 +30,17 @@ public static class IdentityEndpoints
         identity.MapPut("/members/{membershipId:guid}/roles", ReplaceRolesAsync).RequirePermission(Permissions.MemberManage)
             .WithName("ReplaceMemberRoles").WithSummary("Replace a member's roles (only an Owner can grant or remove Owner)")
             .Produces<ReplaceRolesResponse>().ProducesProblem(StatusCodes.Status409Conflict);
+        identity.MapDelete("/members/{membershipId:guid}", RemoveAsync).RequirePermission(Permissions.MemberManage)
+            .WithName("RemoveMember").WithSummary("Remove a member's access (only an Owner can remove an Owner; the last Owner stays)")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status409Conflict);
+        identity.MapInvitationEndpoints();
         return api;
     }
 
     public sealed record MeResponse(Guid Id, string Email, string DisplayName);
 
-    public sealed record MemberResponse(Guid MembershipId, string Status, Guid UserId, string Email, string DisplayName, IReadOnlyList<string> Roles);
+    public sealed record MemberResponse(Guid MembershipId, string Status, Guid UserId, string Email, string DisplayName, IReadOnlyList<string> Roles,
+        IReadOnlyList<Guid> LocationIds);
 
     public sealed record RoleResponse(string Key, string Name, bool IsSystem);
 
@@ -73,13 +79,15 @@ public static class IdentityEndpoints
         var (connection, transaction) = uow.GetOrStart();
         await using var command = new NpgsqlCommand("""
             SELECT m.id, m.status, u.id, u.email, u.display_name,
-                   coalesce(array_agg(r.key ORDER BY r.key) FILTER (WHERE r.key IS NOT NULL), '{}')
+                   coalesce(array_agg(r.key ORDER BY r.key) FILTER (WHERE r.key IS NOT NULL), '{}'),
+                   array(SELECT ml.location_id FROM identity.membership_locations ml
+                         WHERE ml.tenant_id = m.tenant_id AND ml.membership_id = m.id ORDER BY ml.location_id)
             FROM identity.memberships m
             JOIN identity.users u ON u.id = m.user_id
             LEFT JOIN identity.membership_roles mr ON mr.tenant_id = m.tenant_id AND mr.membership_id = m.id
             LEFT JOIN identity.roles r ON r.id = mr.role_id
-            WHERE m.tenant_id = @t
-            GROUP BY m.id, m.status, u.id, u.email, u.display_name
+            WHERE m.tenant_id = @t AND m.status <> 'disabled'
+            GROUP BY m.tenant_id, m.id, m.status, u.id, u.email, u.display_name
             ORDER BY u.display_name
             """, connection, transaction);
         command.Parameters.AddWithValue("t", tenant.TenantId!.Value);
@@ -89,7 +97,7 @@ public static class IdentityEndpoints
         {
             members.Add(new MemberResponse(
                 reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4),
-                reader.GetFieldValue<string[]>(5)));
+                reader.GetFieldValue<string[]>(5), reader.GetFieldValue<Guid[]>(6)));
         }
 
         return Results.Ok(members);
@@ -101,7 +109,8 @@ public static class IdentityEndpoints
     /// the tenant must keep at least one active owner (doc 08 invariant). Violations roll back.
     /// </summary>
     private static async Task<IResult> ReplaceRolesAsync(
-        Guid membershipId, ReplaceRolesRequest request, ITenantContext tenant, PostgresUnitOfWork uow, IAuditLog audit, CancellationToken ct)
+        Guid membershipId, ReplaceRolesRequest request, ITenantContext tenant, PostgresUnitOfWork uow, IAuditLog audit, IMembershipCache cache,
+        HttpContext http, CancellationToken ct)
     {
         var requested = (request.RoleKeys ?? []).Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k.Trim()).Distinct(StringComparer.Ordinal).ToList();
         if (requested.Count == 0)
@@ -112,33 +121,22 @@ public static class IdentityEndpoints
         var tenantId = tenant.TenantId!.Value;
         var (connection, transaction) = uow.GetOrStart();
 
-        var current = new List<string>();
-        await using (var currentCommand = new NpgsqlCommand("""
-            SELECT r.key FROM identity.memberships m
-            LEFT JOIN identity.membership_roles mr ON mr.tenant_id = m.tenant_id AND mr.membership_id = m.id
-            LEFT JOIN identity.roles r ON r.id = mr.role_id
-            WHERE m.tenant_id = @t AND m.id = @m
-            """, connection, transaction))
+        if (await MemberAccess.LockAndAuthorizeAsync(uow, tenantId, tenant.UserId!.Value, ct) is not { } caller)
         {
-            currentCommand.Parameters.AddWithValue("t", tenantId);
-            currentCommand.Parameters.AddWithValue("m", membershipId);
-            var found = false;
-            await using var reader = await currentCommand.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-            {
-                found = true;
-                if (!reader.IsDBNull(0))
-                {
-                    current.Add(reader.GetString(0));
-                }
-            }
-
-            if (!found)
-            {
-                return Results.NotFound();
-            }
+            return InvitationEndpoints.NoLongerAllowed();
         }
 
+        if (await FindMemberAsync(connection, transaction, tenantId, membershipId, ct) is not { } member)
+        {
+            return Results.NotFound();
+        }
+
+        if (!caller.Covers(member.LocationIds))
+        {
+            return OutsideLocations();
+        }
+
+        var current = member.Roles;
         var roleIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
         await using (var rolesCommand = new NpgsqlCommand("SELECT key, id FROM identity.roles WHERE key = ANY(@keys)", connection, transaction))
         {
@@ -157,39 +155,136 @@ public static class IdentityEndpoints
         }
 
         var ownerChanges = current.Contains(Roles.Owner) != requested.Contains(Roles.Owner);
-        if (ownerChanges && !tenant.Permissions.Contains(Permissions.TenantDelete))
+        if (ownerChanges && !caller.Permissions.Contains(Permissions.TenantDelete))
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Only an owner can grant or remove the Owner role.");
+            return InvitationEndpoints.Problem(StatusCodes.Status403Forbidden, "owner_only", "Only an owner can grant or remove the Owner role.");
+        }
+
+        // D8-8: nobody gives more than they have, and an owner always has every location.
+        var becomesOwner = ownerChanges && requested.Contains(Roles.Owner);
+        if ((becomesOwner && !caller.Covers([])) || !await HasAllPermissionsOfAsync(connection, transaction, caller, [.. requested.Select(k => roleIds[k])], ct))
+        {
+            return InvitationEndpoints.Problem(StatusCodes.Status403Forbidden, "outside_your_rights", "You can only give rights you have yourself.");
         }
 
         await using (var replace = new NpgsqlCommand("""
             DELETE FROM identity.membership_roles WHERE tenant_id = @t AND membership_id = @m;
             INSERT INTO identity.membership_roles (tenant_id, membership_id, role_id) SELECT @t, @m, unnest(@roles);
+            DELETE FROM identity.membership_locations WHERE tenant_id = @t AND membership_id = @m AND @everywhere;
             """, connection, transaction))
         {
             replace.Parameters.AddWithValue("t", tenantId);
             replace.Parameters.AddWithValue("m", membershipId);
+            replace.Parameters.AddWithValue("everywhere", becomesOwner);
             replace.Parameters.AddWithValue("roles", requested.Select(k => roleIds[k]).ToArray());
             await replace.ExecuteNonQueryAsync(ct);
         }
 
-        await using (var owners = new NpgsqlCommand("""
-            SELECT count(*) FROM identity.memberships m
-            JOIN identity.membership_roles mr ON mr.tenant_id = m.tenant_id AND mr.membership_id = m.id
-            WHERE m.tenant_id = @t AND m.status = 'active' AND mr.role_id = @owner
-            """, connection, transaction))
+        if (!await MemberAccess.HasOwnerAsync(connection, transaction, tenantId, ct))
         {
-            owners.Parameters.AddWithValue("t", tenantId);
-            owners.Parameters.AddWithValue("owner", Infrastructure.IdentityApi.OwnerRoleId);
-            if ((long)(await owners.ExecuteScalarAsync(ct))! == 0)
-            {
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The tenant must keep at least one active owner.");
-            }
+            return LastOwner();
         }
 
         await audit.RecordAsync(new AuditEntry("member.roles_changed", "membership", membershipId.ToString(),
             new Dictionary<string, string?> { ["before"] = string.Join(',', current.Order()), ["after"] = string.Join(',', requested.Order()) }), ct);
 
+        ForgetAfterCommit(http, cache, member.UserId, tenantId);
         return Results.Ok(new ReplaceRolesResponse([.. requested.Order()]));
     }
+
+    /// <summary>
+    /// Removes a member's access (D8-8). The membership stays as <c>disabled</c>, without roles and locations, so a later
+    /// invitation can bring the person back. The member lock makes two removals wait for each other: the last owner stays.
+    /// </summary>
+    private static async Task<IResult> RemoveAsync(
+        Guid membershipId, ITenantContext tenant, PostgresUnitOfWork uow, IAuditLog audit, IMembershipCache cache, HttpContext http, CancellationToken ct)
+    {
+        var tenantId = tenant.TenantId!.Value;
+        if (await MemberAccess.LockAndAuthorizeAsync(uow, tenantId, tenant.UserId!.Value, ct) is not { } caller)
+        {
+            return InvitationEndpoints.NoLongerAllowed();
+        }
+
+        var (connection, transaction) = uow.GetOrStart();
+        if (await FindMemberAsync(connection, transaction, tenantId, membershipId, ct) is not { } member)
+        {
+            return Results.NotFound();
+        }
+
+        if (member.Roles.Contains(Roles.Owner) && !caller.Permissions.Contains(Permissions.TenantDelete))
+        {
+            return InvitationEndpoints.Problem(StatusCodes.Status403Forbidden, "owner_only", "Only an owner can remove an owner.");
+        }
+
+        if (!caller.Covers(member.LocationIds))
+        {
+            return OutsideLocations();
+        }
+
+        await using (var remove = new NpgsqlCommand("""
+            UPDATE identity.memberships SET status = 'disabled', updated_at = now() WHERE tenant_id = @t AND id = @m;
+            DELETE FROM identity.membership_roles WHERE tenant_id = @t AND membership_id = @m;
+            DELETE FROM identity.membership_locations WHERE tenant_id = @t AND membership_id = @m;
+            """, connection, transaction))
+        {
+            remove.Parameters.AddWithValue("t", tenantId);
+            remove.Parameters.AddWithValue("m", membershipId);
+            await remove.ExecuteNonQueryAsync(ct);
+        }
+
+        if (!await MemberAccess.HasOwnerAsync(connection, transaction, tenantId, ct))
+        {
+            return LastOwner(); // not committed: nothing was removed
+        }
+
+        await audit.RecordAsync(new AuditEntry("member.removed", "membership", membershipId.ToString(),
+            new Dictionary<string, string?> { ["roles"] = string.Join(',', member.Roles.Order()), ["userId"] = member.UserId.ToString() }), ct);
+        ForgetAfterCommit(http, cache, member.UserId, tenantId);
+        return Results.NoContent();
+    }
+
+    private static async Task<bool> HasAllPermissionsOfAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, ResolvedMembership caller, Guid[] roleIds, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT NOT EXISTS (SELECT 1 FROM identity.role_permissions WHERE role_id = ANY(@roles) AND permission_key <> ALL(@own))", connection, transaction);
+        command.Parameters.AddWithValue("roles", roleIds);
+        command.Parameters.AddWithValue("own", caller.Permissions.ToArray());
+        return await command.ExecuteScalarAsync(ct) is true;
+    }
+
+    /// <summary>A member who still has access, or null.</summary>
+    private static async Task<Member?> FindMemberAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, Guid membershipId, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT m.user_id,
+                   array(SELECT r.key FROM identity.membership_roles mr JOIN identity.roles r ON r.id = mr.role_id
+                         WHERE mr.tenant_id = m.tenant_id AND mr.membership_id = m.id),
+                   array(SELECT ml.location_id FROM identity.membership_locations ml WHERE ml.tenant_id = m.tenant_id AND ml.membership_id = m.id)
+            FROM identity.memberships m WHERE m.tenant_id = @t AND m.id = @m AND m.status <> 'disabled'
+            """, connection, transaction);
+        command.Parameters.AddWithValue("t", tenantId);
+        command.Parameters.AddWithValue("m", membershipId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct)
+            ? new Member(reader.GetGuid(0), reader.GetFieldValue<string[]>(1), reader.GetFieldValue<Guid[]>(2))
+            : null;
+    }
+
+    private sealed record Member(Guid UserId, IReadOnlyList<string> Roles, IReadOnlyList<Guid> LocationIds);
+
+    /// <summary>The response starts after the commit; forgetting earlier could cache the old access again.</summary>
+    private static void ForgetAfterCommit(HttpContext http, IMembershipCache cache, Guid userId, Guid tenantId) =>
+        http.Response.OnStarting(() =>
+        {
+            cache.Forget(userId, tenantId);
+            return Task.CompletedTask;
+        });
+
+    private static IResult LastOwner() =>
+        InvitationEndpoints.Problem(StatusCodes.Status409Conflict, "last_owner", "The business must keep at least one owner.");
+
+    private static IResult OutsideLocations() =>
+        InvitationEndpoints.Problem(StatusCodes.Status403Forbidden, "outside_your_rights", "You can only manage people of your own locations.");
 }

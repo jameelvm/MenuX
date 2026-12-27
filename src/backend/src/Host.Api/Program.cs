@@ -41,6 +41,7 @@ builder.Services.Configure<TenancyOptions>(builder.Configuration.GetSection(Tena
 // The grace period shown to the owner; the worker applies it. Set the same value for both hosts.
 builder.Services.Configure<TenantDeletionOptions>(builder.Configuration.GetSection(TenantDeletionOptions.Section));
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<MenuX.Identity.Contracts.IMembershipCache, MembershipCache>();
 
 builder.Services
     .AddTenancyModule()

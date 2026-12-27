@@ -18,6 +18,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
     private static readonly HashSet<string> TenantFree = new(StringComparer.Ordinal)
     {
         "GET /api/me", "GET /api/me/tenants", "POST /api/tenants",
+        "POST /api/invitations/view", "POST /api/invitations/accept", // by secret code, for the invited person only (InvitationTests)
     };
 
     private static readonly Dictionary<string, string> HijackedName = new() { ["en-US"] = "Hijacked" };
@@ -58,6 +59,9 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
         var exportA = (await (await ownerA.SendAsync(HttpMethod.Post, "/api/tenant/exports", tenantA))
             .Content.ReadFromJsonAsync<MenuX.Tenancy.Endpoints.TenantExportResponse>(TestContext.Current.CancellationToken))!.Id;
 
+        var invitationA = (await (await ownerA.SendAsync(HttpMethod.Post, "/api/invitations", tenantA, new { email = "waiting@example.test", roleKey = "editor" }))
+            .Content.ReadFromJsonAsync<MenuX.Identity.Endpoints.InvitationResponse>(TestContext.Current.CancellationToken))!.Id;
+
         // Tenant A's resources, by route parameter name.
         var samples = new Dictionary<string, object>(StringComparer.Ordinal)
         {
@@ -71,6 +75,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["sectionId"] = sectionA,
             ["jobId"] = jobA,
             ["exportId"] = exportA,
+            ["invitationId"] = invitationA,
         };
 
         // Minimal valid bodies, so a 404 can't be masked by a 400.
@@ -81,6 +86,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["POST /api/locations"] = new { slug = "x-loc", name = "X", timezone = "America/New_York" },
             ["PUT /api/locations/{locationId:guid}"] = new { name = "Hijacked" },
             ["PUT /api/members/{membershipId:guid}/roles"] = new { roleKeys = new[] { "editor" } },
+            ["POST /api/invitations"] = new { email = "hijacked@example.test", roleKey = "editor" },
             ["POST /api/catalog/items"] = CatalogBodies.Item("Hijacked"),
             ["PUT /api/catalog/items/{itemId:guid}"] = CatalogBodies.Item("Hijacked", version: 1),
             ["POST /api/catalog/items/{itemId:guid}/archive"] = new { version = 1 },
