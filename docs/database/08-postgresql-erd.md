@@ -143,7 +143,7 @@ erDiagram
 | failures | int | [D] 2026-12-25 (migration 0010): failures in a row, reset by a run that succeeds; retry with a growing delay, alarm from the third |
 | verify_stage | smallint (0–2) | [D] 2026-12-25 (migration 0010): 0 = first erase not finished, 1 = waiting for the 30-minute check, 2 = waiting for the 24-hour check |
 | verify_after | timestamptz NULL | 30-minute and 24-hour verification passes |
-| started_at, last_failed_at, last_failure_code, total_failures | timestamptz, timestamptz, text, int | **Planned for 8e (D8-7), not built:** for the Tenant Deletion Monitor; safe codes only, never the raw error |
+| started_at, last_failed_at, last_failure_code, total_failures | timestamptz, timestamptz, text, int | [D] 2026-12-27 (migration 0013): for the Tenant Deletion Monitor, read by `menux_monitor` through the views `deletion_monitor_businesses` and `deletion_monitor_stages`; safe codes only, never the raw error |
 | checkpoint | jsonb NULL | e.g., TenantIndex `LastEvaluatedKey` per table |
 | items_deleted, objects_deleted | bigint | |
 | last_error | text NULL | |

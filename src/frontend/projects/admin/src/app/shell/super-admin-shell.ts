@@ -120,6 +120,7 @@ export class SuperAdminShell {
   /** What a Super Admin can do. A new feature is one more line here. */
   protected readonly pages: readonly { path: string; key: string; icon: IconName }[] = [
     { path: '/platform/businesses', key: 'platform.nav.businesses', icon: 'businesses' },
+    { path: '/platform/deletions', key: 'deletions.title', icon: 'deletions' },
   ];
 
   protected readonly wide = signal(true);

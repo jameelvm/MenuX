@@ -39,6 +39,16 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./pages/platform/business-detail').then((m) => m.BusinessDetail),
           },
+          {
+            path: 'deletions',
+            loadComponent: () =>
+              import('./pages/platform/deletion-list').then((m) => m.DeletionList),
+          },
+          {
+            path: 'deletions/:businessId',
+            loadComponent: () =>
+              import('./pages/platform/deletion-detail').then((m) => m.DeletionDetail),
+          },
         ],
       },
     ],

@@ -48,7 +48,7 @@ describe('SuperAdminShell', () => {
     expect(root().querySelector('.brand')!.textContent).toContain('Super Admin');
     expect(
       Array.from(root().querySelectorAll('.sa-menu a'), (a) => a.getAttribute('href')),
-    ).toEqual(['/platform/businesses', '/home']);
+    ).toEqual(['/platform/businesses', '/platform/deletions', '/home']);
   });
 
   it('shrinks to icons on a wide screen, keeps the names, and remembers it', async () => {

@@ -384,6 +384,17 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Screens:** the list "All businesses", and one page per business with the reason form in the page, the reactivate button and the history. English and Arabic; the Arabic texts are drafts until the native review.
 - **Owners** can still export their data and request deletion while suspended (D8-3, D8-4), from Home. The link to the export was removed from the notice, because the notice shows only the agreed sentence.
 
+**Implementation details of slice 8e-4** (Tenant Deletion Monitor, 2026-12-27) [D]; values marked [A] are assumptions:
+
+- **API**, Super Admins only and read-only: `GET /api/platform/deletions` (deletions that need attention first, then the open ones, then the latest completed ones; at most 200 [A]) and `GET /api/platform/deletions/{businessId}` (with the stages). A completed deletion shows only the ID, the dates and the status.
+- **Database login** `menux_monitor`: read-only, no BYPASSRLS, two views (`deletion_monitor_businesses`, `deletion_monitor_stages`) and only the safe columns. A restrictive policy limits it to businesses with a deletion whatever the session settings are. The API uses it only for this page (`ConnectionStrings:Monitor`). The role is created before the migrations: `infrastructure/local/postgres/02-monitor-role.sh`; for an existing local database run it once (the command is in the file).
+- **Worker:** the four new columns are set in the updates it already made. Order, waiting times, retries and crash recovery are unchanged.
+- **Failure codes:** `storage_unavailable`, `login_service_unavailable`, `database_unavailable`, `timeout`, `unexpected`. The screen shows a plain sentence for each.
+- **Needs attention** = three failures in a row, an expired lease, or a task more than 30 minutes late (two passes of the supervisor [A]); the same for a business whose 30 days are over but whose erasing hasn't started. A stage that only waits for Publishing is never marked.
+- **Refresh:** every 15 seconds [A] while the browser tab is visible. If one fails, the last state stays on screen with a message.
+- **Audit:** opening the list or a business is recorded (`deletion_monitor.opened`, a platform event with the person and the business ID); the automatic refresh isn't. The server decides which it is: a request that calls itself a refresh is recorded too, unless the same person opened the same page and it has kept refreshing (at most 1 minute apart [A]).
+- **Known limit:** if closing a finished deletion fails, the page shows "Finishing" and later "Needs attention", without a failure code; the reason is in the log.
+
 **Navigation and roles (2026-12-26)**, agreed with the product owner after trying slice 8e-1 [S]; details [D]:
 
 - **Icons** next to every item of the navigation and the account menu [S]; the home page uses the same ones. The menu editor's tabs have icons too; on a phone all five share one row.
