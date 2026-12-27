@@ -1,5 +1,6 @@
 using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Dynamo;
+using MenuX.Infrastructure.Export;
 using MenuX.Infrastructure.Messaging;
 using MenuX.Infrastructure.Storage;
 using MenuX.Media.Application;
@@ -35,6 +36,7 @@ public static class MediaModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddMessageHandler<ProcessAssetHandler>(QueueNames.Media, MediaStore.MessageProcessAsset);
         services.AddSingleton<ITenantDataPurge, MediaTenantPurge>();
+        services.AddSingleton<ITenantDataExport, MediaTenantExport>();
         return services;
     }
 }

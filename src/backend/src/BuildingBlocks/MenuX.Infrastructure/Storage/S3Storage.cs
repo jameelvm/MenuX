@@ -156,6 +156,45 @@ public static class S3PrefixPurge
 /// </summary>
 public static class S3Presigner
 {
+    /// <summary>A download link for one object, saved by the browser as <paramref name="fileName"/>.</summary>
+    public static string PresignDownload(IAmazonS3 s3, S3Options options, string bucket, string key, string fileName, DateTime expiresUtc)
+    {
+        ArgumentNullException.ThrowIfNull(s3);
+        ArgumentNullException.ThrowIfNull(options);
+        return s3.GetPreSignedURL(new GetPreSignedUrlRequest
+        {
+            BucketName = options.BucketName(bucket),
+            Key = key,
+            Verb = HttpVerb.GET,
+            Expires = expiresUtc,
+            Protocol = options.ServiceUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? Protocol.HTTP : Protocol.HTTPS,
+            ResponseHeaderOverrides = new ResponseHeaderOverrides
+            {
+                ContentDisposition = $"attachment; filename=\"{fileName}\"",
+                CacheControl = "no-store",
+            },
+        });
+    }
+
+    /// <summary>
+    /// Swaps the scheme and host of a presigned URL for <paramref name="baseUrl"/> (local dev proxy), keeping the
+    /// signed path and query exactly as presigned. An empty base URL returns the URL unchanged.
+    /// </summary>
+    public static string ForBrowser(string presignedUrl, string baseUrl)
+    {
+        ArgumentNullException.ThrowIfNull(presignedUrl);
+        if (string.IsNullOrEmpty(baseUrl))
+        {
+            return presignedUrl;
+        }
+
+        var schemeEnd = presignedUrl.IndexOf("://", StringComparison.Ordinal);
+        var pathStart = schemeEnd < 0 ? -1 : presignedUrl.IndexOf('/', schemeEnd + 3);
+        return pathStart < 0
+            ? throw new InvalidOperationException("Unexpected presigned URL format.")
+            : baseUrl.TrimEnd('/') + presignedUrl[pathStart..];
+    }
+
     public static string PresignPut(IAmazonS3 s3, S3Options options, string bucket, string key, string contentType, DateTime expiresUtc)
     {
         ArgumentNullException.ThrowIfNull(s3);

@@ -130,6 +130,8 @@ erDiagram
 
 **identity.platform_admins** (**planned for 8e, D8-7; not built**): the Super Admins, by user. Filled by an operator command; the app role can only check the signed-in user. The identity erase skips these users.
 
+**tenant_exports** ([D] 2026-12-25, migration 0011; D8-2): PK (`tenant_id`, `id`), `requested_by`, `status` CHECK (pending, running, ready, failed, expired), `requested_at`, `completed_at`, `expires_at`, `size_bytes`, `attempts`, `next_attempt_at`, `lease_owner`, `lease_until`, `last_error`. At most one pending or running export per business (partial unique index). RLS forced; the app role can't read the error or the lease. Rows are deleted with the business.
+
 **tenant_deletion_module_status**
 | Column | Type | Notes |
 |--------|------|-------|

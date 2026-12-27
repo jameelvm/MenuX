@@ -489,6 +489,227 @@
         ]
       }
     },
+    "/api/tenant/exports": {
+      "post": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "Prepare a ZIP file with the business\u0027s data and original photos; returns the running export if there is one",
+        "description": "Requires permission \u0060tenant.export\u0060.",
+        "operationId": "RequestTenantExport",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantExportResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060tenant.export\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "The latest exports of the business, newest first",
+        "description": "Requires permission \u0060tenant.export\u0060.",
+        "operationId": "ListTenantExports",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TenantExportResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060tenant.export\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/tenant/exports/{exportId}/link": {
+      "post": {
+        "tags": [
+          "Tenancy"
+        ],
+        "summary": "A download link for a finished export, valid for 24 hours at most",
+        "description": "Requires permission \u0060tenant.export\u0060.",
+        "operationId": "CreateTenantExportLink",
+        "parameters": [
+          {
+            "name": "exportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantExportLinkResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060tenant.export\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
     "/api/locations": {
       "get": {
         "tags": [
@@ -7968,6 +8189,69 @@
           "eraseAfter": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TenantExportLinkResponse": {
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TenantExportResponse": {
+        "required": [
+          "id",
+          "status",
+          "requestedAt",
+          "completedAt",
+          "expiresAt",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },

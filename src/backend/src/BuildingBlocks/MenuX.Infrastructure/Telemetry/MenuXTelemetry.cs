@@ -70,6 +70,10 @@ public static class MenuXTelemetry
     public static readonly Counter<long> PurgeModulesFailing =
         Meter.CreateCounter<long>("menux.tenant_deletion.modules_failing", "{failure}", "Failed purges of a module that already failed repeatedly in a row, per module");
 
+    /// <summary>Exports of a business's data by outcome (ready, retry, failed). Alarm: any <c>failed</c>.</summary>
+    public static readonly Counter<long> TenantExports =
+        Meter.CreateCounter<long>("menux.tenant_exports", "{export}", "Runs that prepared a business's export, by outcome");
+
     // Scheduled reconciler (slice 6c): every repair is something that should have happened on its own, so a
     // non-zero rate is the local alarm (real alarms come with the AWS phase).
     public static readonly Counter<long> ReconcilerRepairs =

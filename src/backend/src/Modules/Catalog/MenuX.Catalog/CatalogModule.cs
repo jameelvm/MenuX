@@ -29,6 +29,8 @@ public static class CatalogModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddDynamoTenantPurge(PurgeModuleKey, CatalogTable.Name);
+        services.AddDynamoTenantExport(PurgeModuleKey, CatalogTable.Name, new DynamoExportMap(
+            new Dictionary<string, string> { ["ITEM"] = "items", ["MODGRP"] = "modifierGroups" }, ["OUTBOX"]));
         return services;
     }
 }

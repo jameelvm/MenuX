@@ -46,6 +46,14 @@ public static class DynamoServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Registers the module table's part of a business's export (worker): <c>{moduleKey}.json</c> (D8-2).</summary>
+    public static IServiceCollection AddDynamoTenantExport(this IServiceCollection services, string moduleKey, string table, DynamoExportMap map)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddSingleton<Export.ITenantDataExport>(sp => new DynamoTenantExport(moduleKey, table, map, sp.GetRequiredService<IServiceScopeFactory>()));
+        return services;
+    }
+
     /// <summary>
     /// The DynamoDB outbox relay (worker; needs AddMenuXSqs): sends <c>OUTBOX</c> items of tables registered
     /// with <c>HasOutbox</c> to SQS, continuously when <paramref name="runInBackground"/> is set.

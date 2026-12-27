@@ -59,6 +59,7 @@ public static partial class TenancyEndpoints
         tenancy.MapDelete("/tenant/deletion", CancelDeletionAsync).RequirePermission(Permissions.TenantDelete).AllowWhileReadOnly()
             .WithName("CancelTenantDeletion").WithSummary("Cancel a requested deletion; a suspended business stays suspended")
             .Produces<TenantResponse>().ProducesProblem(StatusCodes.Status409Conflict);
+        tenancy.MapTenantExportEndpoints();
         tenancy.MapGet("/locations", ListLocationsAsync).RequireTenant()
             .WithName("ListLocations").WithSummary("Locations of the selected tenant (limited to the member's location scope)")
             .Produces<List<LocationResponse>>();
