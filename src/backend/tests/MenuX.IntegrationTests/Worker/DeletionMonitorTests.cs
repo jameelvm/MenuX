@@ -191,6 +191,24 @@ public sealed class DeletionMonitorTests(PostgresFixture db, LocalStackFixture l
     }
 
     [Fact]
+    public async Task Calling_a_first_look_a_refresh_does_not_hide_it()
+    {
+        using var superAdmin = await SuperAdminAsync();
+        var (tenant, other) = (await Sql.CreateTenantAsync(Admin), await Sql.CreateTenantAsync(Admin));
+        await Sql.ExecuteAsync(Admin, "UPDATE tenancy.tenants SET deletion_requested_at = now() WHERE id IN (@t, @o)", ("t", tenant), ("o", other));
+        foreach (var url in new[] { List, $"{List}/{tenant}", $"{List}/{other}" }) // opening one page doesn't cover another
+        {
+            await superAdmin.GetJsonAsync<JsonElement>($"{url}?refresh=true");
+            await superAdmin.GetJsonAsync<JsonElement>($"{url}?refresh=true");
+        }
+
+        Assert.Equal($"list,{tenant},{other}", await Sql.ScalarAsync<string>(Admin,
+            "SELECT string_agg(coalesce(target_id, 'list'), ',' ORDER BY occurred_at, id) FROM audit.audit_events WHERE tenant_id IS NULL AND action = 'deletion_monitor.opened' AND actor_id = @u",
+            ("u", superAdmin.UserId)));
+        await Sql.ExecuteAsync(Admin, "UPDATE tenancy.tenants SET deletion_requested_at = NULL WHERE id IN (@t, @o)", ("t", tenant), ("o", other));
+    }
+
+    [Fact]
     public async Task The_module_that_goes_first_is_the_one_the_monitor_expects()
     {
         await using var worker = await WorkerHarness.CreateAsync(db, localStack);

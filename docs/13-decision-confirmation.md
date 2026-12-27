@@ -392,7 +392,7 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Failure codes:** `storage_unavailable`, `login_service_unavailable`, `database_unavailable`, `timeout`, `unexpected`. The screen shows a plain sentence for each.
 - **Needs attention** = three failures in a row, an expired lease, or a task more than 30 minutes late (two passes of the supervisor [A]); the same for a business whose 30 days are over but whose erasing hasn't started. A stage that only waits for Publishing is never marked.
 - **Refresh:** every 15 seconds [A] while the browser tab is visible. If one fails, the last state stays on screen with a message.
-- **Audit:** opening the list or a business is recorded (`deletion_monitor.opened`, a platform event with the person and the business ID); the automatic refresh isn't.
+- **Audit:** opening the list or a business is recorded (`deletion_monitor.opened`, a platform event with the person and the business ID); the automatic refresh isn't. The server decides which it is: a request that calls itself a refresh is recorded too, unless the same person opened the same page and it has kept refreshing (at most 1 minute apart [A]).
 - **Known limit:** if closing a finished deletion fails, the page shows "Finishing" and later "Needs attention", without a failure code; the reason is in the log.
 
 **Navigation and roles (2026-12-26)**, agreed with the product owner after trying slice 8e-1 [S]; details [D]:
