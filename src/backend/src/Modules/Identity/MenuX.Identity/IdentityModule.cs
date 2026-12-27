@@ -1,7 +1,9 @@
+using MenuX.Identity.Application;
 using MenuX.Identity.Contracts;
 using MenuX.Identity.Infrastructure;
 using MenuX.Infrastructure.Deletion;
 using MenuX.Infrastructure.Export;
+using MenuX.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -13,7 +15,9 @@ public static class IdentityModule
     public static IServiceCollection AddIdentityModule(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<InvitationOptions>().BindConfiguration(InvitationOptions.Section);
         services.AddScoped<IIdentityApi, IdentityApi>();
+        services.AddSingleton<InvitationAcceptance>();
         return services;
     }
 
@@ -26,6 +30,8 @@ public static class IdentityModule
         services.AddHttpClient<IIdentityProviderAccounts, KeycloakAccounts>(http => http.Timeout = TimeSpan.FromSeconds(15));
         services.AddSingleton<ITenantDataPurge, IdentityTenantPurge>();
         services.AddSingleton<ITenantDataExport, IdentityTenantExport>();
+        services.AddMenuXOutbox(IdentityMigrations.Schema);
+        services.AddMessageHandler<SendInvitationHandler>(QueueNames.Notifications, SendInvitationHandler.MessageType);
         return services;
     }
 }

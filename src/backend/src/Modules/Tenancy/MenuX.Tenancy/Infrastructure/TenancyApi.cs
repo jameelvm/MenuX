@@ -35,6 +35,19 @@ internal sealed class TenancyApi(NpgsqlDataSource dataSource, IServiceProvider s
         }
     }
 
+    public async Task<string?> GetBusinessNameAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var (connection, transaction) = await TenantSession.BeginAsync(
+            dataSource, new TenantContextValues(tenantId, null), cancellationToken).ConfigureAwait(false);
+        await using (connection)
+        await using (transaction)
+        {
+            await using var command = new NpgsqlCommand("SELECT display_name FROM tenancy.tenants WHERE id = @t", connection, transaction);
+            command.Parameters.AddWithValue("t", tenantId);
+            return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
+        }
+    }
+
     public async Task<TenantStatusSnapshot?> GetTenantStatusAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
         var (connection, transaction) = await TenantSession.BeginAsync(

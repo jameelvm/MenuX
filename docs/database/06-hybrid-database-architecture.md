@@ -105,13 +105,13 @@ flowchart LR
 
 - **PostgreSQL modules:** business rows and an `<schema>.outbox` row in one transaction. The relay reads `published_at IS NULL`, sends to SQS, then sets `published_at`. Job rows (e.g. deletion modules) are claimed by the handler that receives their message, with a conditional status update plus a lease (duplicate guard).
 - **DynamoDB modules:** business items and an `OUTBOX` item (`T#{t}#OUTBOX / EVT#{ulid}`) in one `TransactWriteItems`. Unsent outbox items carry WorkIndex attributes until the relay has sent them. Job items are claimed by the receiving handler with a conditional update and a lease.
-- **Dispatch (ADR-18):** the relay sends outbox records to SQS (`publishing`, `media`, `tenancy`, `events` queues, each with a DLQ). Delivery is at least once and unordered. Handlers are idempotent via an inbox (`<schema>.inbox`, or DynamoDB `INBOX#` items with TTL, tagged with `TENANT_*`). Handlers skip events for non-active tenants.
+- **Dispatch (ADR-18):** the relay sends outbox records to SQS (`publishing`, `media`, `tenancy`, `events`, `notifications` queues, each with a DLQ). Delivery is at least once and unordered. Handlers are idempotent via an inbox (`<schema>.inbox`, or DynamoDB `INBOX#` items with TTL, tagged with `TENANT_*`). Handlers skip events for non-active tenants.
 - **Retries and failures:** a message is deleted only after success; otherwise it reappears after the visibility timeout with increasing back-off, and moves to the DLQ after 5 failed receives (14-day retention; alerting, inspection and redrive in §5.1). A reconciler re-enqueues jobs whose state stops progressing.
 - **No DynamoDB Streams in MVP-1** (purge deletes write no outbox records, so they trigger nothing downstream). **SNS later**, only when an event needs several independent subscribers.
 
 ### 5.1 SQS dead-letter queues: alerting, inspection and redrive (ADR-18)
 
-Settings (product owner, 2026-11-21): every queue (`publishing`, `media`, `tenancy`, `events`) has its own DLQ; a message moves to the DLQ after **5 failed receives** (`maxReceiveCount = 5`); DLQ messages are kept for **14 days** (`MessageRetentionPeriod = 1209600`). The main queue's retention is longer than the time the reconciler needs to notice stalled work.
+Settings (product owner, 2026-11-21): every queue (`publishing`, `media`, `tenancy`, `events`, `notifications`) has its own DLQ; a message moves to the DLQ after **5 failed receives** (`maxReceiveCount = 5`); DLQ messages are kept for **14 days** (`MessageRetentionPeriod = 1209600`). The main queue's retention is longer than the time the reconciler needs to notice stalled work.
 
 **Alerting**
 - CloudWatch alarm per DLQ: `ApproximateNumberOfMessagesVisible > 0` for 5 minutes → notification (same channel as the budget alert until an on-call channel exists).

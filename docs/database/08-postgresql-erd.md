@@ -155,12 +155,13 @@ These are platform tables. They're accessed by the purge worker's role (which by
 | Table | Key columns | Notes |
 |-------|-------------|-------|
 | **users** | id, idp_issuer, idp_subject (UNIQUE together), email citext UNIQUE, display_name, status, last_login_at, email_verified_at ([D] 2026-11-23; CHECK: active users must have a verified email) | Global user (one person can belong to several tenants). Provider-neutral (Keycloak locally, Cognito in AWS; X-2). No passwords stored. On tenant deletion the user and IdP identity are deleted only if no other memberships remain. |
-| **memberships** | id, tenant_id, user_id, status (invited/active/disabled); UNIQUE(tenant_id, user_id) | A user's link to a tenant |
+| **memberships** | id, tenant_id, user_id, status (invited/active/disabled); UNIQUE(tenant_id, user_id) | A user's link to a tenant. "Remove access" (D8-8) sets `disabled` and deletes the roles and locations; a new invitation makes the same row active again |
 | **roles** | id, tenant_id NULL (NULL = system role), key, name | System roles: owner, admin, editor, staff |
 | **role_permissions** | role_id, permission_key | e.g., `menu.publish`, `order.refund` |
 | **membership_roles** | membership_id, role_id | |
 | **membership_locations** | membership_id, location_id | Empty = all locations |
-| **invitations** | id, tenant_id, email, role_id, token_hash, expires_at, accepted_at | Token stored hashed |
+| **invitations** | id, tenant_id, email citext, role_id, location_ids (empty = all locations), status (pending/accepted/cancelled), token_hash, send_number, requested_at, sent_at, expires_at, invited_by, accepted_by, accepted_at | D8-8, migration `identity/0006`. Only the SHA-256 of the token is stored; the app role can't read it. One pending row per (tenant, email). Found by token before joining through the narrow function `identity.find_invitation` |
+| **outbox** | as `tenancy.outbox`, queue `notifications` only | Email tasks; identifiers only, never an address or token |
 | **platform_staff** | user_id, platform_role (support/admin) | Separate identity realm/pool (Keycloak realm locally, Cognito pool in AWS) |
 | **support_access_grants** | id, staff_user_id, tenant_id, reason, scope (read/write), expires_at | For "view as tenant" |
 

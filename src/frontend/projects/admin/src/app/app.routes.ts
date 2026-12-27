@@ -14,6 +14,11 @@ const groupEditor = () => import('./pages/catalog/group-editor').then((m) => m.G
 export const routes: Routes = [
   { path: 'signin', component: SignIn },
   {
+    // Outside the sign-in guard: an invited person may not have an account yet.
+    path: 'invitation',
+    loadComponent: () => import('./pages/staff/accept-invitation').then((m) => m.AcceptInvitation),
+  },
+  {
     path: '',
     component: Shell,
     canActivate: [signedInGuard],
@@ -55,6 +60,10 @@ export const routes: Routes = [
           {
             path: 'locations/:locationId/qr-codes',
             loadComponent: () => import('./pages/qr-codes/qr-codes').then((m) => m.QrCodes),
+          },
+          {
+            path: 'staff',
+            loadComponent: () => import('./pages/staff/staff').then((m) => m.Staff),
           },
           {
             path: 'export-data',

@@ -34,6 +34,7 @@ export class Shell {
     { path: '/catalog', key: 'nav.catalog' },
     { path: '/modifier-groups', key: 'nav.modifierGroups' },
     { path: '/locations', key: 'nav.locations' },
+    { path: '/staff', key: 'nav.staff' },
   ] as const;
 
   /** Up to two initials from the display name (any script), else the first letter of the email. */

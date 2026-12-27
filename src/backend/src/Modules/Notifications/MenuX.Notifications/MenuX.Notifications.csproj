@@ -4,6 +4,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="MailKit" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MenuX.Notifications.Contracts\MenuX.Notifications.Contracts.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\MenuX.SharedKernel\MenuX.SharedKernel.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\MenuX.Infrastructure\MenuX.Infrastructure.csproj" />

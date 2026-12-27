@@ -33,7 +33,7 @@ Once the phase starts, show the plan and get a yes before each `apply` or `destr
 | Compute | ECS Fargate: one API service, one Worker service | ADR-06 |
 | Identity | Cognito in AWS, Keycloak locally, both plain OIDC through the BFF | ADR-06 |
 | Data | DynamoDB `menux-{env}-{catalog,media,menus,publishing}`; RDS PostgreSQL, same major as local (18, RDS check pending) | ADR-03, doc 07 |
-| Jobs | SQS standard queues `publishing`, `media`, `tenancy`, `events`; DLQ after 5 receives, kept 14 days | ADR-18 |
+| Jobs | SQS standard queues `publishing`, `media`, `tenancy`, `events`, `notifications`; DLQ after 5 receives, kept 14 days | ADR-18 |
 | Guest path | S3 + CloudFront, no API; its own cookie-less hostname, separate from admin + API | ADR-04 |
 | Edge | CloudFront certificate and CloudFront-scope WAF in `us-east-1`, whatever the app region | ADR-17 |
 | Delivery | GitHub Actions with OIDC; no static AWS keys | doc 10 §12 |
@@ -92,7 +92,7 @@ provider "aws" {
 }
 
 locals {
-  queues = toset(["publishing", "media", "tenancy", "events"])
+  queues = toset(["publishing", "media", "tenancy", "events", "notifications"])
 }
 
 resource "aws_sqs_queue" "dlq" {

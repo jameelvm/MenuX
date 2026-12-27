@@ -49,6 +49,15 @@ public interface IIdentityApi
     Task AddOwnerMembershipAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// The API host's short-lived cache of verified memberships. After a change of someone's access this server forgets it at
+/// once; other servers follow within 60 seconds.
+/// </summary>
+public interface IMembershipCache
+{
+    void Forget(Guid userId, Guid tenantId);
+}
+
 /// <summary>Permission keys seeded in identity migrations (doc 03 §2).</summary>
 public static class Permissions
 {

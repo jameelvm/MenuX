@@ -525,6 +525,8 @@ internal sealed class SwitchableTenancy(ITenancyApi inner, TenancyFaults faults)
     public Task<TenantStatusSnapshot?> GetTenantStatusAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
         faults.FailStatusReads ? throw new NpgsqlException("database unavailable") : inner.GetTenantStatusAsync(tenantId, cancellationToken);
 
+    public Task<string?> GetBusinessNameAsync(Guid tenantId, CancellationToken cancellationToken = default) => inner.GetBusinessNameAsync(tenantId, cancellationToken);
+
     public Task<TenantState?> GetTenantStateAsync(Guid tenantId, CancellationToken cancellationToken = default) => inner.GetTenantStateAsync(tenantId, cancellationToken);
 
     public Task<TenantFenceResult<T>> RunWhileTenantActiveAsync<T>(

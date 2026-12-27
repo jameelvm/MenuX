@@ -1,3 +1,4 @@
+using MenuX.Identity.Application;
 using MenuX.Identity.Contracts;
 using MenuX.Infrastructure.Persistence;
 using MenuX.Infrastructure.Tenancy;
@@ -95,48 +96,7 @@ internal sealed class IdentityApi(NpgsqlDataSource dataSource, PostgresUnitOfWor
         await using (connection)
         await using (transaction)
         {
-            await using var membershipCommand = new NpgsqlCommand(
-                "SELECT id FROM identity.memberships WHERE tenant_id = @t AND user_id = @u AND status = 'active'",
-                connection, transaction);
-            membershipCommand.Parameters.AddWithValue("t", tenantId);
-            membershipCommand.Parameters.AddWithValue("u", userId);
-            if (await membershipCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not Guid membershipId)
-            {
-                return null;
-            }
-
-            var permissions = new HashSet<string>(StringComparer.Ordinal);
-            await using (var permissionCommand = new NpgsqlCommand("""
-                SELECT DISTINCT rp.permission_key
-                FROM identity.membership_roles mr
-                JOIN identity.role_permissions rp ON rp.role_id = mr.role_id
-                WHERE mr.tenant_id = @t AND mr.membership_id = @m
-                """, connection, transaction))
-            {
-                permissionCommand.Parameters.AddWithValue("t", tenantId);
-                permissionCommand.Parameters.AddWithValue("m", membershipId);
-                await using var reader = await permissionCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    permissions.Add(reader.GetString(0));
-                }
-            }
-
-            var locations = new List<Guid>();
-            await using (var locationCommand = new NpgsqlCommand(
-                "SELECT location_id FROM identity.membership_locations WHERE tenant_id = @t AND membership_id = @m",
-                connection, transaction))
-            {
-                locationCommand.Parameters.AddWithValue("t", tenantId);
-                locationCommand.Parameters.AddWithValue("m", membershipId);
-                await using var reader = await locationCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    locations.Add(reader.GetGuid(0));
-                }
-            }
-
-            return new ResolvedMembership(tenantId, membershipId, permissions, locations.Count == 0 ? null : locations);
+            return await MemberAccess.FindAsync(connection, transaction, tenantId, userId, cancellationToken).ConfigureAwait(false);
         }
     }
 

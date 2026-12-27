@@ -75,7 +75,7 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
             return;
         }
 
-        var membership = await cache.GetOrCreateAsync(("membership", userId.Value, tenantId), entry =>
+        var membership = await cache.GetOrCreateAsync(MembershipCache.Key(userId.Value, tenantId), entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = CacheDuration;
             return identity.ResolveMembershipAsync(userId.Value, tenantId, ct);

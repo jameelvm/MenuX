@@ -5,7 +5,7 @@ using Npgsql;
 namespace MenuX.Identity.Infrastructure;
 
 /// <summary>
-/// Identity purge (doc 07 §7.3 step 4.5, TI-12): removes the tenant's memberships, their roles and
+/// Identity purge (doc 07 §7.3 step 4.5, TI-12): removes the tenant's invitations, memberships, their roles and
 /// location scopes, and the tenant's custom roles; deletes a user only if no other membership remains
 /// (a multi-tenant user keeps their account). One transaction, platform role, no outbox writes. The same
 /// transaction lists the removed users' login accounts; they are deleted at the identity provider afterwards and
@@ -109,6 +109,8 @@ internal sealed class IdentityTenantPurge(PlatformDataSource platform, IIdentity
             }
 
             long deleted = 0;
+            deleted += await ExecuteAsync(connection, transaction, "DELETE FROM identity.invitations WHERE tenant_id = @t", tenantId, cancellationToken).ConfigureAwait(false);
+            deleted += await ExecuteAsync(connection, transaction, "DELETE FROM identity.outbox WHERE tenant_id = @t", tenantId, cancellationToken).ConfigureAwait(false);
             deleted += await ExecuteAsync(connection, transaction, "DELETE FROM identity.membership_locations WHERE tenant_id = @t", tenantId, cancellationToken).ConfigureAwait(false);
             deleted += await ExecuteAsync(connection, transaction, "DELETE FROM identity.membership_roles WHERE tenant_id = @t", tenantId, cancellationToken).ConfigureAwait(false);
             deleted += await ExecuteAsync(connection, transaction, "DELETE FROM identity.memberships WHERE tenant_id = @t", tenantId, cancellationToken).ConfigureAwait(false);

@@ -136,6 +136,8 @@ public sealed class WorkerHarness : IAsyncDisposable
         services.AddMenuXWorker(configuration, runBackgroundServices: false);
         services.AddSingleton<FakeIdentityProvider>();
         services.AddSingleton<IIdentityProviderAccounts>(sp => sp.GetRequiredService<FakeIdentityProvider>());
+        services.AddSingleton<FakeInvitationEmails>();
+        services.AddSingleton<MenuX.Notifications.Contracts.IInvitationEmails>(sp => sp.GetRequiredService<FakeInvitationEmails>());
         configure?.Invoke(services);
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
@@ -161,7 +163,10 @@ public sealed class WorkerHarness : IAsyncDisposable
         {
             sent += await RelayAsync();
             if (await Sql.ScalarAsync<long>(_admin,
-                "SELECT count(*) FROM tenancy.outbox WHERE published_at IS NULL AND tenant_id = @t", ("t", tenantId)) == 0)
+                """
+                SELECT (SELECT count(*) FROM tenancy.outbox WHERE published_at IS NULL AND tenant_id = @t)
+                     + (SELECT count(*) FROM identity.outbox WHERE published_at IS NULL AND tenant_id = @t)
+                """, ("t", tenantId)) == 0)
             {
                 return sent;
             }
@@ -313,6 +318,38 @@ public static class Sql
             VALUES (@id, @slug, 'Test Ltd', 'Test', 'restaurant', 'US', 'USD', 'en-US', ARRAY['en-US'], @status, 'us-pilot', 'us-east-1')
             """, ("id", id), ("slug", $"t-{id:N}"), ("status", status));
         return id;
+    }
+}
+
+/// <summary>The mail server for worker tests: remembers what was sent and can fail before or after accepting a message.</summary>
+public sealed class FakeInvitationEmails : MenuX.Notifications.Contracts.IInvitationEmails
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<MenuX.Notifications.Contracts.InvitationEmail> _sent = new();
+
+    /// <summary>Nothing is accepted while set.</summary>
+    public bool Down { get; set; }
+
+    /// <summary>The next message is accepted, but the answer gets lost.</summary>
+    public bool LoseNextAnswer { get; set; }
+
+    public IReadOnlyList<MenuX.Notifications.Contracts.InvitationEmail> To(string address) =>
+        [.. _sent.Where(m => m.To.Equals(address, StringComparison.OrdinalIgnoreCase))];
+
+    public Task SendAsync(MenuX.Notifications.Contracts.InvitationEmail email, CancellationToken cancellationToken = default)
+    {
+        if (Down)
+        {
+            throw new InvalidOperationException("The mail server is down.");
+        }
+
+        _sent.Enqueue(email);
+        if (LoseNextAnswer)
+        {
+            LoseNextAnswer = false;
+            throw new InvalidOperationException("The mail server's answer was lost.");
+        }
+
+        return Task.CompletedTask;
     }
 }
 

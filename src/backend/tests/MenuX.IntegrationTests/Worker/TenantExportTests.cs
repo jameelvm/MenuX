@@ -56,6 +56,12 @@ public sealed class TenantExportTests(PostgresFixture db, LocalStackFixture loca
         var qr = (await (await w.Owner.SendAsync(HttpMethod.Post, $"/api/locations/{w.Downtown}/qr-codes", w.Tenant, new { name = "Table 1" },
             headers: new Dictionary<string, string> { ["Idempotency-Key"] = "export-qr" })).Content.ReadFromJsonAsync<MenuX.Publishing.Endpoints.QrCodeResponse>(Ct))!.Code;
 
+        foreach (var x in new[] { w, other })
+        {
+            Assert.Equal(HttpStatusCode.Created, (await x.Owner.SendAsync(HttpMethod.Post, "/api/invitations", x.Tenant,
+                new { email = $"waiting-{x.Tenant}@example.test", roleKey = "staff", locationIds = new[] { x.Downtown } })).StatusCode);
+        }
+
         // A second click joins the export that is being prepared.
         var requested = await RequestAsync(w.Owner, w.Tenant);
         Assert.Equal("pending", requested.Status);
@@ -96,6 +102,7 @@ public sealed class TenantExportTests(PostgresFixture db, LocalStackFixture loca
         Assert.Equal(3, staff.Count);
         Assert.All(staff, s => Assert.EndsWith("@example.test", s.GetProperty("email").GetString(), StringComparison.Ordinal));
         Assert.Equal(w.Downtown.ToString(), Assert.Single(staff.SelectMany(s => s.GetProperty("limitedToLocationIds").EnumerateArray())).GetString());
+        Assert.Equal([$"waiting-{w.Tenant}@example.test"], Values(Json("identity.json"), "waitingInvitations", "email")); // and nothing of its link
         var item = Json("catalog.json").GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == w.Item1.ToString());
         Assert.Equal(("برجر", 1299L, photo.ToString()), (item.GetProperty("name").GetProperty("en-US").GetString(),
             item.GetProperty("price").GetProperty("amount").GetInt64(), item.GetProperty("imageAssetId").GetString()));
