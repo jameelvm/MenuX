@@ -342,6 +342,13 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 - **Known limits.** The file is not a single moment in time: changes made while it is prepared may be in one part and not in another. A large export can hold up other tasks of the same queue (erasing) for up to 20 minutes; they continue afterwards.
 - **Pending AWS** (doc 10 §12.7, A10): the links.
 
+**The screens (slice 8d, 2026-12-26)** [D]:
+
+- **Export data** (`/export-data`): what the file contains, the state of the newest export (read again every 4 seconds while it is prepared) and the download. Every download asks for a new link. An earlier file stays available until a newer one is ready.
+- **Delete business** (`/delete-business`): what happens, a link to the export, and the exact name typed by the owner. While the deletion waits: both dates and "Cancel the deletion". Cancelling for a suspended business says that it is still suspended (D8-4).
+- **Notice on every page** while a business is suspended, waiting for its deletion or being erased, because everything else is read-only then. It gives no reason for a suspension (open until 8e-3).
+- Every member sees the two links on Home; the API decides, and anyone who isn't an owner of the whole business gets a clear message.
+
 ### 1j. Week-7 decisions: ADR-05 (product owner, 2026-12-22) and the week-7 plan (2026-12-23)
 
 Claude presented three options for the guest app and recommended A; the product owner **approved option A in writing** with the clarifications below. **ADR-05 changes from Proposed to Accepted** (P2 now also for the guest app).

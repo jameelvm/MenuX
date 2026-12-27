@@ -21,6 +21,9 @@ export interface BusinessProfile {
   readonly supportedLanguages: readonly string[];
   readonly marketPack: string;
   readonly status: string;
+  /** Independent of a deletion (D8-4): `status` can be `pending_deletion` while this is true. */
+  readonly suspended: boolean;
+  readonly deletion: { readonly requestedAt: string; readonly eraseAfter: string } | null;
 }
 
 export interface CreateBusinessRequest {
@@ -105,6 +108,31 @@ export class BusinessStore {
     await this.loadBusinesses();
     await this.select(created.id);
     return created;
+  }
+
+  /** Takes over the profile the API returned after a change, also in the business list. */
+  changed(profile: BusinessProfile): void {
+    if (profile.id !== this.selectedId()) {
+      return;
+    }
+    this.current.set(profile);
+    this.businesses.update(
+      (list) =>
+        list?.map((b) =>
+          b.id === profile.id
+            ? { ...b, displayName: profile.displayName, status: profile.status }
+            : b,
+        ) ?? null,
+    );
+  }
+
+  /** Reads the profile again; if that fails, the one on screen stays. */
+  async refresh(): Promise<void> {
+    try {
+      this.changed(await firstValueFrom(this.http.get<BusinessProfile>('/api/tenant')));
+    } catch {
+      // Every change is checked by the API anyway.
+    }
   }
 
   clear(): void {

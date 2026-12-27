@@ -81,6 +81,29 @@
 </header>
 
 <main id="main" class="page" tabindex="-1">
+  @if (businesses.hasCurrent() && businesses.current(); as business) {
+    @switch (business.status) {
+      @case ('pending_deletion') {
+        <div class="notice notice-warning business-state" role="status">
+          <span
+            >{{ 'state.pendingDeletion' | t: { date: eraseDate() } }}
+            <a routerLink="/delete-business">{{ 'state.details' | t }}</a></span
+          >
+        </div>
+      }
+      @case ('suspended') {
+        <div class="notice notice-warning business-state" role="status">
+          <span
+            >{{ 'state.suspended' | t }}
+            <a routerLink="/export-data">{{ 'export.title' | t }}</a></span
+          >
+        </div>
+      }
+      @case ('deleting') {
+        <p class="notice notice-error business-state" role="status">{{ 'state.deleting' | t }}</p>
+      }
+    }
+  }
   <router-outlet />
 </main>
 <adm-footer />
