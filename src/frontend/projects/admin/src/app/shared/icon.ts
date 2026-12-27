@@ -16,6 +16,14 @@ const ICONS = {
     'M16 4.3a3.5 3.5 0 0 1 0 6.4',
     'M18.5 14.4a5 5 0 0 1 3 4.6v1',
   ],
+  shield: ['M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z', 'M9 12l2 2 4-4'],
+  businesses: [
+    'M4 11v9h16v-9',
+    'M5 4h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z',
+    'M10 20v-5h4v5',
+  ],
+  menu: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
+  back: ['M20 12H5', 'M11 6l-6 6 6 6'],
   schedule: ['M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M12 8v4l3 2'],
   details: ['M4 20l1-4L16 5l3 3L8 19z', 'M14 7l3 3'],
   history: ['M4 12a8 8 0 1 0 2.5-5.8L4 8.5', 'M4 4v4.5h4.5', 'M12 8v4l3 2'],
@@ -32,7 +40,7 @@ export type IconName = keyof typeof ICONS;
   template: `
     <svg
       class="icon"
-      [class.icon-directional]="name() === 'signOut'"
+      [class.icon-directional]="name() === 'signOut' || name() === 'back'"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

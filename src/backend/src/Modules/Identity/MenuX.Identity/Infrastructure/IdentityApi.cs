@@ -137,6 +137,28 @@ internal sealed class IdentityApi(NpgsqlDataSource dataSource, PostgresUnitOfWor
         }
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> GetNamesForSuperAdminAsync(
+        IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        var names = new Dictionary<Guid, string>();
+        if (userIds.Count == 0)
+        {
+            return names;
+        }
+
+        var (connection, transaction) = unitOfWork.GetOrStart();
+        await using var command = new NpgsqlCommand("SELECT id, display_name FROM identity.super_admin_people(@ids)", connection, transaction);
+        command.Parameters.AddWithValue("ids", userIds.ToArray());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            names[reader.GetGuid(0)] = reader.GetString(1);
+        }
+
+        return names;
+    }
+
     public async Task AddOwnerMembershipAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken = default)
     {
         var (connection, transaction) = unitOfWork.GetOrStart();

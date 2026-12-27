@@ -33,6 +33,9 @@ public interface IIdentityApi
     /// <summary>At login: finds the user, or creates them from a verified first-login profile.</summary>
     Task<ProvisioningResult> EnsureUserAsync(FirstLoginProfile profile, CancellationToken cancellationToken = default);
 
+    /// <summary>Display names by user ID, for a Super Admin's request only (otherwise empty); in the request's unit of work.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetNamesForSuperAdminAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default);
+
     /// <summary>Active user for (issuer, subject), or null.</summary>
     Task<Guid?> FindUserIdAsync(string issuer, string subject, CancellationToken cancellationToken = default);
 

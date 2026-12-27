@@ -11,6 +11,10 @@ export const signedInGuard: CanActivateFn = async (_route, state) => {
     : router.createUrlTree(['/signin'], { queryParams: { returnUrl: state.url } });
 };
 
+/** Super Admin screens (D8-7). Only for a tidy address bar: the API answers everybody else with 404. */
+export const superAdminGuard: CanActivateFn = () =>
+  inject(Session).me()?.superAdmin === true || inject(Router).createUrlTree(['/home']);
+
 /** Screens that work on a business need one selected; otherwise the business picker. */
 export const businessGuard: CanActivateFn = async () => {
   const router = inject(Router);

@@ -133,6 +133,12 @@
       }
     </div>
   }
+  @if (session.me()?.superAdmin) {
+    <a class="menu-item" routerLink="/platform/businesses" (click)="close()">
+      <adm-icon name="shield" />
+      {{ 'platform.open' | t }}
+    </a>
+  }
   @if (businesses.hasCurrent()) {
     <button type="button" class="menu-item" (click)="switchBusiness()">
       <adm-icon name="switch" />
@@ -149,6 +155,11 @@
   @if (businesses.hasCurrent() && businesses.current(); as business) {
     @switch (business.status) {
       @case ('pending_deletion') {
+        @if (business.suspended) {
+          <div class="notice notice-warning business-state" role="status">
+            <span>{{ 'state.suspended' | t }}</span>
+          </div>
+        }
         <div class="notice notice-warning business-state" role="status">
           <span
             >{{ 'state.pendingDeletion' | t: { date: eraseDate() } }}
@@ -160,12 +171,7 @@
       }
       @case ('suspended') {
         <div class="notice notice-warning business-state" role="status">
-          <span
-            >{{ 'state.suspended' | t }}
-            @if (access.canEverywhere('tenant.export')) {
-              <a routerLink="/export-data">{{ 'export.title' | t }}</a>
-            }
-          </span>
+          <span>{{ 'state.suspended' | t }}</span>
         </div>
       }
       @case ('deleting') {

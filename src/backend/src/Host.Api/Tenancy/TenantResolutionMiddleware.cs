@@ -80,7 +80,7 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
             entry.AbsoluteExpirationRelativeToNow = CacheDuration;
             return identity.ResolveMembershipAsync(userId.Value, tenantId, ct);
         });
-        var state = membership is null ? null : await cache.GetOrCreateAsync(("tenant-state", tenantId), entry =>
+        var state = membership is null ? null : await cache.GetOrCreateAsync(TenantStateCache.Key(tenantId), entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = CacheDuration;
             return tenancy.GetTenantStateAsync(tenantId, ct);

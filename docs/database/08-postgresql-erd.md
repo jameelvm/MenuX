@@ -93,7 +93,7 @@ erDiagram
 | trial_ends_at | timestamptz NULL | [D] 2026-11-23: trial end, set by the future billing rules; no duration assumed |
 | created_by | uuid NULL | [D] the user who created the tenant (Identity ID; no cross-schema FK) |
 | suspended_at | timestamptz NULL | [D] 2026-12-25 (D8-4, migration 0009): set while a suspension applies, also during a deletion request. The BEFORE trigger derives `status` from it and `deletion_requested_at` (deletion requested → `pending_deletion`, otherwise suspended → `suspended`, otherwise `active`); from `deleting` only `deleted` can follow. The status event fires however the status changed |
-| suspended_reason | text NULL | |
+| suspended_reason | text NULL | Not used: owners can read their own row. The internal reason is in a platform audit event (D8-9) |
 | deletion_requested_at | timestamptz NULL | grace period |
 | created_at / updated_at | timestamptz | |
 
@@ -219,7 +219,7 @@ Invariant: each active tenant has at least one active owner. Enforced in applica
 Open: is the platform the merchant of record or a marketplace facilitator? Do platform fees apply per order? This decides whether a full ledger is needed or the PSP's records are enough. **Don't build the ledger until this is answered.**
 
 ### 4.7 `audit`
-**audit_events** (partitioned by month on `occurred_at`): id, tenant_id NULL (NULL = platform-level), actor_type (user/staff/system/support), actor_id, action (`menu.published`, `member.role_changed`, `support.access_granted`, ...), target_type, target_id, ip, user_agent, correlation_id, metadata jsonb, occurred_at.
+**audit_events** (partitioned by month on `occurred_at`): id, tenant_id NULL (NULL = platform-level), actor_type (user/staff/system/support), actor_id, action (`menu.published`, `member.role_changed`, `support.access_granted`, ...), target_type, target_id, ip, user_agent, correlation_id, metadata jsonb, occurred_at. Super Admin events (D8-9, migration `audit/0005`) have no tenant_id and actor_type `staff`; they are written and read only through functions that check the Super Admin list, so a business never sees them. Erasing a business removes the text of its suspension reasons and keeps the events (`audit/0006`).
 Retention: 1 year hot (proposed), then exported to S3 (Object Lock for tamper evidence). App role has INSERT only.
 
 ### 4.7a `publishing` and `ratelimit` (slice 6e, 2026-12-21)

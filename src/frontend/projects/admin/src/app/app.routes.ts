@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { businessGuard, signedInGuard } from './core/guards';
+import { businessGuard, signedInGuard, superAdminGuard } from './core/guards';
 import { BusinessPicker } from './pages/business-picker';
 import { Home } from './pages/home';
 import { SignIn } from './pages/sign-in';
@@ -17,6 +17,31 @@ export const routes: Routes = [
     // Outside the sign-in guard: an invited person may not have an account yet.
     path: 'invitation',
     loadComponent: () => import('./pages/staff/accept-invitation').then((m) => m.AcceptInvitation),
+  },
+  {
+    // Super Admin pages have their own frame. The inner guard needs the session that the outer one loads.
+    path: 'platform',
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./shell/super-admin-shell').then((m) => m.SuperAdminShell),
+    children: [
+      {
+        path: '',
+        canActivate: [superAdminGuard],
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'businesses' },
+          {
+            path: 'businesses',
+            loadComponent: () =>
+              import('./pages/platform/business-list').then((m) => m.BusinessList),
+          },
+          {
+            path: 'businesses/:businessId',
+            loadComponent: () =>
+              import('./pages/platform/business-detail').then((m) => m.BusinessDetail),
+          },
+        ],
+      },
+    ],
   },
   {
     path: '',
