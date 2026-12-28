@@ -1,0 +1,411 @@
+/*
+ * Garden Fresh, version 1 (doc 13 §1l): charcoal header with leaves, gold brush strokes, one large photo per section and
+ * every second section on a dark panel. Loaded only for menus with this design (app/design.ts), after styles.scss.
+ *
+ * Released: published menus use this file. Correct mistakes only; a new look is `garden-fresh-2.scss`. The colours come
+ * from the published menu. Only logical properties, as in styles.scss.
+ */
+@font-face {
+  font-family: 'Garden';
+  src: url('@fontsource/noto-serif/files/noto-serif-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+@mixin brush($size) {
+  content: '';
+  flex: none;
+  inline-size: $size;
+  block-size: 9px;
+  background: var(--ornament);
+  -webkit-mask: url('./brush.svg') center / 100% 100% no-repeat;
+  mask: url('./brush.svg') center / 100% 100% no-repeat;
+}
+
+:root[data-design='garden-fresh'] {
+  color-scheme: light;
+  --ink: var(--header);
+  --shadow: none;
+  --page: 70rem;
+  --serif: 'Garden', Georgia, serif;
+
+  /* Readex Pro has the Arabic letters; a second font for the headings would only cost time. */
+  &[dir='rtl'] {
+    --serif: var(--sans);
+  }
+
+  :is(h1, h2, h3, .wordmark, .bar-line p) {
+    font-weight: 500;
+  }
+
+  /* ---- Restaurant ---- */
+
+  .hero {
+    color: var(--on-dark);
+  }
+
+  .hero-content {
+    gap: 30px;
+    min-block-size: 0;
+    max-inline-size: var(--page);
+    margin-inline: auto;
+    padding-block-end: 34px;
+    text-align: center;
+  }
+
+  .hero::before,
+  .hero::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset-block-end: -34px;
+    inline-size: 150px;
+    aspect-ratio: 214 / 196;
+    background: #7f9160;
+    opacity: 0.5;
+    -webkit-mask: url('./olive-branch.svg') center / contain no-repeat;
+    mask: url('./olive-branch.svg') center / contain no-repeat;
+    pointer-events: none;
+  }
+
+  .hero::before {
+    inset-inline-start: -46px;
+    transform: scaleY(-1);
+  }
+
+  .hero::after {
+    inset-inline-end: -46px;
+    transform: scale(-1);
+  }
+
+  &[dir='rtl'] .hero::before {
+    transform: scale(-1);
+  }
+
+  &[dir='rtl'] .hero::after {
+    transform: scaleY(-1);
+  }
+
+  &[data-design-ornament='none'] .hero::before,
+  &[data-design-ornament='none'] .hero::after {
+    content: none;
+  }
+
+  .wordmark {
+    font-size: 1.125rem;
+  }
+
+  .wordmark b {
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .language {
+    background: var(--header);
+  }
+
+  .identity {
+    display: block;
+    max-inline-size: none;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .identity h1 {
+    font-size: clamp(2.125rem, 9.6vw, 3.5rem);
+    line-height: 1.12;
+  }
+
+  .identity h1::after {
+    @include brush(150px);
+    display: block;
+    margin: 12px auto 0;
+  }
+
+  .location {
+    justify-content: center;
+    margin-block-start: 12px;
+  }
+
+  .price-note {
+    justify-content: center;
+    margin: 16px var(--gutter) 0;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  .price-note svg {
+    display: none;
+  }
+
+  .all-menus {
+    display: block;
+    margin: 10px auto 0;
+  }
+
+  /* ---- Moving around ---- */
+
+  .bar {
+    display: block;
+    background: linear-gradient(var(--header) 52px, var(--background) 0);
+  }
+
+  .bar-line,
+  .chips {
+    max-inline-size: var(--page);
+    margin-inline: auto;
+  }
+
+  .layout {
+    display: block;
+    max-inline-size: var(--page);
+    margin: 0 auto;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .layout main {
+    border: 0;
+    padding: 22px var(--gutter) 56px;
+  }
+
+  .search {
+    border-radius: 999px;
+  }
+
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    overflow: visible;
+    margin: 0;
+    padding: 18px 0 0;
+  }
+
+  .tile {
+    inline-size: auto;
+    min-inline-size: 0;
+    border-radius: 999px;
+    color: var(--brand-text);
+  }
+
+  .tile bdi {
+    min-block-size: 44px;
+    padding: 0 16px;
+  }
+
+  /* ---- Sections: title, large photo, dishes; every second one on a dark panel ---- */
+
+  .section {
+    margin-block-start: 34px;
+    padding: 0;
+  }
+
+  .section:nth-of-type(even) {
+    --text: var(--on-dark);
+    --muted: var(--on-dark);
+    --extra: var(--on-dark);
+    --brand-text: var(--on-dark);
+    --background: var(--panel);
+    --line: color-mix(in srgb, var(--on-dark) 28%, var(--panel));
+
+    margin-inline: calc(var(--gutter) / -2);
+    padding: 24px calc(var(--gutter) / 2) 26px;
+    border-radius: 22px;
+    background: var(--panel);
+    color: var(--text);
+  }
+
+  .section-title {
+    gap: 14px;
+    margin-block-end: 16px;
+    font-size: 2rem;
+  }
+
+  .section-title::after {
+    @include brush(clamp(56px, 18vw, 110px));
+    flex: 1 1 24px; /* fills what the title leaves, so it never makes the title wrap */
+    max-inline-size: clamp(56px, 18vw, 110px);
+  }
+
+  &[dir='rtl'] :is(.section-title, .identity h1)::after {
+    transform: scaleX(-1);
+  }
+
+  .section-photo {
+    margin: 0 0 20px;
+  }
+
+  .section-photo img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 3 / 2;
+    border-radius: 18px;
+    background: var(--line);
+    object-fit: cover;
+  }
+
+  .section-photo figcaption {
+    margin-block-start: 6px;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  /* ---- Dishes ---- */
+
+  .dishes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .dish,
+  .section:nth-child(2) .dish:first-child:has(.photo) {
+    flex-direction: row;
+    gap: 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .photo,
+  .section:nth-child(2) .dish:first-child .photo {
+    inline-size: 96px;
+    aspect-ratio: 1;
+    border-radius: 14px;
+  }
+
+  /* The price stands at the end of the name's line; everything else follows below, across the full width. */
+  .dish-text,
+  .dish-text:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-content: start;
+    align-items: baseline;
+    padding: 0;
+  }
+
+  .dish-text > * {
+    grid-column: 1 / -1;
+  }
+
+  .dish h4 {
+    grid-area: 1 / 1;
+  }
+
+  .dish-text > .price {
+    grid-area: 1 / 2;
+    padding: 0;
+    font-size: 1.125rem;
+  }
+
+  .badge {
+    justify-self: start;
+  }
+
+  @media (max-width: 22.5rem) {
+    .language > svg:first-child {
+      display: none;
+    }
+  }
+
+  @media (min-width: 44rem) {
+    .hero::before,
+    .hero::after {
+      inset-block-end: -30px;
+      inline-size: 240px;
+      opacity: 0.8;
+    }
+
+    .hero::before {
+      inset-inline-start: -20px;
+    }
+
+    .hero::after {
+      inset-inline-end: -20px;
+    }
+
+    .hero-content {
+      gap: 10px;
+      padding-block-end: 44px;
+    }
+
+    .section {
+      margin-block-start: 48px;
+    }
+
+    .section:nth-of-type(even) {
+      margin-inline: 0;
+      padding: 32px;
+      border-radius: 28px;
+    }
+
+    .section-title {
+      font-size: 2.375rem;
+    }
+
+    .section:has(> .section-photo) {
+      display: grid;
+      grid-template:
+        'title photo' auto 'text photo' auto 'dishes photo' 1fr / minmax(0, 1fr)
+        minmax(0, 0.8fr);
+      column-gap: 40px;
+    }
+
+    .section:nth-of-type(even):has(> .section-photo) {
+      grid-template:
+        'photo title' auto 'photo text' auto 'photo dishes' 1fr / minmax(0, 0.8fr)
+        minmax(0, 1fr);
+    }
+
+    .section > .section-title {
+      grid-area: title;
+    }
+
+    .section > .section-text {
+      grid-area: text;
+    }
+
+    .section > .dishes {
+      grid-area: dishes;
+    }
+
+    /* Stays in view next to a long section. */
+    .section > .section-photo {
+      position: sticky;
+      inset-block-start: 136px;
+      grid-area: photo;
+      align-self: start;
+      margin: 0;
+    }
+
+    .section-photo img {
+      aspect-ratio: 1;
+      border-radius: 24px;
+    }
+
+    .section:not(:has(> .section-photo)) .dishes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 44px;
+    }
+  }
+
+  @media (min-width: 68rem) {
+    .section-title {
+      scroll-margin-block-start: 132px;
+    }
+
+    .section-photo img {
+      aspect-ratio: 6 / 5;
+    }
+  }
+}

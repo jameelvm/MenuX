@@ -12,7 +12,11 @@ const packages = ['@angular/core', '@angular/platform-browser'];
 const fonts = ['@fontsource-variable/readex-pro/', '@fontsource/noto-serif/'];
 
 /** Fonts of the approved designs (`src/designs`): loaded only with the design's own stylesheet. */
-const designFonts = ['@fontsource-variable/markazi-text/files/', '@fontsource/crimson-pro/files/'];
+const designFonts = [
+  '@fontsource-variable/markazi-text/files/',
+  '@fontsource/crimson-pro/files/',
+  '@fontsource/noto-serif/files/',
+];
 
 /** The admin app's preview is a build of its own; guests must never download its code (MB-8). */
 const previewOnly = ['preview.ts', 'preview-files.ts'];

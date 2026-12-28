@@ -16,6 +16,7 @@ public sealed class MenuDesignTests
     private static readonly Dictionary<string, string> Released = new()
     {
         ["classic-heritage-1"] = "328e80a33327d58dabe180f4fd268b4a",
+        ["garden-fresh-1"] = "976104f7cb3c4c4243354c8845e78fa9",
     };
 
     [Fact]
@@ -40,6 +41,11 @@ public sealed class MenuDesignTests
             }
 
             Check("#ffffff", c["brand"], "white on brand");
+            if (c.TryGetValue("onDark", out var onDark))
+            {
+                Check(onDark, c["header"], "onDark on header");
+                Check(onDark, c["panel"], "onDark on panel");
+            }
 
             void Check(string text, string behind, string what) =>
                 Assert.True(Contrast(text, behind) >= 4.5, $"{template.Key} {palette.Key}: {what} is {Contrast(text, behind):0.0}, at least 4.5 is needed.");

@@ -186,7 +186,7 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
   "design": {                                         // optional (MB-6); absent = the standard MenuX look
     "template": "classic-heritage", "version": 1, "kind": "classic" | "visual",
     "options": { "palette": "burgundy", "ornament": "olive", "price": "plain" },
-    "colors": { "background": "#fbf3e6", … }          // the palette's final values
+    "colors": { "background": "#fbf3e6", … }          // the palette's final values; designs with dark areas also have header, panel, onDark
   }
 }
 ```

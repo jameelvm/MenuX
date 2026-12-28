@@ -92,7 +92,7 @@ export class App {
   protected readonly cover = computed(() => {
     const place = this.place();
     const photos = this.menu()?.sections.flatMap((s) => s.items.map((i) => i.image)) ?? [];
-    return place && this.look.photos()
+    return place && this.look.photos() === 'all'
       ? this.files.photo(place.tenantId, photos.find((p) => p?.renditions.length) ?? null)
       : null;
   });

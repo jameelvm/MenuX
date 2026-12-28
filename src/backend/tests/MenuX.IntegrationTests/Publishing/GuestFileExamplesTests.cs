@@ -86,6 +86,9 @@ public sealed class GuestFileExamplesTests
             ["snapshot-design.json"] = SnapshotBuilder.Build(
                 SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign("burgundy") },
                 SnapshotBuilderTests.ExampleItems(), SnapshotBuilderTests.ExampleImages()).Content!,
+            ["snapshot-design-garden-fresh.json"] = SnapshotBuilder.Build(
+                SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign("garden", "garden-fresh") },
+                SnapshotBuilderTests.ExampleItems(), SnapshotBuilderTests.ExampleImages()).Content!,
             ["snapshot-price-conflict.json"] = WithPriceConflict(snapshot),
             ["manifest.json"] = ManifestDocument.Render(7, Chosen(), [Pointer(StoredSnapshot.Name(snapshot))]),
             ["manifest-minimal.json"] = ManifestDocument.Render(1, State(LocationPriceDisplay.None), [Pointer(name: null)]),

@@ -132,10 +132,28 @@
             <bdi>{{ description }}</bdi>
           </p>
         }
+        @if (sectionPhoto(section.items); as large) {
+          <figure class="section-photo">
+            <img
+              alt=""
+              loading="lazy"
+              decoding="async"
+              sizes="(min-width: 44rem) 45vw, 100vw"
+              [attr.srcset]="large.photo.srcset"
+              [src]="large.photo.src"
+              [attr.width]="large.photo.width"
+              [attr.height]="large.photo.height"
+              (error)="hidePhoto(large.photo.assetId)"
+            />
+            <figcaption>
+              <bdi>{{ texts.of(large.item.name) }}</bdi>
+            </figcaption>
+          </figure>
+        }
         <ul class="dishes">
           @for (item of section.items; track item.id) {
             <li class="dish" [class.sold-out]="item.soldOut">
-              @if (photo(item); as image) {
+              @if (dishPhoto(item); as image) {
                 <img
                   class="photo"
                   alt=""

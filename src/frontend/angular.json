@@ -118,6 +118,11 @@
                 "input": "projects/public/src/designs/classic-heritage-1.scss",
                 "bundleName": "design-classic-heritage-1",
                 "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/garden-fresh-1.scss",
+                "bundleName": "design-garden-fresh-1",
+                "inject": false
               }
             ]
           },

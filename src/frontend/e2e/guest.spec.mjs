@@ -62,13 +62,35 @@ const LANGUAGES = [
     font: 'Heritage Arabic',
     design: 'classic-heritage',
   },
+  {
+    name: 'English, Garden Fresh',
+    address: addresses.garden,
+    dir: 'ltr',
+    title: 'All Day Menu',
+    font: 'Garden',
+    design: 'garden-fresh',
+    unused: ['Heritage', 'Noto Serif'],
+    sections: 8,
+  },
+  {
+    name: 'Arabic, Garden Fresh',
+    address: addresses.gardenArabic,
+    dir: 'rtl',
+    title: 'قائمة اليوم',
+    font: 'Readex',
+    design: 'garden-fresh',
+    unused: ['Heritage', 'Noto Serif', 'Garden'],
+    sections: 8,
+  },
 ];
 const root = (page) => page.locator('html');
 const title = (page) => page.getByRole('heading', { level: 2 });
 /** A message page has no restaurant header, so its title is the page's main heading. */
 const notice = (page) => page.getByRole('heading', { level: 1 });
 
-for (const { name, address, dir, title: menuName, dish, font, design } of LANGUAGES) {
+for (const language of LANGUAGES) {
+  const { name, address, dir, title: menuName, dish, font, design, sections } = language;
+  const { unused = [design ? 'Readex' : 'Heritage'] } = language;
   test.describe(name, () => {
     test('the QR address opens the menu in its look, with its fonts', async ({ page }) => {
       await page.goto(address);
@@ -78,7 +100,13 @@ for (const { name, address, dir, title: menuName, dish, font, design } of LANGUA
 
       if (design) {
         await expect(root(page)).toHaveAttribute('data-design', design);
-        await expect(page.locator('main img, header img')).toHaveCount(0); // a classic design shows no food photos
+        // A classic design shows no food photos, Garden Fresh one large photo per section.
+        await expect(page.locator('main img, header img')).toHaveCount(sections ?? 0);
+        if (sections) {
+          const photo = page.locator('.section-photo img').first();
+          await photo.scrollIntoViewIfNeeded();
+          await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+        }
       } else {
         await expect(root(page)).not.toHaveAttribute('data-design');
         const photo = page.locator('.dish', { hasText: dish }).locator('img');
@@ -94,7 +122,7 @@ for (const { name, address, dir, title: menuName, dish, font, design } of LANGUA
       const loaded = (family, letters = '') =>
         fonts.some((f) => f.includes(family) && f.includes(letters));
       expect(loaded(font, dir === 'rtl' ? 'U+6' : '')).toBe(true);
-      expect(loaded(design ? 'Readex' : 'Heritage')).toBe(false); // only the look in use is downloaded
+      expect(unused.filter((family) => loaded(family))).toEqual([]); // only the look in use is downloaded
     });
 
     for (const width of [320, 390, 820, 1440, 2560]) {
@@ -261,7 +289,7 @@ test.describe("the admin app's preview", () => {
       });
     });
 
-  for (const name of ['heritage', 'heritageArabic', 'heritageDotted', 'menu', 'arabic']) {
+  for (const name of Object.keys(previews)) {
     test(`is drawn exactly like the published page, ${name}`, async ({ page }) => {
       await page.goto(addresses[name]);
       await expect(title(page)).toBeVisible();
@@ -292,6 +320,8 @@ test.describe("the admin app's preview", () => {
         new Promise((resolve) => {
           const frame = document.createElement('iframe');
           frame.src = '/preview/index.html';
+          frame.width = 390;
+          frame.height = 700;
           addEventListener('message', ({ data, source }) => {
             if (source === frame.contentWindow && data.type === 'menux-preview-ready') {
               frame.contentWindow.postMessage({ type: 'something-else' }, location.origin);
@@ -303,9 +333,17 @@ test.describe("the admin app's preview", () => {
         }),
       previews.heritage,
     );
-    await expect(page.frameLocator('iframe').getByRole('heading', { level: 2 })).toHaveText(
-      'All Day Menu',
-    );
+    const inside = page.frameLocator('iframe');
+    await expect(inside.getByRole('heading', { level: 2 })).toHaveText('All Day Menu');
+    // The current section follows the frame's own scrolling, wherever the frame stands in the page around it.
+    await page.evaluate(() => {
+      document.querySelector('iframe').style.marginBlockStart = '320px';
+    });
+    await inside
+      .locator('.section-title')
+      .nth(3)
+      .evaluate((e) => e.scrollIntoView({ behavior: 'instant' }));
+    await expect(inside.locator('.chip[aria-current]')).toHaveText('Main Dishes');
   });
 });
 
@@ -319,6 +357,67 @@ test('the options of a design change the page', async ({ page }) => {
       .evaluate((e, p) => getComputedStyle(e, p).content, part);
   expect(await drawn('.dish:has(.dish-text > .price) h4', '::after')).not.toBe('none');
   expect(await drawn('pub-root', '::before')).toBe('none');
+});
+
+test.describe('Garden Fresh with the photos a restaurant has', () => {
+  const large = (page, section) => page.locator('.section').nth(section).locator('.section-photo');
+
+  test('one large photo per section, named after its dish', async ({ page }) => {
+    await page.goto(addresses.garden);
+    await expect(large(page, 0)).toHaveText('Classic Hummus');
+    await expect(page.locator('.dish img')).toHaveCount(0);
+  });
+
+  test('the first dish that has a photo; a section without photos is only text', async ({
+    page,
+  }) => {
+    await page.goto(addresses.gardenSome);
+    const third = await page.locator('.section').first().locator('h4').nth(2).textContent();
+    await expect(large(page, 0)).toHaveText(third.trim());
+    await expect(large(page, 1)).toHaveCount(0);
+    await expect(page.locator('.section').nth(1).locator('.dish').first()).toBeVisible();
+  });
+
+  test('no photos at all', async ({ page }) => {
+    await page.goto(addresses.gardenNone);
+    await expect(page.locator('.dish')).toHaveCount(60);
+    await expect(page.locator('main img, header img')).toHaveCount(0);
+  });
+
+  test('a photo that fails to load is replaced by the next one', async ({ page }) => {
+    await page.goto(addresses.garden);
+    await expect(large(page, 0)).toHaveText('Classic Hummus');
+    await large(page, 0)
+      .locator('img')
+      .evaluate((img) => img.dispatchEvent(new Event('error')));
+    await expect(large(page, 0)).not.toHaveText('Classic Hummus');
+  });
+
+  test('or a small photo at each dish', async ({ page }) => {
+    await page.goto(addresses.gardenDishes);
+    await expect(page.locator('.dish img')).toHaveCount(60);
+    await expect(page.locator('.section-photo')).toHaveCount(0);
+  });
+
+  for (const name of ['gardenDishes', 'gardenSome', 'gardenNone']) {
+    for (const width of [320, 820, 1440]) {
+      test(`${name} fits and is readable at ${width} px`, async ({ page }) => {
+        test.slow();
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(addresses[name]);
+        await expect(title(page)).toBeVisible();
+        const wider = () => {
+          const { scrollWidth, clientWidth } = document.documentElement;
+          return scrollWidth - clientWidth;
+        };
+        expect(await page.evaluate(wider)).toBe(0);
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        expect(violations.map((v) => v.id)).toEqual([]);
+      });
+    }
+  }
 });
 
 test('finds a dish', async ({ page }) => {
