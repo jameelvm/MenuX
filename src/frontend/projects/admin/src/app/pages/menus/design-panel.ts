@@ -16,6 +16,8 @@ import { TranslatePipe } from '../../core/i18n';
 import { MediaApi } from '../../core/media';
 import { DesignChoice, DesignTemplate, MenuDraft, MenusApi } from '../../core/menus';
 import { MenuPreview, PublishingApi } from '../../core/publishing';
+import { Icon } from '../../shared/icon';
+import { DesignThumb, OptionPicture } from './design-pictures';
 import { problemKey } from './publish-state';
 
 /** The page widths a guest may have, in CSS pixels; the frame is scaled down to the space there is. */
@@ -26,16 +28,21 @@ export const PREVIEW_SIZES = {
 } as const;
 export type PreviewSize = keyof typeof PREVIEW_SIZES;
 
+/** The two tabs beside the preview, and what the gallery shows. */
+export const DESIGN_PANES = ['templates', 'style'] as const;
+export const DESIGN_FILTERS = ['all', 'photos', 'text'] as const;
+export const DESIGN_VIEWS = ['edit', 'preview'] as const;
+
 /** The frame normally answers within a second. */
 const FRAME_TIMEOUT_MS = 15_000;
 
 /**
- * Design tab (FR-MENU-13, FR-MENU-08; doc 13 §1l): choose an approved design and its options, and see the draft in the
- * real guest page. Only the choice is saved, by the editor around this panel; the preview stores nothing.
+ * Design tab (FR-MENU-13, FR-MENU-08; doc 13 §1l): choose an approved design under Templates and its options under
+ * Style, and see the draft in the real guest page beside it (on a phone: one or the other, with the buttons below). Only the choice is saved, by the editor around this panel; the preview stores nothing.
  */
 @Component({
   selector: 'adm-design-panel',
-  imports: [TranslatePipe],
+  imports: [DesignThumb, Icon, OptionPicture, TranslatePipe],
   templateUrl: './design-panel.html',
 })
 export class DesignPanel implements OnInit {
@@ -45,6 +52,8 @@ export class DesignPanel implements OnInit {
   readonly busy = input(false);
   readonly changed = input(false);
   readonly saved = output();
+  /** Back to the design that is saved. */
+  readonly undone = output();
 
   private readonly menus = inject(MenusApi);
   private readonly publishing = inject(PublishingApi);
@@ -53,6 +62,13 @@ export class DesignPanel implements OnInit {
   protected readonly sizes = Object.keys(PREVIEW_SIZES) as PreviewSize[];
   protected readonly designs = signal<readonly DesignTemplate[] | null>(null);
   protected readonly designsFailed = signal(false);
+  protected readonly panes = DESIGN_PANES;
+  protected readonly filters = DESIGN_FILTERS;
+  protected readonly views = DESIGN_VIEWS;
+  protected readonly pane = signal<(typeof DESIGN_PANES)[number]>('templates');
+  protected readonly filter = signal<(typeof DESIGN_FILTERS)[number]>('all');
+  /** Phones and tablets show one side at a time. */
+  protected readonly view = signal<(typeof DESIGN_VIEWS)[number]>('edit');
   protected readonly size = signal<PreviewSize>('phone');
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   protected readonly problems = signal<MenuPreview['problems']>([]);
@@ -61,7 +77,23 @@ export class DesignPanel implements OnInit {
   protected readonly selected = computed(
     () => this.designs()?.find((d) => d.template === this.choice()?.template) ?? null,
   );
+  /** The standard look (null) first; it shows food photos. */
+  protected readonly looks = computed(() => [null, ...(this.designs() ?? [])]);
+  protected readonly shown = computed(() => {
+    const filter = this.filter();
+    return this.looks().filter(
+      (look) => filter === 'all' || (filter === 'text') === (look?.kind === 'classic'),
+    );
+  });
+  protected readonly customized = computed(() => {
+    const options = this.choice()?.options;
+    return !!this.selected()?.options.some((o) => options?.[o.key] !== o.values[0]);
+  });
 
+  private readonly choices = viewChild<ElementRef<HTMLElement>>('choices');
+  private readonly body = viewChild<ElementRef<HTMLElement>>('body');
+  /** Options of designs looked at before, so that looking around loses nothing. */
+  private readonly remembered = new Map<string, DesignChoice>();
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   private readonly space = signal(0);
@@ -113,14 +145,49 @@ export class DesignPanel implements OnInit {
   }
 
   protected pick(design: DesignTemplate | null): void {
-    if (design?.template !== this.choice()?.template) {
-      this.choice.set(
-        design && {
-          template: design.template,
-          options: Object.fromEntries(design.options.map((o) => [o.key, o.values[0]])),
-        },
-      );
+    const before = this.choice();
+    if (design?.template !== before?.template) {
+      if (before) {
+        this.remembered.set(before.template, before);
+      }
+      this.choice.set(design && (this.remembered.get(design.template) ?? defaultsOf(design)));
     }
+  }
+
+  /** The next or previous template, round and round. */
+  protected flip(step: 1 | -1): void {
+    const looks = this.looks();
+    const at = looks.findIndex((look) => look?.template === this.choice()?.template);
+    this.pick(looks[(at + step + looks.length) % looks.length]);
+  }
+
+  protected reset(): void {
+    const design = this.selected();
+    if (design) {
+      this.choice.set(defaultsOf(design));
+    }
+  }
+
+  protected undo(): void {
+    this.remembered.clear();
+    this.undone.emit();
+  }
+
+  /** Opens a tab from its beginning, also from the button at the end of a long gallery. */
+  protected open(pane: (typeof DESIGN_PANES)[number]): void {
+    this.pane.set(pane);
+    const body = this.body()?.nativeElement;
+    if (body) {
+      body.scrollTop = 0;
+    }
+    const choices = this.choices()?.nativeElement;
+    if (choices && choices.getBoundingClientRect().top < 0) {
+      choices.scrollIntoView();
+    }
+  }
+
+  protected nameOf(design: DesignTemplate | null): string {
+    return `design.${design?.template ?? 'standard'}.name`;
   }
 
   protected set(option: string, value: string): void {
@@ -128,10 +195,6 @@ export class DesignPanel implements OnInit {
     if (choice) {
       this.choice.set({ ...choice, options: { ...choice.options, [option]: value } });
     }
-  }
-
-  protected colorsOf(design: DesignTemplate, palette?: string) {
-    return (design.palettes.find((p) => p.key === palette) ?? design.palettes[0]).colors;
   }
 
   protected retry(): void {
@@ -212,4 +275,11 @@ export class DesignPanel implements OnInit {
       this.state.set('ready');
     }
   }
+}
+
+function defaultsOf(design: DesignTemplate): DesignChoice {
+  return {
+    template: design.template,
+    options: Object.fromEntries(design.options.map((o) => [o.key, o.values[0]])),
+  };
 }

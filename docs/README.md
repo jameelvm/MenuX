@@ -122,6 +122,7 @@ Every requirement is tagged with where it came from:
 | 0.3 | 2026-12-27 | **Slice 8e-6 built: printable QR sheet as PDF (FR-QR-03); menu preview (8e-5) on hold (product owner).** Reason: records how the PDF is made and that the preview will be built later together with a menu builder, whose scope and timing are open. Changes: doc 13 §1k; doc 02 FR-QR-03. No ADR status changed. |
 | 0.3 | 2026-12-27 | **Menu Builder approved (product owner; MB-1…MB-10); Classic Heritage foundation built (FR-MENU-13, FR-MENU-08).** Reason: records the milestone before AWS, the eight approved designs, the AI Design Studio after AWS, and how a design is stored, previewed, published and restored. Changes: doc 13 §1l; docs 02, 04 §6.2.1, 06 §6.1, 07 §3.2, 10, 11 (M11, U8, note on ADR-08); library licences and versions (two fonts); `openapi.v1.json`; CLAUDE.md. No ADR status changed. |
 | 0.3 | 2026-12-27 | **Garden Fresh built, the first design with photos (FR-MENU-13); the remaining designs grouped into pull requests (product owner).** Reason: records the photo rules, the colours for dark areas, the measured sizes and the order of the next steps. Changes: doc 13 §1l; docs 04 §6.2.1, 06 §6.1; library licences. No ADR status changed. |
+| 0.3 | 2026-12-27 | **Builder screen built (FR-MENU-13): tabs for templates and style beside the preview.** Reason: records the layout the product owner approved, so that settings stay in reach as designs are added. Changes: doc 13 §1l. |
 
 ### What changed in Rev 0.3, by document
 
