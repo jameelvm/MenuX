@@ -16,7 +16,11 @@ public sealed class MenuDesignTests
     private static readonly Dictionary<string, string> Released = new()
     {
         ["classic-heritage-1"] = "328e80a33327d58dabe180f4fd268b4a",
+        ["contemporary-arabic-1"] = "23c8295f046ae9e42542bddfaa04d971",
+        ["dark-elegance-1"] = "bc6982cb47d4eb802273c8bdc650a9c7",
         ["garden-fresh-1"] = "976104f7cb3c4c4243354c8845e78fa9",
+        ["modern-minimal-1"] = "856c7e25f124c97a65579e19abf44b9e",
+        ["rustic-vintage-1"] = "cd6240f32b7a4ff51d648700b4fbcf27",
     };
 
     [Fact]

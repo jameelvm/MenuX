@@ -56,6 +56,34 @@ public static class MenuDesigns
             ],
             // photos: one large photo per section, or a small one at each dish.
             [new("photos", ["section", "dishes"]), new("ornament", ["leaves", "none"])]),
+        new("modern-minimal", 1, Classic,
+            [
+                new("sage", Colors("#f8f8f5", "#ffffff", "#cfd5cb", "#1f2622", "#575f59", "#3f5a45", "#31473a", "#35583c", "#eceee6", "#a9ba9f")),
+                new("clay", Colors("#faf7f4", "#ffffff", "#e0d3c9", "#2a211d", "#635650", "#8a4a36", "#6f3a2a", "#4b5a2c", "#f2e9e2", "#dcb5a2")),
+                new("sea", Colors("#f6f8f9", "#ffffff", "#cbd6db", "#1d262b", "#545f66", "#2c5a70", "#234a5d", "#2f5a45", "#e7eef1", "#a5c0cc")),
+            ],
+            [new("ornament", ["circles", "none"])]),
+        new("rustic-vintage", 1, Classic,
+            [
+                new("brick", Colors("#f3e6cd", "#fbf3e2", "#d6bf98", "#3a2118", "#674636", "#86301f", "#7a2a1c", "#4a5522", "#e9d8b6", "#8a6242")),
+                new("walnut", Colors("#f1e7d5", "#faf4e8", "#d2c1a4", "#2e221a", "#5f4d40", "#5b3b27", "#523422", "#4a5522", "#e7dabf", "#80654c")),
+                new("vine", Colors("#f0e9d2", "#faf6e6", "#cdc49e", "#28261a", "#57533e", "#4c5628", "#434c23", "#434c23", "#e5dcba", "#7c6e48")),
+            ],
+            [new("ornament", ["countryside", "none"])]),
+        new("contemporary-arabic", 1, Classic,
+            [
+                new("teal", Dark("#0d3f45", "#0b353b", "#f8f0dc", Colors("#faf4e7", "#fffdf7", "#dccfae", "#1b2a2c", "#55605c", "#0f4a50", "#0f4a50", "#3f5a24", "#efe4c8", "#b78a49"))),
+                new("midnight", Dark("#1b2947", "#16223c", "#f6efdf", Colors("#f8f4ea", "#fffdf8", "#d8cfb6", "#1e2433", "#575c69", "#24365c", "#24365c", "#3f5a24", "#ece4cf", "#b78a49"))),
+                new("pomegranate", Dark("#571a27", "#4a1520", "#faeedc", Colors("#fbf4e8", "#fffdf8", "#e0cfb2", "#2b1b1c", "#65524f", "#6b2030", "#6b2030", "#3f5a24", "#f2e4cb", "#b78a49"))),
+            ],
+            [new("ornament", ["arch", "none"])]),
+        new("dark-elegance", 1, Classic,
+            [
+                new("gold", Colors("#0f0e0d", "#1a1816", "#3a3328", "#f4ede0", "#c5bbaa", "#7d5a1e", "#e0b96f", "#a5cba0", "#241e14", "#c79a4b")),
+                new("silver", Colors("#0f1113", "#1a1d20", "#353b41", "#f0f2f4", "#b9c0c7", "#4a545f", "#d6dbe0", "#a5cba0", "#1d2226", "#a3aab2")),
+                new("copper", Colors("#120e0d", "#1e1816", "#40312b", "#f6ece7", "#c9b8b0", "#85503c", "#e8b59d", "#a5cba0", "#281c17", "#c08a70")),
+            ],
+            [new("ornament", ["frame", "none"])]),
     ];
 
     /// <summary>The newest version of a template, or null if there is no such template.</summary>

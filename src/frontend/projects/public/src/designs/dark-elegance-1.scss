@@ -1,0 +1,444 @@
+/*
+ * Dark Elegance, version 1 (doc 13 §1l): near-black page in a fine double frame, headings in wide golden capitals between
+ * lines that fade out, descriptions in italics, no food photos. Loaded only for menus with this design (app/design.ts),
+ * after styles.scss. Always dark, whatever the guest's phone is set to.
+ *
+ * Released: published menus use this file. Correct mistakes only; a new look is `dark-elegance-2.scss`. The colours come
+ * from the published menu (the frame's from its own file, one for each palette). Only logical properties, as in styles.scss.
+ */
+@font-face {
+  font-family: 'Elegance';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 112%;
+}
+@font-face {
+  font-family: 'Elegance';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-400-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 112%;
+}
+@font-face {
+  font-family: 'Elegance';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  size-adjust: 112%;
+}
+@font-face {
+  font-family: 'Elegance Arabic';
+  src: url('@fontsource-variable/markazi-text/files/markazi-text-arabic-wght-normal.woff2')
+    format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  size-adjust: 122%;
+  unicode-range: U+600-6FF, U+750-77F, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: 'Elegance Arabic';
+  src: url('@fontsource-variable/markazi-text/files/markazi-text-latin-wght-normal.woff2')
+    format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  size-adjust: 122%;
+  unicode-range: U+20-7E, U+A0-FF, U+2010-2027, U+20AC;
+}
+
+@mixin palmette {
+  content: '';
+  display: block;
+  block-size: 40px;
+  margin-inline: auto;
+  background: var(--ornament);
+  -webkit-mask: url('./palmette.svg') center / contain no-repeat;
+  mask: url('./palmette.svg') center / contain no-repeat;
+}
+
+:root[data-design='dark-elegance'] {
+  color-scheme: dark;
+  --ink: var(--surface);
+  --shadow: none;
+  --gutter: 10px;
+  --page: 60rem;
+  --serif: 'Elegance', Georgia, 'Times New Roman', serif;
+  --sans: var(--serif);
+
+  &[dir='rtl'] {
+    --serif: 'Elegance Arabic', 'Times New Roman', serif;
+    --sans: var(--serif);
+  }
+
+  body {
+    padding: 6px;
+    font-weight: 400;
+  }
+
+  :is(button, input, select) {
+    font-family: inherit;
+  }
+
+  :is(h4, h5, .price, b, summary, .button, .bar-line p) {
+    font-weight: 600;
+  }
+
+  :is(h1, h2, h3, .wordmark) {
+    font-weight: 400;
+  }
+
+  /* Wide capitals and italics only for Latin letters: Arabic letters are joined and have no italics. */
+  &:not([dir='rtl']) :is(.identity h1, .section-title) {
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+  }
+
+  &:not([dir='rtl']) .dish .muted {
+    font-style: italic;
+  }
+
+  /* ---- Frame ---- */
+
+  pub-root {
+    display: block;
+    max-inline-size: var(--page);
+    margin-inline: auto;
+    border: 18px solid transparent;
+  }
+
+  &:not([data-design-ornament='none']) pub-root {
+    border-image: url('./frame-gold.svg') 34 / 34px stretch;
+  }
+
+  &:not([data-design-ornament='none'])[data-design-palette='silver'] pub-root {
+    border-image-source: url('./frame-silver.svg');
+  }
+
+  &:not([data-design-ornament='none'])[data-design-palette='copper'] pub-root {
+    border-image-source: url('./frame-copper.svg');
+  }
+
+  &:not([data-design-ornament='none']) .identity::before {
+    @include palmette;
+
+    margin-block-end: 12px;
+  }
+
+  &:not([data-design-ornament='none']) pub-root::after {
+    @include palmette;
+
+    margin-block-end: 22px;
+    transform: scaleY(-1);
+  }
+
+  /* ---- Restaurant ---- */
+
+  .hero {
+    overflow: visible;
+    background: none;
+    color: var(--brand-text);
+  }
+
+  .hero :focus-visible,
+  .bar :focus-visible {
+    outline-color: var(--brand-text);
+  }
+
+  .hero-content {
+    gap: 22px;
+    min-block-size: 0;
+    padding: 18px var(--gutter) 0;
+    text-align: center;
+  }
+
+  .top-line {
+    padding-inline: 14px 8px;
+  }
+
+  .wordmark {
+    color: var(--muted);
+    font-size: 1.0625rem;
+  }
+
+  .wordmark b {
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .language {
+    border-color: var(--line);
+    border-radius: 2px;
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .identity {
+    display: block;
+    max-inline-size: none;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .identity h1 {
+    font-size: clamp(1.625rem, 7.2vw, 3.25rem);
+    line-height: 1.14;
+  }
+
+  &[dir='rtl'] .identity h1 {
+    font-size: clamp(2.125rem, 9.5vw, 3.5rem);
+  }
+
+  .location {
+    justify-content: center;
+    color: var(--muted);
+  }
+
+  .price-note {
+    justify-content: center;
+    margin: 14px var(--gutter) 0;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  .price-note svg {
+    display: none;
+  }
+
+  .all-menus {
+    display: block;
+    margin: 10px auto 0;
+  }
+
+  /* ---- Moving around ---- */
+
+  .bar {
+    display: block;
+    border-block-end: 1px solid var(--line);
+    background: linear-gradient(var(--surface) 52px, var(--background) 0);
+    box-shadow: none;
+  }
+
+  .bar-line,
+  .chips {
+    max-inline-size: var(--page);
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  .bar-line {
+    color: var(--brand-text);
+  }
+
+  .chip {
+    border-radius: 2px;
+  }
+
+  .layout {
+    display: block;
+    margin: 0;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .layout main {
+    border: 0;
+    padding: 24px var(--gutter) 40px;
+  }
+
+  .menu-head {
+    display: block;
+    text-align: center;
+  }
+
+  .menu-head h2 {
+    font-size: 1.625rem;
+  }
+
+  .hours {
+    justify-content: center;
+  }
+
+  .hours b {
+    border-radius: 2px;
+  }
+
+  .search {
+    max-inline-size: 28rem;
+    margin: 18px auto 0;
+    border-radius: 2px;
+    text-align: start;
+  }
+
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 4px;
+    overflow: visible;
+    margin: 0;
+    padding: 10px 0 0;
+  }
+
+  .tile {
+    display: block;
+    inline-size: auto;
+    min-inline-size: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-weight: 400;
+  }
+
+  .tile bdi {
+    min-block-size: 44px;
+    padding: 0 10px;
+    text-decoration: underline;
+    text-decoration-color: var(--ornament);
+    text-underline-offset: 6px;
+  }
+
+  /* ---- Sections and dishes ---- */
+
+  .section {
+    padding-block-start: 40px;
+  }
+
+  .section-title {
+    gap: 16px;
+    margin-block-end: 20px;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  &[dir='rtl'] .section-title {
+    font-size: 1.75rem;
+  }
+
+  .section-title::before,
+  .section-title::after {
+    content: '';
+    flex: 1;
+    min-inline-size: 20px;
+    inline-size: auto;
+    block-size: 1px;
+    background: linear-gradient(to var(--end), transparent, var(--ornament));
+  }
+
+  .section-title::after {
+    background: linear-gradient(to var(--end), var(--ornament), transparent);
+  }
+
+  .section-text {
+    text-align: center;
+  }
+
+  .dishes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .dish,
+  .section:nth-child(2) .dish:first-child {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* The price stands at the end of the name's line; everything else follows below, across the full width. */
+  .dish-text,
+  .dish-text:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-content: start;
+    align-items: baseline;
+    padding: 0;
+  }
+
+  .dish-text > * {
+    grid-column: 1 / -1;
+  }
+
+  .dish h4 {
+    grid-area: 1 / 1;
+    font-size: 1.1875rem;
+  }
+
+  .dish-text > .price {
+    grid-area: 1 / 2;
+    padding: 0;
+    color: var(--brand-text);
+    font-size: 1.1875rem;
+    line-height: 1.25;
+  }
+
+  .dish .muted {
+    font-size: 1.0625rem;
+  }
+
+  .dish .allergens {
+    font-size: 0.9375rem;
+  }
+
+  .diet li,
+  .badge {
+    border-radius: 2px;
+    font-size: 0.875rem;
+  }
+
+  .badge {
+    justify-self: start;
+  }
+
+  .button {
+    border-radius: 2px;
+  }
+
+  @media (max-width: 22.5rem) {
+    .language > svg:first-child {
+      display: none;
+    }
+  }
+
+  @media (min-width: 44rem) {
+    --gutter: 44px;
+
+    body {
+      padding: 20px;
+    }
+
+    .hero-content {
+      gap: 8px;
+      padding-block-start: 26px;
+    }
+
+    .top-line {
+      padding-inline: 0;
+    }
+
+    .section {
+      padding-block-start: 50px;
+    }
+
+    .section-title {
+      gap: 24px;
+      font-size: 1.75rem;
+    }
+
+    .dishes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px 56px;
+    }
+  }
+}

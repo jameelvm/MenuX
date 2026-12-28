@@ -123,6 +123,26 @@
                 "input": "projects/public/src/designs/garden-fresh-1.scss",
                 "bundleName": "design-garden-fresh-1",
                 "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/modern-minimal-1.scss",
+                "bundleName": "design-modern-minimal-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/rustic-vintage-1.scss",
+                "bundleName": "design-rustic-vintage-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/contemporary-arabic-1.scss",
+                "bundleName": "design-contemporary-arabic-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/dark-elegance-1.scss",
+                "bundleName": "design-dark-elegance-1",
+                "inject": false
               }
             ]
           },

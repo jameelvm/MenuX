@@ -291,6 +291,15 @@ Claude reviewed the product owner's two briefs and the template reference pack a
 - **Colours:** a design with dark areas also has `header`, `panel` and `onDark` in the published file; the readability test covers them.
 - **Fonts:** no new package. English headings in Noto Serif 500; Arabic uses Readex Pro only.
 
+**Implementation details of the four text designs** (2026-12-27) [D]; colours and options are assumptions [A]:
+
+- **Modern Minimal:** white space, wide capitals, thin lines; on a computer the section's name stands beside its dishes. Colours sage green, clay, sea blue; decoration colored corners or none.
+- **Rustic Vintage:** old paper, a drawn countryside above and (mirrored) below the menu, labels for the sections. Colours brick red, walnut, vine green; decoration countryside or none. One drawing is used twice, because two made the Arabic first visit larger than 150 KB.
+- **Contemporary Arabic:** a pointed arch with eight-pointed stars; the menu stands on a light panel. Colours deep teal, midnight blue, pomegranate red; decoration arch or none. [S] One language at a time, not Arabic and English side by side as in the reference picture: two languages beside each other get too small on a phone.
+- **Dark Elegance:** always dark, golden capitals between fading lines, a fine double frame. Colours gold, silver, copper; decoration frame or none. The marble cracks of the reference are left out, because they disturb reading.
+- **All four:** own drawings, no new package or font file. Arabic text has no wide spacing and no italics, because its letters are joined.
+- **Builder screen:** the setting is now called "Decoration". [S] Changing it moves the preview to the top, where the decoration is (on a phone, once the preview is open).
+
 **The builder screen** (2026-12-27; layout approved by the product owner):
 
 - [S] The Design tab has two tabs beside the preview: **Templates** (only the designs, with a filter for photos or text) and **Style** (only the settings of the chosen design). So the settings never move below a growing list of designs.
