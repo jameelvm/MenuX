@@ -300,6 +300,13 @@ Claude reviewed the product owner's two briefs and the template reference pack a
 - **All four:** own drawings, no new package or font file. Arabic text has no wide spacing and no italics, because its letters are joined.
 - **Builder screen:** the setting is now called "Decoration". [S] Changing it moves the preview to the top, where the decoration is (on a phone, once the preview is open).
 
+**The two last photo designs** (2026-12-27; Modern Bistro without a reference picture, look approved by the product owner) [D]:
+
+- **Modern Bistro:** a striped awning, the name on a colored sign, dish cards with photos. Every section starts with one large photo; on a tablet it goes across the page, so that it isn't cut to a narrow strip. Colours green, navy, terracotta; photos on cards or small; decoration awning or none.
+- **Rustic Bistro:** sections in turn on a colored panel and on paper, with leaf lines and italic headings; on a computer the panel stands beside a wide section. Colours wine red, walnut, navy; photos mixed or beside the dishes; decoration leaves or none.
+- **Both:** without photos the layout closes the gaps; the large photo is taken from the section's first dish that has one, and the header takes a different photo where there is one. Own drawings, no new package.
+- Checked on a separate test menu: saved, published, one version restored, the other restored again; each time the guest page showed that version's design.
+
 **The builder screen** (2026-12-27; layout approved by the product owner):
 
 - [S] The Design tab has two tabs beside the preview: **Templates** (only the designs, with a filter for photos or text) and **Style** (only the settings of the chosen design). So the settings never move below a growing list of designs.

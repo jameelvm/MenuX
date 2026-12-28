@@ -143,6 +143,16 @@
                 "input": "projects/public/src/designs/dark-elegance-1.scss",
                 "bundleName": "design-dark-elegance-1",
                 "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/modern-bistro-1.scss",
+                "bundleName": "design-modern-bistro-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/rustic-bistro-1.scss",
+                "bundleName": "design-rustic-bistro-1",
+                "inject": false
               }
             ]
           },

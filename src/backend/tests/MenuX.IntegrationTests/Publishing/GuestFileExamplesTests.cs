@@ -89,6 +89,8 @@ public sealed class GuestFileExamplesTests
             ["snapshot-design-rustic-vintage.json"] = Designed("brick", "rustic-vintage"),
             ["snapshot-design-contemporary-arabic.json"] = Designed("teal", "contemporary-arabic"),
             ["snapshot-design-dark-elegance.json"] = Designed("gold", "dark-elegance"),
+            ["snapshot-design-modern-bistro.json"] = Designed("green", "modern-bistro"),
+            ["snapshot-design-rustic-bistro.json"] = Designed("wine", "rustic-bistro"),
             ["snapshot-price-conflict.json"] = WithPriceConflict(snapshot),
             ["manifest.json"] = ManifestDocument.Render(7, Chosen(), [Pointer(StoredSnapshot.Name(snapshot))]),
             ["manifest-minimal.json"] = ManifestDocument.Render(1, State(LocationPriceDisplay.None), [Pointer(name: null)]),

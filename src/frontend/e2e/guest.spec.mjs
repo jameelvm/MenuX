@@ -70,7 +70,7 @@ const LANGUAGES = [
     font: 'Garden',
     design: 'garden-fresh',
     unused: ['Heritage', 'Noto Serif'],
-    sections: 8,
+    photos: 8,
   },
   {
     name: 'Arabic, Garden Fresh',
@@ -80,7 +80,7 @@ const LANGUAGES = [
     font: 'Readex',
     design: 'garden-fresh',
     unused: ['Heritage', 'Noto Serif', 'Garden'],
-    sections: 8,
+    photos: 8,
   },
   {
     name: 'English, Modern Minimal',
@@ -154,6 +154,46 @@ const LANGUAGES = [
     design: 'dark-elegance',
     unused: ['Readex', 'Noto Serif', 'Garden'],
   },
+  {
+    name: 'English, Modern Bistro',
+    address: addresses.bistro,
+    dir: 'ltr',
+    title: 'All Day Menu',
+    font: 'Bistro',
+    design: 'modern-bistro',
+    unused: ['Heritage', 'Noto Serif', 'Garden', 'Rustic', 'Elegance'],
+    photos: 69,
+  },
+  {
+    name: 'Arabic, Modern Bistro',
+    address: addresses.bistroArabic,
+    dir: 'rtl',
+    title: 'قائمة اليوم',
+    font: 'Readex',
+    design: 'modern-bistro',
+    unused: ['Heritage', 'Noto Serif', 'Garden', 'Rustic', 'Elegance', 'Bistro'],
+    photos: 69,
+  },
+  {
+    name: 'English, Rustic Bistro',
+    address: addresses.turns,
+    dir: 'ltr',
+    title: 'All Day Menu',
+    font: 'Trattoria',
+    design: 'rustic-bistro',
+    unused: ['Readex', 'Noto Serif', 'Garden', 'Bistro'],
+    photos: 35,
+  },
+  {
+    name: 'Arabic, Rustic Bistro',
+    address: addresses.turnsArabic,
+    dir: 'rtl',
+    title: 'قائمة اليوم',
+    font: 'Readex',
+    design: 'rustic-bistro',
+    unused: ['Heritage', 'Noto Serif', 'Garden', 'Trattoria', 'Bistro'],
+    photos: 35,
+  },
 ];
 const root = (page) => page.locator('html');
 const title = (page) => page.getByRole('heading', { level: 2 });
@@ -161,7 +201,7 @@ const title = (page) => page.getByRole('heading', { level: 2 });
 const notice = (page) => page.getByRole('heading', { level: 1 });
 
 for (const language of LANGUAGES) {
-  const { name, address, dir, title: menuName, dish, font, design, sections } = language;
+  const { name, address, dir, title: menuName, dish, font, design, photos } = language;
   const { unused = [design ? 'Readex' : 'Heritage'] } = language;
   test.describe(name, () => {
     test('the QR address opens the menu in its look, with its fonts', async ({ page }) => {
@@ -172,10 +212,12 @@ for (const language of LANGUAGES) {
 
       if (design) {
         await expect(root(page)).toHaveAttribute('data-design', design);
-        // A classic design shows no food photos, Garden Fresh one large photo per section.
-        await expect(page.locator('main img, header img')).toHaveCount(sections ?? 0);
-        if (sections) {
-          const photo = page.locator('.section-photo img').first();
+        // A classic design shows no food photos, Garden Fresh one large photo per section, Modern Bistro one at every
+        // dish, on every section button and at the top, Rustic Bistro one at the top and then in turns one large photo
+        // for a section and one at each dish.
+        await expect(page.locator('main img, header img')).toHaveCount(photos ?? 0);
+        if (photos) {
+          const photo = page.locator('.section img').first();
           await photo.scrollIntoViewIfNeeded();
           await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
         }
@@ -472,6 +514,133 @@ test.describe('Garden Fresh with the photos a restaurant has', () => {
   });
 
   for (const name of ['gardenDishes', 'gardenSome', 'gardenNone']) {
+    for (const width of [320, 820, 1440]) {
+      test(`${name} fits and is readable at ${width} px`, async ({ page }) => {
+        test.slow();
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(addresses[name]);
+        await expect(title(page)).toBeVisible();
+        const wider = () => {
+          const { scrollWidth, clientWidth } = document.documentElement;
+          return scrollWidth - clientWidth;
+        };
+        expect(await page.evaluate(wider)).toBe(0);
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        expect(violations.map((v) => v.id)).toEqual([]);
+      });
+    }
+  }
+});
+
+test.describe('Modern Bistro with the photos a restaurant has', () => {
+  const src = (photo) => photo.getAttribute('src');
+  const cover = (page) => page.locator('header img.cover');
+
+  test('the top shows another photo than the first large card', async ({ page }) => {
+    await page.goto(addresses.bistro);
+    const dishes = page.locator('.dish img');
+    await expect(dishes).toHaveCount(60);
+    expect(await src(cover(page))).toBe(await src(dishes.nth(1)));
+  });
+
+  for (const width of [768, 820, 1024]) {
+    test(`on a tablet the large photos are wide, not tall, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(addresses.bistro);
+      const large = page.locator('.dish:first-child .photo');
+      await expect(large).toHaveCount(8);
+      const shapes = await large.evaluateAll((all) =>
+        all.map((i) => i.clientWidth / i.clientHeight),
+      );
+      expect(Math.min(...shapes)).toBeGreaterThan(1.5);
+    });
+  }
+
+  test('with small photos it is the first one, as in the standard look', async ({ page }) => {
+    await page.goto(addresses.bistroSmall);
+    const dishes = page.locator('.dish img');
+    await expect(dishes).toHaveCount(60);
+    expect(await src(cover(page))).toBe(await src(dishes.first()));
+  });
+
+  test('a dish without a photo is a plain card', async ({ page }) => {
+    await page.goto(addresses.bistroSome);
+    const dish = page.locator('.section').first().locator('.dish');
+    await expect(dish.nth(0).locator('img')).toHaveCount(1);
+    await expect(dish.nth(1).locator('img')).toHaveCount(0);
+    await expect(dish.nth(1).locator('h4')).toBeVisible();
+    await expect(page.locator('.section').nth(1).locator('img')).toHaveCount(0);
+  });
+
+  test('no photos at all', async ({ page }) => {
+    await page.goto(addresses.bistroNone);
+    await expect(page.locator('.dish')).toHaveCount(60);
+    await expect(page.locator('main img, header img')).toHaveCount(0);
+  });
+
+  for (const name of ['bistroSmall', 'bistroSome', 'bistroNone']) {
+    for (const width of [320, 820, 1440]) {
+      test(`${name} fits and is readable at ${width} px`, async ({ page }) => {
+        test.slow();
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(addresses[name]);
+        await expect(title(page)).toBeVisible();
+        const wider = () => {
+          const { scrollWidth, clientWidth } = document.documentElement;
+          return scrollWidth - clientWidth;
+        };
+        expect(await page.evaluate(wider)).toBe(0);
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        expect(violations.map((v) => v.id)).toEqual([]);
+      });
+    }
+  }
+});
+
+test.describe('Rustic Bistro with the photos a restaurant has', () => {
+  const src = (photo) => photo.getAttribute('src');
+  const cover = (page) => page.locator('header img.cover');
+  const large = (page, section) => page.locator('.section').nth(section).locator('.section-photo');
+  const small = (page, section) => page.locator('.section').nth(section).locator('.dish img');
+
+  test('sections take turns: one large photo, then one at each dish', async ({ page }) => {
+    await page.goto(addresses.turns);
+    await expect(large(page, 0)).toHaveText('Classic Hummus');
+    await expect(small(page, 0)).toHaveCount(0);
+    await expect(large(page, 1)).toHaveCount(0);
+    const dishes = await page.locator('.section').nth(1).locator('.dish').count();
+    await expect(small(page, 1)).toHaveCount(dishes);
+    expect(await src(cover(page))).not.toBe(await src(large(page, 0).locator('img')));
+  });
+
+  test('the first dish that has a photo; a section without photos is only text', async ({
+    page,
+  }) => {
+    await page.goto(addresses.turnsSome);
+    const third = await page.locator('.section').first().locator('h4').nth(2).textContent();
+    await expect(large(page, 0)).toHaveText(third.trim());
+    await expect(page.locator('.section').nth(1).locator('img')).toHaveCount(0);
+    await expect(page.locator('.section').nth(1).locator('.dish').first()).toBeVisible();
+  });
+
+  test('or a small photo at each dish', async ({ page }) => {
+    await page.goto(addresses.turnsBeside);
+    await expect(page.locator('.dish img')).toHaveCount(60);
+    await expect(page.locator('.section-photo')).toHaveCount(0);
+    await expect(cover(page)).toHaveCount(1);
+  });
+
+  test('no photos at all', async ({ page }) => {
+    await page.goto(addresses.turnsNone);
+    await expect(page.locator('.dish')).toHaveCount(60);
+    await expect(page.locator('main img, header img')).toHaveCount(0);
+  });
+
+  for (const name of ['turnsBeside', 'turnsSome', 'turnsNone']) {
     for (const width of [320, 820, 1440]) {
       test(`${name} fits and is readable at ${width} px`, async ({ page }) => {
         test.slow();

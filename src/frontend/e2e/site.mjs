@@ -146,6 +146,36 @@ const minimal = designed(example('snapshot-design-modern-minimal.json').design);
 const rustic = designed(example('snapshot-design-rustic-vintage.json').design);
 const arabesque = designed(example('snapshot-design-contemporary-arabic.json').design);
 const dark = designed(example('snapshot-design-dark-elegance.json').design);
+const bistro = example('snapshot-design-modern-bistro.json').design;
+const cards = designed(bistro);
+const cardsSmall = designed({
+  ...bistro,
+  options: { ...bistro.options, ornament: 'none', photos: 'small' },
+});
+// Dishes with and without a photo side by side; the second section has none.
+const cardsSome = designed(
+  bistro,
+  withPhotos((section, index) => section !== 1 && index % 3 !== 1),
+);
+const cardsNone = designed(
+  bistro,
+  withPhotos(() => false),
+);
+const trattoria = example('snapshot-design-rustic-bistro.json').design;
+const turns = designed(trattoria);
+const turnsBeside = designed({
+  ...trattoria,
+  options: { ...trattoria.options, ornament: 'none', photos: 'beside' },
+});
+// The first section's large photo comes from its third dish; the second section has none.
+const turnsSome = designed(
+  trattoria,
+  withPhotos((section, index) => section !== 1 && index % 3 === 2),
+);
+const turnsNone = designed(
+  trattoria,
+  withPhotos(() => false),
+);
 const lunch = example('manifest.json'); // Mondays 11:00 to 15:00, New York
 
 const manifests = {
@@ -168,6 +198,16 @@ const manifests = {
   archArabic: { ...reference, defaultLanguage: 'ar', menus: arabesque.menus },
   dark: { ...reference, menus: dark.menus },
   darkArabic: { ...reference, defaultLanguage: 'ar', menus: dark.menus },
+  bistro: { ...reference, menus: cards.menus },
+  bistroArabic: { ...reference, defaultLanguage: 'ar', menus: cards.menus },
+  bistroSmall: { ...reference, menus: cardsSmall.menus },
+  bistroSome: { ...reference, menus: cardsSome.menus },
+  bistroNone: { ...reference, menus: cardsNone.menus },
+  turns: { ...reference, menus: turns.menus },
+  turnsArabic: { ...reference, defaultLanguage: 'ar', menus: turns.menus },
+  turnsBeside: { ...reference, menus: turnsBeside.menus },
+  turnsSome: { ...reference, menus: turnsSome.menus },
+  turnsNone: { ...reference, menus: turnsNone.menus },
   lunch,
   several: {
     ...lunch,
@@ -204,6 +244,14 @@ export const files = new Map([
     rustic,
     arabesque,
     dark,
+    cards,
+    cardsSmall,
+    cardsSome,
+    cardsNone,
+    turns,
+    turnsBeside,
+    turnsSome,
+    turnsNone,
   ].map((d) => [`/${d.key}`, d.content]),
   [`/${lunch.menus[0].snapshotKey}`, example('snapshot.json')],
   [`/data/qr/${code('revoked')}.json`, { status: 'revoked' }],
@@ -242,6 +290,16 @@ export const previews = Object.fromEntries(
     'archArabic',
     'dark',
     'darkArabic',
+    'bistro',
+    'bistroArabic',
+    'bistroSmall',
+    'bistroSome',
+    'bistroNone',
+    'turns',
+    'turnsArabic',
+    'turnsBeside',
+    'turnsSome',
+    'turnsNone',
   ].map((name) => {
     const manifest = manifests[name];
     const { snapshotKey } = manifest.menus[0];

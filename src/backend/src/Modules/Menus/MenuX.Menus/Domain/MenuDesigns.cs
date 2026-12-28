@@ -84,6 +84,22 @@ public static class MenuDesigns
                 new("copper", Colors("#120e0d", "#1e1816", "#40312b", "#f6ece7", "#c9b8b0", "#85503c", "#e8b59d", "#a5cba0", "#281c17", "#c08a70")),
             ],
             [new("ornament", ["frame", "none"])]),
+        new("modern-bistro", 1, Visual,
+            [
+                new("green", Dark("#1d3a2f", "#16302a", "#fbf4e4", Colors("#faf5ea", "#ffffff", "#e3dccb", "#1b2620", "#58625b", "#1d3a2f", "#1d3a2f", "#2f6228", "#efe8d6", "#d6a85f"))),
+                new("navy", Dark("#1f3050", "#182743", "#f8f3e7", Colors("#f8f5ee", "#ffffff", "#dfdacd", "#1c2430", "#586070", "#1f3050", "#1f3050", "#2f6228", "#ebe7db", "#d6a85f"))),
+                new("terracotta", Dark("#8a3c26", "#75301d", "#fdf3e8", Colors("#fbf4ec", "#ffffff", "#e8d8c9", "#2b1e19", "#65544c", "#8a3c26", "#7c3420", "#3f5a24", "#f4e6d8", "#d6a85f"))),
+            ],
+            // photos: a large card for every dish, or a small photo beside it.
+            [new("photos", ["cards", "small"]), new("ornament", ["awning", "none"])]),
+        new("rustic-bistro", 1, Visual,
+            [
+                new("wine", Dark("#4f151a", "#3a4123", "#fbf1df", Colors("#f7ecd8", "#fdf6e8", "#dcc9a8", "#2a1c16", "#5f4d40", "#6a1f24", "#5a1a1e", "#4a5320", "#efdfc3", "#b07f45"))),
+                new("walnut", Dark("#46301f", "#27413a", "#f9f0df", Colors("#f6eee0", "#fcf7ec", "#d9cbb2", "#261d16", "#5b4e42", "#5c3d24", "#4a2f1b", "#2f5145", "#ecdfc8", "#ae8148"))),
+                new("navy", Dark("#233049", "#561c22", "#f8f1e3", Colors("#f6efe1", "#fcf8ee", "#d6cbb6", "#1e2028", "#555059", "#2a3a58", "#233049", "#45521f", "#ebe1cd", "#b08648"))),
+            ],
+            // photos: sections take turns, one large photo or one at each dish; or a small photo beside every dish.
+            [new("photos", ["mixed", "beside"]), new("ornament", ["leaves", "none"])]),
     ];
 
     /// <summary>The newest version of a template, or null if there is no such template.</summary>

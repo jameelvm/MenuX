@@ -47,7 +47,7 @@ export class MenuView {
   protected readonly tiles = computed(() =>
     this.sections().map((section) => ({
       section,
-      photo: this.look.photos() === 'all' ? (this.firstPhoto(section.items)?.photo ?? null) : null,
+      photo: this.look.photosOnButtons() ? (this.firstPhoto(section.items)?.photo ?? null) : null,
     })),
   );
   protected readonly hasPhotos = computed(() => this.tiles().some((tile) => tile.photo));
@@ -124,13 +124,32 @@ export class MenuView {
     return formatDelta(money, this.texts.arabic());
   }
 
-  protected dishPhoto(item: MenuItem) {
-    return this.look.photos() === 'section' ? null : this.photo(item);
+  protected dishPhoto(item: MenuItem, section: number) {
+    return this.oneLarge(section) ? null : this.photo(item);
+  }
+
+  /** How wide a dish's photo stands, so that the browser loads a sharp one but not a needlessly large one. */
+  protected photoSizes(first: boolean): string {
+    if (this.look.photos() === 'mixed') {
+      return '(min-width: 44rem) 232px, 124px';
+    }
+    if (this.look.photos() !== 'cards') {
+      return '160px';
+    }
+    return first
+      ? '(min-width: 75rem) 580px, 100vw'
+      : '(min-width: 64rem) 280px, (min-width: 44rem) 32vw, 50vw';
   }
 
   /** The large photo of a section, for a design with one photo per section: its first dish that has one. */
-  protected sectionPhoto(items: readonly MenuItem[]) {
-    return this.look.photos() === 'section' ? this.firstPhoto(items) : null;
+  protected sectionPhoto(items: readonly MenuItem[], section: number) {
+    return this.oneLarge(section) ? this.firstPhoto(items) : null;
+  }
+
+  /** `mixed`: the first section shown, the third and so on have one large photo, the others one at each dish. */
+  private oneLarge(section: number): boolean {
+    const photos = this.look.photos();
+    return photos === 'section' || (photos === 'mixed' && section % 2 === 0);
   }
 
   private firstPhoto(items: readonly MenuItem[]) {

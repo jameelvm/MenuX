@@ -117,7 +117,7 @@
       }
     </div>
 
-    @for (section of shown(); track section.id) {
+    @for (section of shown(); track section.id; let index = $index) {
       <section
         #block
         class="section"
@@ -132,7 +132,7 @@
             <bdi>{{ description }}</bdi>
           </p>
         }
-        @if (sectionPhoto(section.items); as large) {
+        @if (sectionPhoto(section.items, index); as large) {
           <figure class="section-photo">
             <img
               alt=""
@@ -153,13 +153,13 @@
         <ul class="dishes">
           @for (item of section.items; track item.id) {
             <li class="dish" [class.sold-out]="item.soldOut">
-              @if (dishPhoto(item); as image) {
+              @if (dishPhoto(item, index); as image) {
                 <img
                   class="photo"
                   alt=""
                   loading="lazy"
                   decoding="async"
-                  sizes="160px"
+                  [attr.sizes]="photoSizes($first)"
                   [attr.srcset]="image.srcset"
                   [src]="image.src"
                   [attr.width]="image.width"
