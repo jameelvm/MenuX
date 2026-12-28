@@ -119,18 +119,22 @@ public sealed class RollbackUnpublishTests(PostgresFixture db, PublishingHost ho
     {
         var (w, menu) = await SetUpAsync();
         var url = $"/api/menus/{menu.Id}/preview";
-        static object Heritage(string palette) => new { template = "classic-heritage", options = new { palette } };
+        static object Heritage(string palette, string? typography = "elegant-heritage") => new { template = "classic-heritage", options = new { palette }, typography };
         static string? Palette(JsonElement snapshot) =>
             snapshot.TryGetProperty("design", out var design) ? design.GetProperty("options").GetProperty("palette").GetString() : null;
 
+        static string? Fonts(JsonElement snapshot) =>
+            snapshot.GetProperty("design").TryGetProperty("typography", out var fonts) ? fonts.GetProperty("key").GetString() : null;
+
         // Trying a design saves and stores nothing.
         var draft = await DraftVersionAsync(w, menu.Id);
-        var tried = await w.Owner.GetJsonAsync<MenuPreviewResponse>($"{url}?design=classic-heritage&options=palette:olive", w.Tenant);
+        var tried = await w.Owner.GetJsonAsync<MenuPreviewResponse>($"{url}?design=classic-heritage&options=palette:olive&typography=heritage", w.Tenant);
+        Assert.Equal("heritage", Fonts(tried.Snapshot));
         Assert.Equal("olive", Palette(tried.Snapshot));
         Assert.Equal(tried.SnapshotKey, tried.Manifest.GetProperty("menus")[0].GetProperty("snapshotKey").GetString());
         Assert.Empty(tried.Problems);
         Assert.Null(Palette((await w.Owner.GetJsonAsync<MenuPreviewResponse>(url, w.Tenant)).Snapshot));
-        foreach (var bad in new[] { "design=pink", "design=classic-heritage&options=palette:pink", "design=classic-heritage&options=palette" })
+        foreach (var bad in new[] { "design=pink", "design=classic-heritage&options=palette:pink", "design=classic-heritage&options=palette", "design=classic-heritage&typography=trattoria" })
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await w.Owner.SendAsync(HttpMethod.Get, $"{url}?{bad}", w.Tenant)).StatusCode);
         }
@@ -143,21 +147,24 @@ public sealed class RollbackUnpublishTests(PostgresFixture db, PublishingHost ho
         var preview = await w.Owner.GetJsonAsync<MenuPreviewResponse>(url, w.Tenant);
         Assert.Equal((JobStatuses.Committed, (long?)1), await PublishNowAsync(w, menu));
         var first = await LiveAsync();
-        Assert.Equal("burgundy", Palette(first));
+        Assert.Equal(("burgundy", "elegant-heritage"), (Palette(first), Fonts(first)));
         Assert.True(JsonElement.DeepEquals(preview.Snapshot, first));
         Assert.Equal(JobStatuses.Unchanged, (await PublishNowAsync(w, menu)).Status);
 
-        // A new palette alone is a change; so is going back to the standard look.
+        // A new palette alone is a change; so are new fonts, and going back to the standard look.
         await DraftAsync(w, menu, "design", Heritage("olive"));
         Assert.True(await FlagAsync(w, menu));
         Assert.Equal((JobStatuses.Committed, (long?)2), await PublishNowAsync(w, menu));
         Assert.Equal("olive", Palette(await LiveAsync()));
-        await DraftAsync(w, menu, "design", null);
+        await DraftAsync(w, menu, "design", Heritage("olive", typography: null));
         Assert.Equal((JobStatuses.Committed, (long?)3), await PublishNowAsync(w, menu));
+        Assert.Null(Fonts(await LiveAsync()));
+        await DraftAsync(w, menu, "design", null);
+        Assert.Equal((JobStatuses.Committed, (long?)4), await PublishNowAsync(w, menu));
         Assert.Null(Palette(await LiveAsync()));
 
         // Restoring version 1 gives its exact file again; the draft keeps its own design.
-        Assert.Equal((JobStatuses.Committed, (long?)4), await ChangeNowAsync(w, menu, Rollback, target: 1));
+        Assert.Equal((JobStatuses.Committed, (long?)5), await ChangeNowAsync(w, menu, Rollback, target: 1));
         Assert.True(JsonElement.DeepEquals(first, await LiveAsync()));
         Assert.Null((await w.Owner.GetJsonAsync<MenuDraftResponse>($"/api/menus/{menu.Id}", w.Tenant)).Design);
 

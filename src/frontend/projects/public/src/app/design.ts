@@ -11,6 +11,11 @@ export interface Design {
   readonly kind: string;
   readonly options: Readonly<Record<string, string>>;
   readonly colors: Readonly<Record<string, string>>;
+  /**
+   * The approved font combination, with a stylesheet `type-{key}-{version}.css` of its own; `own` are the fonts of the
+   * design's stylesheet. Without one (menus from before combinations existed), a menu has these too.
+   */
+  readonly typography?: { readonly key: string; readonly version: number; readonly own: boolean };
 }
 
 /** Colours a design may set; the names on the left are the backend's (`MenuDesigns.cs`). */
@@ -72,13 +77,18 @@ export class Look {
 
   async use(design: Design | null | undefined): Promise<void> {
     this.wanted = design ?? null;
-    const usable = !!design && (await this.load(`${design.template}-${design.version}`));
+    const fonts = design?.typography?.own === false ? design.typography : null;
+    const [usable, typography] = await Promise.all([
+      !!design && this.load(`design-${design.template}-${design.version}`),
+      !!fonts && this.load(`type-${fonts.key}-${fonts.version}`),
+    ]);
     if (this.wanted === (design ?? null)) {
-      this.apply(usable ? design : null);
+      this.apply(usable ? design! : null, typography ? `${fonts!.key}-${fonts!.version}` : null);
     }
   }
 
-  private apply(design: Design | null): void {
+  /** Without `typography`, or if its stylesheet couldn't be loaded, the design's own fonts stay. */
+  private apply(design: Design | null, typography: string | null): void {
     const { dataset, style } = this.document.documentElement;
     for (const key of Object.keys(dataset).filter((name) => name.startsWith('design'))) {
       delete dataset[key];
@@ -91,7 +101,11 @@ export class Look {
         style.removeProperty(variable);
       }
     }
+    delete dataset['typography'];
     if (design) {
+      if (typography) {
+        dataset['typography'] = typography;
+      }
       dataset['design'] = design.template;
       for (const [name, value] of Object.entries(design.options)) {
         dataset[`design${name[0].toUpperCase()}${name.slice(1)}`] = value;
@@ -109,7 +123,7 @@ export class Look {
     if (!sheet) {
       const link = this.document.createElement('link');
       link.rel = 'stylesheet';
-      link.href = `design-${name}.css`;
+      link.href = `${name}.css`;
       sheet = new Promise<boolean>((resolve) => {
         const done = (loaded: boolean) => {
           clearTimeout(timer);

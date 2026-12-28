@@ -27,7 +27,8 @@ public sealed record ScheduleDto(List<WeeklyWindowDto>? Weekly, List<DateOverrid
 public sealed record MenuScheduleRequest(ScheduleDto? Schedule, long? DraftVersion);
 
 /// <summary>A design by the names of <c>GET /menus/designs</c>; options that aren't named get their default.</summary>
-public sealed record MenuDesignDto(string? Template, Dictionary<string, string>? Options);
+/// <param name="Typography">One of the design's font combinations; without it, the design's own fonts.</param>
+public sealed record MenuDesignDto(string? Template, Dictionary<string, string>? Options, string? Typography = null);
 
 /// <summary>Choose a menu's design, or go back to the standard look (<c>Design = null</c>).</summary>
 public sealed record MenuDesignRequest(MenuDesignDto? Design, long? DraftVersion);

@@ -191,6 +191,8 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
 }
 ```
 
+**Fonts (2026-12-27, doc 13 §1l):** `design.typography` = `{key, own, version}` names the approved font combination (`own`: the fonts of the design's stylesheet, no further file). Left out when the menu has none, so designs published before keep their bytes and hash (pinned by a test); guests then see the design's own fonts.
+
 **Design (2026-12-27, doc 13 §1l MB-6):** `design` is left out completely when a menu has none, so the bytes and the hash of every menu without a design are the same as before (pinned by a test). `schemaVersion` stays 1: a guest app that doesn't know the field or the template shows the standard look.
 
 **Where every guest-visible input is represented (closes the D5-16 open point):**

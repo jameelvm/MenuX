@@ -62,31 +62,84 @@
           }
         </div>
       } @else if (selected(); as design) {
-        @for (option of design.options; track option.key) {
-          <fieldset class="plain-fieldset">
-            <legend class="field-label">{{ 'design.option.' + option.key | t }}</legend>
-            <div class="design-cards">
-              @for (value of option.values; track value) {
-                <button
-                  type="button"
-                  class="design-card"
-                  [attr.aria-pressed]="choice()?.options?.[option.key] === value"
-                  [disabled]="readOnly()"
-                  (click)="set(option.key, value)"
-                >
-                  @if (option.key === 'palette') {
-                    <adm-design-thumb [design]="design" [palette]="value" />
-                  } @else {
-                    <adm-option-picture [option]="option.key" [value]="value" />
+        <div class="design-settings">
+          @for (row of settings(); track row.key) {
+            @let open = setting() === row.key;
+            @let value = choice()?.options?.[row.key];
+            <div class="design-setting" [class.open]="open">
+              <button
+                type="button"
+                class="design-row"
+                [attr.aria-expanded]="open"
+                [attr.aria-controls]="'design-setting-' + row.key"
+                (click)="toggle(row.key)"
+              >
+                <adm-icon [name]="row.icon" />
+                <strong>{{ 'design.option.' + row.key | t }}</strong>
+                <span class="design-value">
+                  @if (row.key === 'palette') {
+                    <adm-palette-dots [colors]="paletteOf(design, value)" />
+                  } @else if (row.key === 'typography') {
+                    @if (font(); as f) {
+                      <adm-font-sample [font]="f" />
+                    }
+                  } @else if (value) {
+                    <adm-option-picture [option]="row.key" [value]="value" />
                   }
                   <span>{{
-                    'design.' + design.template + '.' + option.key + '.' + value | t
+                    (row.key === 'typography'
+                      ? 'design.typography.' + font()?.key + '.name'
+                      : 'design.' + design.template + '.' + row.key + '.' + value
+                    ) | t
                   }}</span>
-                </button>
-              }
+                </span>
+                <svg class="icon icon-directional" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9.5 6l6 6-6 6" />
+                </svg>
+              </button>
+              <div
+                class="design-options"
+                role="group"
+                [id]="'design-setting-' + row.key"
+                [class.fonts]="row.key === 'typography'"
+                [attr.aria-label]="'design.option.' + row.key | t"
+                [hidden]="!open"
+              >
+                @if (open && row.key === 'typography') {
+                  @for (f of design.typographies; track f.key) {
+                    <button
+                      type="button"
+                      class="design-option"
+                      [attr.aria-pressed]="f === font()"
+                      [disabled]="readOnly()"
+                      (click)="setFont(f)"
+                    >
+                      <span>{{ 'design.typography.' + f.key + '.name' | t }}</span>
+                      <adm-font-sample [font]="f" [texts]="samples()" />
+                    </button>
+                  }
+                } @else if (open) {
+                  @for (v of row.values; track v) {
+                    <button
+                      type="button"
+                      class="design-option"
+                      [attr.aria-pressed]="v === value"
+                      [disabled]="readOnly()"
+                      (click)="set(row.key, v)"
+                    >
+                      @if (row.key === 'palette') {
+                        <adm-palette-dots [colors]="paletteOf(design, v)" />
+                      } @else {
+                        <adm-option-picture [option]="row.key" [value]="v" />
+                      }
+                      <span>{{ 'design.' + design.template + '.' + row.key + '.' + v | t }}</span>
+                    </button>
+                  }
+                }
+              </div>
             </div>
-          </fieldset>
-        }
+          }
+        </div>
       } @else {
         <div class="design-nothing">
           <p class="muted">{{ 'design.noStyle' | t }}</p>

@@ -104,7 +104,7 @@ public static class PublishingEndpoints
             .Produces<PublishJobResponse>();
         menus.MapGet("/preview", PreviewAsync).RequireTenant()
             .WithName("PreviewMenu")
-            .WithSummary("The draft as guests would see it, never stored (?design= an unsaved design, or none; ?options=palette:olive,price:dotted)")
+            .WithSummary("The draft as guests would see it, never stored (?design= an unsaved design, or none; ?options=palette:olive,price:dotted; ?typography=heritage)")
             .Produces<MenuPreviewResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         menus.MapGet("/versions", VersionsAsync).RequireTenant()
             .WithName("ListPublishedVersions").WithSummary("Published versions, newest first (?cursor=)")
@@ -118,7 +118,7 @@ public static class PublishingEndpoints
         ToHttp(await publishing.RequestAsync(menuId, idempotencyKey, request?.ExpectedDraftVersion, ct));
 
     private static async Task<IResult> PreviewAsync(
-        Guid menuId, string? design, string? options, MenuPreview preview, ITenantContext tenant, CancellationToken ct)
+        Guid menuId, string? design, string? options, string? typography, MenuPreview preview, ITenantContext tenant, CancellationToken ct)
     {
         var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var option in (options ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -130,7 +130,7 @@ public static class PublishingEndpoints
             }
         }
 
-        var choice = design is null ? null : new MenuPreview.DesignChoice(design == "none" ? null : design, chosen);
+        var choice = design is null ? null : new MenuPreview.DesignChoice(design == "none" ? null : design, chosen, typography);
         var (outcome, files) = await preview.BuildAsync(menuId, choice, ct);
         return outcome switch
         {
@@ -138,7 +138,7 @@ public static class PublishingEndpoints
                 tenant.TenantId!.Value, files!.SnapshotKey, files.Manifest, files.Snapshot,
                 [.. files.Problems.Select(e => new PublishErrorResponse(e.Code, e.Message, e.ItemId, e.LocationId, e.ItemName))])),
             MenuPreviewOutcome.NotFound => Results.NotFound(),
-            MenuPreviewOutcome.UnknownDesign => Results.ValidationProblem(new Dictionary<string, string[]> { ["design"] = ["Unknown design or option."] }),
+            MenuPreviewOutcome.UnknownDesign => Results.ValidationProblem(new Dictionary<string, string[]> { ["design"] = ["Unknown design, option or fonts."] }),
             _ => Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The menu is busy. Please try again."),
         };
     }

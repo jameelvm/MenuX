@@ -58,6 +58,39 @@ public sealed class MenuDesignTests
         }
     }
 
+    [Fact]
+    public void Released_font_combinations_are_never_changed_or_removed()
+    {
+        // Never edit or remove a line: published menus and their old versions use it. Add new versions only.
+        string[] released =
+        [
+            "modern-bistro: cafe-sign-1", "modern-bistro: soft-bistro-1 own",
+            "garden-fresh: garden-classic-1 own", "garden-fresh: fresh-market-1",
+            "rustic-bistro: trattoria-1", "rustic-bistro: country-table-1 own",
+            "classic-heritage: elegant-heritage-1", "classic-heritage: heritage-1 own",
+            "modern-minimal: pure-1 own", "modern-minimal: gallery-1",
+            "rustic-vintage: old-paper-1 own", "rustic-vintage: printing-press-1",
+            "contemporary-arabic: calligrapher-1", "contemporary-arabic: palace-1 own",
+            "dark-elegance: luxury-editorial-1", "dark-elegance: golden-age-1 own",
+        ];
+        Assert.Equal(released, MenuTypographies.All.Select(c => $"{c.Template}: {c.Key}-{c.Version}{(c.IsOwn ? " own" : "")}"));
+        Assert.All(MenuDesigns.All, t => Assert.Single(MenuTypographies.For(t.Key), c => c.IsOwn));
+    }
+
+    [Fact]
+    public void Only_the_fonts_of_the_chosen_design_are_accepted()
+    {
+        foreach (var wrong in new[] { "trattoria", "Cafe-Sign", "", "https://fonts.example.test/a.css" })
+        {
+            var errors = new List<string>();
+            Assert.Null(MenuDesigns.Choose("modern-bistro", null, wrong, (field, _) => errors.Add(field)));
+            Assert.Equal(["design.typography"], errors);
+        }
+
+        Assert.Equal(new MenuTypography("cafe-sign", 1), MenuDesigns.Choose("modern-bistro", null, "cafe-sign", (_, _) => { })!.Typography);
+        Assert.Null(MenuDesigns.Choose("modern-bistro", null, null, (_, _) => { })!.Typography);
+    }
+
     private static string Fingerprint(DesignTemplate t)
     {
         var parts = JsonSerializer.Serialize(new

@@ -1,0 +1,18 @@
+/* Modern Bistro: bold like a sign above the door, with clean texts. Released: never changed; a new look is `cafe-sign-2.scss`. */
+@use 'type';
+
+@include type.combination(
+  'cafe-sign-1',
+  $en-heading: ('@fontsource/playfair-display/files/playfair-display-*-700-normal', 98%),
+  $en-text: (
+    '@fontsource/dm-sans/files/dm-sans-*-400-normal',
+    '@fontsource/dm-sans/files/dm-sans-*-600-normal',
+    100%
+  ),
+  $ar-heading: ('@fontsource/el-messiri/files/el-messiri-*-700-normal', 104%),
+  $ar-text: (
+    '@fontsource/tajawal/files/tajawal-*-400-normal',
+    '@fontsource/tajawal/files/tajawal-*-700-normal',
+    108%
+  )
+);

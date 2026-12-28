@@ -21,6 +21,7 @@ import {
   Section,
   WEEKDAYS,
   Weekday,
+  savedChoice,
 } from '../../core/menus';
 import { formatMoney, parseDecimal, toDecimalText } from '../../core/money';
 import { Icon, IconName } from '../../shared/icon';
@@ -702,15 +703,20 @@ export class MenuEditor implements OnInit {
 
   // ------------------------------------------------------------------ design
 
+  protected savedDesign(): DesignChoice | null {
+    const draft = this.draft();
+    return draft && savedChoice(draft);
+  }
+
   protected designChanged(): boolean {
-    return designText(this.designChoice()) !== designText(this.draft()?.design ?? null);
+    return designText(this.designChoice()) !== designText(this.savedDesign());
   }
 
   protected async saveDesign(): Promise<void> {
     if (
       await this.run((v) => this.api.setDesign(this.menuId(), this.designChoice(), v), 'form.saved')
     ) {
-      this.designChoice.set(this.draft()!.design);
+      this.designChoice.set(this.savedDesign());
     }
   }
 
@@ -842,7 +848,7 @@ export class MenuEditor implements OnInit {
     this.clientErrors.set({});
     this.locationSelection = [...draft.locationIds];
     this.scheduleForm = toScheduleForm(draft.schedule);
-    this.designChoice.set(draft.design);
+    this.designChoice.set(savedChoice(draft));
     this.details = {
       name: { ...emptyText(this.languages()), ...draft.name },
       description: { ...emptyText(this.languages()), ...draft.description },
@@ -916,5 +922,7 @@ function half(event: DragEvent): 'before' | 'after' {
 
 /** Compares two choices whatever the order of their options. */
 function designText(design: DesignChoice | null): string {
-  return JSON.stringify(design && [design.template, Object.entries(design.options).sort()]);
+  return JSON.stringify(
+    design && [design.template, design.typography, Object.entries(design.options).sort()],
+  );
 }

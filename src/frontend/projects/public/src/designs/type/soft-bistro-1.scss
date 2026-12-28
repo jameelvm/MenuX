@@ -1,0 +1,18 @@
+/* The design's own fonts, for the sample in the admin app only: guests have them from the design's stylesheet. */
+@use 'type';
+
+@include type.combination(
+  'soft-bistro-1',
+  $en-heading: ('@fontsource/noto-serif/files/noto-serif-*-500-normal', 100%),
+  $en-text: (
+    '@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal',
+    '@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal',
+    100%
+  ),
+  $ar-heading: ('@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal', 100%),
+  $ar-text: (
+    '@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal',
+    '@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal',
+    100%
+  )
+);

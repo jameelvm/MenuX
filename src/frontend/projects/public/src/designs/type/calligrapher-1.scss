@@ -1,0 +1,18 @@
+/* Contemporary Arabic: Arabic headings with pen-like curves. Released: never changed; a new look is `calligrapher-2.scss`. */
+@use 'type';
+
+@include type.combination(
+  'calligrapher-1',
+  $en-heading: ('@fontsource/cormorant-garamond/files/cormorant-garamond-*-600-normal', 116%),
+  $en-text: (
+    '@fontsource/dm-sans/files/dm-sans-*-400-normal',
+    '@fontsource/dm-sans/files/dm-sans-*-600-normal',
+    100%
+  ),
+  $ar-heading: ('@fontsource/el-messiri/files/el-messiri-*-700-normal', 106%),
+  $ar-text: (
+    '@fontsource/tajawal/files/tajawal-*-400-normal',
+    '@fontsource/tajawal/files/tajawal-*-700-normal',
+    108%
+  )
+);

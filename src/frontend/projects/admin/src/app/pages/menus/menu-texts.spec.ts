@@ -1,7 +1,13 @@
 import ar from '../../../../public/i18n/ar.json';
 import en from '../../../../public/i18n/en.json';
 import { WEEKDAYS } from '../../core/menus';
-import { DESIGN_FILTERS, DESIGN_PANES, DESIGN_VIEWS, PREVIEW_SIZES } from './design-panel';
+import {
+  DESIGN_FILTERS,
+  DESIGN_PANES,
+  DESIGN_SETTINGS,
+  DESIGN_VIEWS,
+  PREVIEW_SIZES,
+} from './design-panel';
 import { MENU_TABS } from './menu-editor';
 import { CHANGE_NOTICE_KEYS, NOTICE_KEYS } from './publish-panel';
 import {
@@ -53,6 +59,25 @@ const DESIGNS: Record<string, Record<string, string[]>> = {
     ornament: ['leaves', 'none'],
   },
 };
+/** The font combinations, as in the backend's `MenuTypographies.cs`. */
+const TYPOGRAPHIES = [
+  'cafe-sign',
+  'soft-bistro',
+  'garden-classic',
+  'fresh-market',
+  'trattoria',
+  'country-table',
+  'elegant-heritage',
+  'heritage',
+  'pure',
+  'gallery',
+  'old-paper',
+  'printing-press',
+  'calligrapher',
+  'palace',
+  'luxury-editorial',
+  'golden-age',
+];
 const DESIGN_KEYS = Object.entries(DESIGNS).flatMap(([design, options]) => [
   `design.${design}.name`,
   `design.${design}.text`,
@@ -92,6 +117,8 @@ const dynamicKeys = [
   ...DESIGN_FILTERS.map((f) => `design.filter.${f}`),
   ...DESIGN_VIEWS.map((v) => `design.view.${v}`),
   ...DESIGN_KEYS,
+  ...Object.keys(DESIGN_SETTINGS).map((s) => `design.option.${s}`),
+  ...TYPOGRAPHIES.map((k) => `design.typography.${k}.name`),
 ];
 
 describe('menu dictionary keys', () => {

@@ -29,13 +29,16 @@ internal sealed class MenuPublishSourceApi(MenuStore store) : IMenuPublishSource
         };
     }
 
-    public MenuPublishDesign? ResolveDesign(string templateKey, IReadOnlyDictionary<string, string> options) =>
-        MenuDesigns.Choose(templateKey, options, (_, _) => { }) is { } design ? ToContract(design) : null;
+    public MenuPublishDesign? ResolveDesign(string templateKey, IReadOnlyDictionary<string, string> options, string? typography) =>
+        MenuDesigns.Choose(templateKey, options, typography, (_, _) => { }) is { } design ? ToContract(design) : null;
 
     private static MenuPublishDesign ToContract(MenuDesign design)
     {
         var template = MenuDesigns.Of(design);
-        return new MenuPublishDesign(template.Key, template.Version, template.Kind, design.Options, template.ColorsOf(design));
+        var fonts = design.Typography is { } t ? MenuTypographies.Of(t) : null;
+        return new MenuPublishDesign(
+            template.Key, template.Version, template.Kind, design.Options, template.ColorsOf(design),
+            fonts is null ? null : new MenuPublishTypography(fonts.Key, fonts.Version, fonts.IsOwn));
     }
 
     private static MenuPublishSource ToContract(MenuDraft draft)

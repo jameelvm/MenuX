@@ -4,7 +4,11 @@ namespace MenuX.Menus.Domain;
 /// The design an owner chose for a menu (FR-MENU-13; doc 13 §1l): names from <see cref="MenuDesigns"/> only, never
 /// colours, fonts, CSS or HTML. <see cref="Options"/> always holds every option of the template.
 /// </summary>
-public sealed record MenuDesign(string Template, int Version, IReadOnlyDictionary<string, string> Options);
+public sealed record MenuDesign(string Template, int Version, IReadOnlyDictionary<string, string> Options)
+{
+    /// <summary>The font combination; null = the template's own fonts.</summary>
+    public MenuTypography? Typography { get; init; }
+}
 
 /// <summary>A choice of a template; the first value is the default.</summary>
 public sealed record DesignOption(string Key, IReadOnlyList<string> Values);
@@ -114,10 +118,12 @@ public static class MenuDesigns
     }
 
     /// <summary>
-    /// The design for a choice, in the template's newest version; options that aren't named get their default. Null, with
-    /// messages by field, if anything isn't on the approved list.
+    /// The design for a choice, in the newest version of the template and of the font combination; options that aren't
+    /// named get their default, and no combination means the template's own fonts. Null, with messages by field, if
+    /// anything isn't on the approved list.
     /// </summary>
-    public static MenuDesign? Choose(string? template, IReadOnlyDictionary<string, string>? options, Action<string, string> error)
+    public static MenuDesign? Choose(
+        string? template, IReadOnlyDictionary<string, string>? options, string? typography, Action<string, string> error)
     {
         ArgumentNullException.ThrowIfNull(error);
         if (Latest(template) is not { } found)
@@ -137,8 +143,18 @@ public static class MenuDesigns
             }
         }
 
+        var fonts = typography is null ? null : MenuTypographies.For(found.Key).FirstOrDefault(c => c.Key == typography);
+        if (typography is not null && fonts is null)
+        {
+            error("design.typography", "Unknown fonts for this design.");
+            valid = false;
+        }
+
         return valid
             ? new MenuDesign(found.Key, found.Version, found.Options.ToDictionary(o => o.Key, o => options.GetValueOrDefault(o.Key, o.Values[0]), StringComparer.Ordinal))
+            {
+                Typography = fonts is null ? null : new MenuTypography(fonts.Key, fonts.Version),
+            }
             : null;
     }
 

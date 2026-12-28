@@ -1,0 +1,18 @@
+/* Dark Elegance: high contrast, like a fashion magazine. Released: never changed; a new look is `luxury-editorial-2.scss`. */
+@use 'type';
+
+@include type.combination(
+  'luxury-editorial-1',
+  $en-heading: ('@fontsource/playfair-display/files/playfair-display-*-500-normal', 96%),
+  $en-text: (
+    '@fontsource/dm-sans/files/dm-sans-*-400-normal',
+    '@fontsource/dm-sans/files/dm-sans-*-600-normal',
+    100%
+  ),
+  $ar-heading: ('@fontsource/el-messiri/files/el-messiri-*-600-normal', 104%),
+  $ar-text: (
+    '@fontsource/tajawal/files/tajawal-*-400-normal',
+    '@fontsource/tajawal/files/tajawal-*-700-normal',
+    108%
+  )
+);

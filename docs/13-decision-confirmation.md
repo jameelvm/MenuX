@@ -313,8 +313,30 @@ Claude reviewed the product owner's two briefs and the template reference pack a
 - [S] Arrows above the preview flip through the designs with the owner's own menu; every setting has a small drawing; "Reset" returns to the design's defaults and "Undo" to the saved design. The bar with Undo and Save stays visible.
 - [S] On phones and small tablets, "Edit" and "Preview" at the bottom switch between the choices and the menu.
 - [D] Options of a design are kept while the owner looks at others; nothing is stored before Save.
-- [S] No font setting for now. [R] Approved font styles per design are possible later, each with its own size check.
+- [S] ~~No font setting for now.~~ Replaced on the same day by the font combinations below.
 - [D] A new design needs its texts and, for its look in the gallery, a drawing in `design-pictures.ts`.
+
+**Font combinations** (2026-12-27; combinations, fonts and the four points below approved by the product owner):
+
+| Design | Preselected for a new choice | Second choice |
+|---|---|---|
+| Modern Bistro | Café Sign (Playfair Display + DM Sans) | Soft Bistro* |
+| Garden Fresh | Garden Classic* | Fresh Market (DM Sans) |
+| Rustic Bistro | Trattoria (Lora, italic headings) | Country Table* |
+| Classic Heritage | Elegant Heritage (Cormorant Garamond + Lora) | Heritage* |
+| Modern Minimal | Pure* | Gallery (Playfair Display + DM Sans) |
+| Rustic Vintage | Old Paper* | Printing Press (Playfair Display + Noto Serif) |
+| Contemporary Arabic | Calligrapher (Cormorant Garamond + DM Sans) | Palace* |
+| Dark Elegance | Luxury Editorial (Playfair Display + DM Sans) | Golden Age* |
+
+\* the fonts the design was built with. The new ones use El Messiri and Tajawal for Arabic (Fresh Market only Tajawal; Trattoria and Elegant Heritage only El Messiri).
+
+- [S] Owners choose from their design's combinations only: no font names, addresses or CSS. The server refuses anything else (`design.typography`).
+- [S] **1.** This replaces "no font setting for now". **2.** Released designs don't change (MB-7): a combination is a file of its own with its own version, a saved menu without one keeps the design's fonts and its bytes, and a rollback brings the fonts back. **3.** Text sizes stay with the design; a combination sets the font, weight, slant and a size correction. **4.** The cleanup of old versions (8e-7) must also keep the combinations that restorable menus use.
+- [S] Left out: Inter for guests (close to DM Sans, almost twice as large), Noto Naskh Arabic and Noto Sans Arabic (about 100 KB for two weights, over the 150 KB limit).
+- [D] The list is `MenuTypographies.cs`; the fonts are in `projects/public/src/designs/type`. Tests pin both, so a released combination can't change by accident. If its file can't be loaded, guests see the design's own fonts.
+- [S] **Style tab:** one slim row per setting (icon, name, small picture of the current choice, arrow) instead of large cards, after the product owner's picture; the choices open right below the row, one row at a time. [D] Only settings the design really has are shown. Fonts show the owner's own menu name, a dish and its price, in English and Arabic.
+- **Open:** native review of the Arabic fonts before the pilot.
 
 ### 1k. Week-8 decisions (product owner, 2026-12-25)
 

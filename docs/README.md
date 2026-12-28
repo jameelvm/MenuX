@@ -125,6 +125,7 @@ Every requirement is tagged with where it came from:
 | 0.3 | 2026-12-27 | **Builder screen built (FR-MENU-13): tabs for templates and style beside the preview.** Reason: records the layout the product owner approved, so that settings stay in reach as designs are added. Changes: doc 13 §1l. |
 | 0.3 | 2026-12-27 | **Four text designs built (FR-MENU-13): Modern Minimal, Rustic Vintage, Contemporary Arabic, Dark Elegance.** Reason: records their options, the measured sizes, one language at a time in Contemporary Arabic (product owner) and the clearer decoration setting. Changes: doc 13 §1l; doc 04 §6.2.1; library licences. No ADR status changed. |
 | 0.3 | 2026-12-27 | **Modern Bistro and Rustic Bistro built (FR-MENU-13): all eight designs exist.** Reason: records their options, the photo rules and the measured sizes. Changes: doc 13 §1l; doc 04 §6.2.1; library licences. No ADR status changed. |
+| 0.3 | 2026-12-27 | **Font combinations for the designs and a slimmer Style tab (FR-MENU-13; product owner).** Reason: records the approved combinations and fonts, that they replace "no font setting for now", how they are stored and versioned, and the measured sizes. Changes: doc 13 §1l; docs 04 §6.2.1, 06 §6.1, 07 §3.2; library licences and versions (six fonts); `openapi.v1.json`. No ADR status changed. |
 
 ### What changed in Rev 0.3, by document
 

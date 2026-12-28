@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base } from '@playwright/test';
-import { addresses, previews } from './site.mjs';
+import { addresses, combinations, previews } from './site.mjs';
 
 /** What "full support" means (doc 04 §6.2.2), in English and Arabic, plus accessibility and size. */
 const test = base.extend({
@@ -14,7 +14,7 @@ const test = base.extend({
         // Firefox says the same about the stylesheet of an unknown design in its own words.
         if (
           message.type() === 'error' &&
-          !/Failed to load resource|status of (404|503)|design-[a-z-]+-99\.css.*MIME type/.test(
+          !/Failed to load resource|status of (404|503)|(design|type)-[a-z-]+-99\.css.*MIME type/.test(
             message.text(),
           )
         ) {
@@ -369,6 +369,77 @@ test.describe('a design never keeps the menu from a guest', () => {
   test("this version of the app doesn't know it yet", async ({ page }) => {
     await page.goto(addresses.heritageUnknown);
     await standardLook(page);
+  });
+});
+
+/** Families and letters of the font files the page really downloaded. */
+const loadedFonts = (page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts]
+      .filter((f) => f.status === 'loaded')
+      .map((f) => f.family.replace(/['"]/g, ''));
+  });
+
+for (const { name: key, template } of combinations) {
+  for (const ar of [false, true]) {
+    test.describe(`the fonts ${key} in ${ar ? 'Arabic' : 'English'}`, () => {
+      test('replace the design’s own fonts, and only they are downloaded', async ({ page }) => {
+        await page.goto(addresses[ar ? `${key}-ar` : key]);
+        await expect(page.locator('.dish')).toHaveCount(60);
+        await expect(root(page)).toHaveAttribute('data-design', template);
+        await expect(root(page)).toHaveAttribute('data-typography', `${key}-1`);
+        const family = `${key}-1 ${ar ? 'ar' : 'en'}`;
+        await expect
+          .poll(async () => [...new Set(await loadedFonts(page))].sort())
+          .toEqual([`${family} heading`, `${family} text`]);
+      });
+
+      test('nothing is cut off', async ({ page }) => {
+        await page.goto(addresses[ar ? `${key}-ar` : key]);
+        await expect(page.locator('.dish')).toHaveCount(60);
+        for (const width of [320, 390, 820, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          const cut = await page.evaluate(() => {
+            const wide = document.documentElement.clientWidth;
+            return [...document.querySelectorAll('h1, h2, h3, h4, .price, .dish p')]
+              .filter((e) => e.getClientRects().length > 0 && !e.closest('nav'))
+              .filter((e) => {
+                const box = e.getBoundingClientRect();
+                return box.left < -1 || box.right > wide + 1 || e.scrollWidth > e.clientWidth + 2;
+              })
+              .filter((e) => getComputedStyle(e).display !== 'inline')
+              .map((e) => `${e.tagName} ${e.textContent.trim().slice(0, 40)}`);
+          });
+          expect(cut, `${width} px`).toEqual([]);
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            ),
+            `${width} px`,
+          ).toBeLessThanOrEqual(0);
+        }
+      });
+    });
+  }
+}
+
+test.describe('fonts never keep the menu from a guest', () => {
+  test('the design’s own fonts need no further file', async ({ page }) => {
+    const sheets = [];
+    page.on('request', (r) => r.url().includes('/type-') && sheets.push(r.url()));
+    await page.goto(addresses.ownFonts);
+    await expect(page.locator('.dish')).toHaveCount(60);
+    await expect(root(page)).not.toHaveAttribute('data-typography');
+    expect(sheets).toEqual([]);
+  });
+
+  test('unknown fonts leave the design as it is', async ({ page }) => {
+    await page.goto(addresses.unknownFonts);
+    await expect(page.locator('.dish')).toHaveCount(60);
+    await expect(root(page)).toHaveAttribute('data-design', 'modern-bistro');
+    await expect(root(page)).not.toHaveAttribute('data-typography');
+    await expect.poll(() => loadedFonts(page)).toContain('Bistro');
   });
 });
 
@@ -731,7 +802,14 @@ test.describe('without the app', () => {
   });
 });
 
-for (const { name, address, title: menuName } of LANGUAGES) {
+const VISITS = [
+  ...LANGUAGES,
+  ...combinations.flatMap(({ name: key }) => [
+    { name: `English, ${key}`, address: addresses[key], title: 'All Day Menu' },
+    { name: `Arabic, ${key}`, address: addresses[`${key}-ar`], title: 'قائمة اليوم' },
+  ]),
+];
+for (const { name, address, title: menuName } of VISITS) {
   test(`the first visit stays under 150 KB in ${name} (NFR-PERF-02)`, async ({ page }, info) => {
     test.skip(info.project.name !== 'chrome-phone', 'Measured once');
     const requests = [];

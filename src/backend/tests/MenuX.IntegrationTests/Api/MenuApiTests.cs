@@ -262,6 +262,7 @@ public sealed class MenuApiTests(PostgresFixture db) : IDisposable
 
         var menu = await CreateMenuAsync(editor, tenant, "Dinner");
         Assert.Null(menu.Design); // the standard look
+        Assert.Equal([("elegant-heritage", 1, false), ("heritage", 1, true)], heritage.Typographies.Select(t => (t.Key, t.Version, t.IsOwn)));
         var url = $"/api/menus/{menu.Id}/design";
         menu = await OkAsync(editor.SendAsync(HttpMethod.Put, url, tenant, new
         {
@@ -270,6 +271,12 @@ public sealed class MenuApiTests(PostgresFixture db) : IDisposable
         Assert.Equal(("classic-heritage", 1), (menu.Design!.Template, menu.Design.Version));
         Assert.Equal([("ornament", "olive"), ("palette", "olive"), ("price", "plain")],
             menu.Design.Options.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => (o.Key, o.Value))); // the rest are defaults
+        Assert.Null(menu.Design.Typography); // the design's own fonts, as before font combinations existed
+        menu = await OkAsync(editor.SendAsync(HttpMethod.Put, url, tenant, new
+        {
+            design = new { template = "classic-heritage", options = new { palette = "olive" }, typography = "elegant-heritage" }, draftVersion = menu.DraftVersion,
+        }));
+        Assert.Equal(new TypographyResponse("elegant-heritage", 1), menu.Design!.Typography);
 
         foreach (var (label, design) in new (string, object)[]
         {
@@ -279,6 +286,8 @@ public sealed class MenuApiTests(PostgresFixture db) : IDisposable
             ("a colour", new { template = "classic-heritage", options = new { palette = "#ff0000" } }),
             ("unknown option", new { template = "classic-heritage", options = new { css = "body{}" } }),
             ("empty value", new { template = "classic-heritage", options = new { price = (string?)null } }),
+            ("fonts of another design", new { template = "classic-heritage", typography = "trattoria" }),
+            ("a font name", new { template = "classic-heritage", typography = "Lora" }),
         })
         {
             var refused = await editor.SendAsync(HttpMethod.Put, url, tenant, new { design, draftVersion = menu.DraftVersion });
@@ -288,6 +297,7 @@ public sealed class MenuApiTests(PostgresFixture db) : IDisposable
         await AssertConflictAsync(await editor.SendAsync(HttpMethod.Put, url, tenant, new { design = (object?)null, draftVersion = 1 }), menu.DraftVersion);
         menu = await OkAsync(editor.SendAsync(HttpMethod.Put, $"/api/menus/{menu.Id}", tenant, new { name = Text("Supper"), draftVersion = menu.DraftVersion }));
         Assert.Equal("olive", menu.Design!.Options["palette"]);
+        Assert.Equal("elegant-heritage", menu.Design.Typography?.Key);
 
         menu = await OkAsync(editor.SendAsync(HttpMethod.Put, url, tenant, new { design = (object?)null, draftVersion = menu.DraftVersion }));
         Assert.Null(menu.Design);

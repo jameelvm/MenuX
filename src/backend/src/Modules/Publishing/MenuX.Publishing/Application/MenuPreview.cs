@@ -35,7 +35,7 @@ public sealed class MenuPreview(
     IMenuPublishSourceApi menus, ICatalogApi catalog, IMediaApi media, ITenancyApi tenancy, ITenantContext tenant)
 {
     /// <summary>The design to show instead of the draft's own; a null template shows the standard look.</summary>
-    public sealed record DesignChoice(string? Template, IReadOnlyDictionary<string, string> Options);
+    public sealed record DesignChoice(string? Template, IReadOnlyDictionary<string, string> Options, string? Typography);
 
     public async Task<(MenuPreviewOutcome Outcome, MenuPreviewFiles? Files)> BuildAsync(Guid menuId, DesignChoice? choice, CancellationToken ct)
     {
@@ -48,7 +48,7 @@ public sealed class MenuPreview(
         var source = read.Source!;
         if (choice is not null)
         {
-            var design = choice.Template is null ? null : menus.ResolveDesign(choice.Template, choice.Options);
+            var design = choice.Template is null ? null : menus.ResolveDesign(choice.Template, choice.Options, choice.Typography);
             if (design is null && choice.Template is not null)
             {
                 return (MenuPreviewOutcome.UnknownDesign, null);

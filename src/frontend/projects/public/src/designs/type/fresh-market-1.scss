@@ -1,0 +1,18 @@
+/* Garden Fresh: plain and lively. Released: never changed; a new look is `fresh-market-2.scss`. */
+@use 'type';
+
+@include type.combination(
+  'fresh-market-1',
+  $en-heading: ('@fontsource/dm-sans/files/dm-sans-*-700-normal', 100%),
+  $en-text: (
+    '@fontsource/dm-sans/files/dm-sans-*-400-normal',
+    '@fontsource/dm-sans/files/dm-sans-*-600-normal',
+    100%
+  ),
+  $ar-heading: ('@fontsource/tajawal/files/tajawal-*-700-normal', 110%),
+  $ar-text: (
+    '@fontsource/tajawal/files/tajawal-*-400-normal',
+    '@fontsource/tajawal/files/tajawal-*-700-normal',
+    108%
+  )
+);

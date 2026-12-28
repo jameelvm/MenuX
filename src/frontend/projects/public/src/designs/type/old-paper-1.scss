@@ -1,0 +1,18 @@
+/* The design's own fonts, for the sample in the admin app only: guests have them from the design's stylesheet. */
+@use 'type';
+
+@include type.combination(
+  'old-paper-1',
+  $en-heading: ('@fontsource/crimson-pro/files/crimson-pro-*-600-normal', 112%),
+  $en-text: (
+    '@fontsource/crimson-pro/files/crimson-pro-*-400-normal',
+    '@fontsource/crimson-pro/files/crimson-pro-*-600-normal',
+    112%
+  ),
+  $ar-heading: ('@fontsource-variable/markazi-text/files/markazi-text-*-wght-normal', 122%),
+  $ar-text: (
+    '@fontsource-variable/markazi-text/files/markazi-text-*-wght-normal',
+    '@fontsource-variable/markazi-text/files/markazi-text-*-wght-normal',
+    122%
+  )
+);

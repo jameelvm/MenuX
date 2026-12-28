@@ -176,6 +176,29 @@ const turnsNone = designed(
   trattoria,
   withPhotos(() => false),
 );
+/** The new font combinations (doc 13 §1l), each on its design: at `{name}` and `{name}-ar`. */
+export const combinations = Object.entries({
+  'cafe-sign': bistro,
+  'fresh-market': garden,
+  trattoria,
+  'elegant-heritage': heritage,
+  gallery: example('snapshot-design-modern-minimal.json').design,
+  'printing-press': example('snapshot-design-rustic-vintage.json').design,
+  calligrapher: example('snapshot-design-contemporary-arabic.json').design,
+  'luxury-editorial': example('snapshot-design-dark-elegance.json').design,
+}).map(([name, design]) => ({
+  name,
+  template: design.template,
+  ...designed({ ...design, typography: { key: name, own: false, version: 1 } }),
+}));
+const ownFonts = designed({
+  ...bistro,
+  typography: { key: 'soft-bistro', own: true, version: 1 },
+});
+const unknownFonts = designed({
+  ...bistro,
+  typography: { key: 'cafe-sign', own: false, version: 99 },
+});
 const lunch = example('manifest.json'); // Mondays 11:00 to 15:00, New York
 
 const manifests = {
@@ -208,6 +231,14 @@ const manifests = {
   turnsBeside: { ...reference, menus: turnsBeside.menus },
   turnsSome: { ...reference, menus: turnsSome.menus },
   turnsNone: { ...reference, menus: turnsNone.menus },
+  ownFonts: { ...reference, menus: ownFonts.menus },
+  unknownFonts: { ...reference, menus: unknownFonts.menus },
+  ...Object.fromEntries(
+    combinations.flatMap(({ name, menus }) => [
+      [name, { ...reference, menus }],
+      [`${name}-ar`, { ...reference, defaultLanguage: 'ar', menus }],
+    ]),
+  ),
   lunch,
   several: {
     ...lunch,
@@ -252,6 +283,9 @@ export const files = new Map([
     turnsBeside,
     turnsSome,
     turnsNone,
+    ownFonts,
+    unknownFonts,
+    ...combinations,
   ].map((d) => [`/${d.key}`, d.content]),
   [`/${lunch.menus[0].snapshotKey}`, example('snapshot.json')],
   [`/data/qr/${code('revoked')}.json`, { status: 'revoked' }],
@@ -300,6 +334,8 @@ export const previews = Object.fromEntries(
     'turnsBeside',
     'turnsSome',
     'turnsNone',
+    'cafe-sign',
+    'cafe-sign-ar',
   ].map((name) => {
     const manifest = manifests[name];
     const { snapshotKey } = manifest.menus[0];

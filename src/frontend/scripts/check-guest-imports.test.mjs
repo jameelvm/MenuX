@@ -38,6 +38,14 @@ test('only designs bring approved fonts, and guests never get the preview code',
   assert.equal(check(`src: url('https://fonts.example/a.woff2')`, design), 1);
   assert.equal(check(`src: url('@fontsource/other/files/a.woff2')`, design), 1);
 
+  const combination = 'src/designs/type/cafe-sign-1.scss';
+  const name = `$en-heading: ('@fontsource/lora/files/lora-*-600-normal', 96%)`;
+  assert.equal(check(`@use 'type';\n${name}`, combination), 0);
+  assert.equal(check(name, 'src/styles.scss'), 1);
+  assert.equal(check(`('@fontsource/other/files/a', 96%)`, combination), 1);
+  assert.equal(check(`src: url('#{$file}')`, 'src/designs/type/_type.scss'), 0);
+  assert.equal(check(`src: url('#{$file}')`, combination), 1);
+
   const preview = `import { PreviewFiles } from './preview-files';`;
   assert.equal(check(preview), 1);
   assert.equal(check(`import { PreviewFiles } from './app/preview-files';`, 'src/preview.ts'), 0);

@@ -153,6 +153,86 @@
                 "input": "projects/public/src/designs/rustic-bistro-1.scss",
                 "bundleName": "design-rustic-bistro-1",
                 "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/cafe-sign-1.scss",
+                "bundleName": "type-cafe-sign-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/soft-bistro-1.scss",
+                "bundleName": "type-soft-bistro-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/garden-classic-1.scss",
+                "bundleName": "type-garden-classic-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/fresh-market-1.scss",
+                "bundleName": "type-fresh-market-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/trattoria-1.scss",
+                "bundleName": "type-trattoria-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/country-table-1.scss",
+                "bundleName": "type-country-table-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/elegant-heritage-1.scss",
+                "bundleName": "type-elegant-heritage-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/heritage-1.scss",
+                "bundleName": "type-heritage-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/pure-1.scss",
+                "bundleName": "type-pure-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/gallery-1.scss",
+                "bundleName": "type-gallery-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/old-paper-1.scss",
+                "bundleName": "type-old-paper-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/printing-press-1.scss",
+                "bundleName": "type-printing-press-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/calligrapher-1.scss",
+                "bundleName": "type-calligrapher-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/palace-1.scss",
+                "bundleName": "type-palace-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/luxury-editorial-1.scss",
+                "bundleName": "type-luxury-editorial-1",
+                "inject": false
+              },
+              {
+                "input": "projects/public/src/designs/type/golden-age-1.scss",
+                "bundleName": "type-golden-age-1",
+                "inject": false
               }
             ]
           },
