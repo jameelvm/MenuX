@@ -721,6 +721,7 @@
             [busy]="busy()"
             [changed]="designChanged()"
             (saved)="saveDesign()"
+            (undone)="designChoice.set(menu.design)"
           />
         </div>
       }

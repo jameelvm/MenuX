@@ -291,6 +291,15 @@ Claude reviewed the product owner's two briefs and the template reference pack a
 - **Colours:** a design with dark areas also has `header`, `panel` and `onDark` in the published file; the readability test covers them.
 - **Fonts:** no new package. English headings in Noto Serif 500; Arabic uses Readex Pro only.
 
+**The builder screen** (2026-12-27; layout approved by the product owner):
+
+- [S] The Design tab has two tabs beside the preview: **Templates** (only the designs, with a filter for photos or text) and **Style** (only the settings of the chosen design). So the settings never move below a growing list of designs.
+- [S] Arrows above the preview flip through the designs with the owner's own menu; every setting has a small drawing; "Reset" returns to the design's defaults and "Undo" to the saved design. The bar with Undo and Save stays visible.
+- [S] On phones and small tablets, "Edit" and "Preview" at the bottom switch between the choices and the menu.
+- [D] Options of a design are kept while the owner looks at others; nothing is stored before Save.
+- [S] No font setting for now. [R] Approved font styles per design are possible later, each with its own size check.
+- [D] A new design needs its texts and, for its look in the gallery, a drawing in `design-pictures.ts`.
+
 ### 1k. Week-8 decisions (product owner, 2026-12-25)
 
 Claude proposed a plan with five recommendations; the product owner **approved it in writing**, changed the fourth (D8-4) and named the extra step 8e. No accepted ADR changes. The 30-day grace period (L1) and the retention periods (L2) stay provisional until the legal check.

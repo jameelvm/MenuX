@@ -21,6 +21,13 @@ const HERITAGE = {
   ],
 };
 
+const GARDEN = {
+  ...HERITAGE,
+  template: 'garden-fresh',
+  kind: 'visual',
+  options: [{ key: 'photos', values: ['section', 'dishes'] }],
+};
+
 @Component({
   imports: [DesignPanel],
   template: `<adm-design-panel
@@ -29,6 +36,7 @@ const HERITAGE = {
     [readOnly]="readOnly()"
     [changed]="true"
     (saved)="saved.set(true)"
+    (undone)="choice.set(null)"
   />`,
 })
 class Host {
@@ -96,7 +104,7 @@ describe('DesignPanel', () => {
     sent = [];
     vi.spyOn(frame().contentWindow!, 'postMessage').mockImplementation(((message: never) =>
       sent.push(message)) as never);
-    http.expectOne('/api/menus/designs').flush({ designs: [HERITAGE] });
+    http.expectOne('/api/menus/designs').flush({ designs: [HERITAGE, GARDEN] });
     await settle();
   });
 
@@ -114,15 +122,78 @@ describe('DesignPanel', () => {
       options: { palette: 'burgundy', price: 'plain' },
     });
     await answer('classic-heritage', 'palette:burgundy,price:plain');
+    button('Customize style').click();
+    await settle();
     button('Olive green').click();
     await settle();
     await answer('classic-heritage', 'palette:olive,price:plain');
     expect(sent).toHaveLength(3);
     expect(button('Olive green').getAttribute('aria-pressed')).toBe('true');
 
+    button('Templates').click();
+    await settle();
     button('MenuX look').click();
     await settle();
     expect(fixture.componentInstance.choice()).toBeNull();
+    await answer('none', null);
+  });
+
+  it('shows templates and settings one at a time, and filters the templates', async () => {
+    await answer('none', null);
+    const cards = () =>
+      [...fixture.nativeElement.querySelectorAll('.design-name')].map((e: Element) =>
+        e.textContent!.trim(),
+      );
+    expect(cards()).toEqual(['MenuX look', 'Classic Heritage', 'Garden Fresh']);
+    button('With photos').click();
+    await settle();
+    expect(cards()).toEqual(['MenuX look', 'Garden Fresh']);
+    button('Text only').click();
+    await settle();
+    expect(cards()).toEqual(['Classic Heritage']);
+
+    // The standard look has no settings: the tab says so and leads back.
+    button('Style').click();
+    await settle();
+    expect(cards()).toEqual([]);
+    button('Choose a template').click();
+    await settle();
+    expect(cards()).toEqual(['Classic Heritage']);
+  });
+
+  it('flips through the templates and keeps what was customized', async () => {
+    const choice = () => fixture.componentInstance.choice();
+    const flip = async (label: string) => {
+      fixture.nativeElement.querySelector(`[aria-label="${label}"]`).click();
+      await settle();
+    };
+    await answer('none', null);
+    await flip('Next template');
+    await answer('classic-heritage', 'palette:burgundy,price:plain');
+    button('Style').click();
+    await settle();
+    button('Olive green').click();
+    await settle();
+    await answer('classic-heritage', 'palette:olive,price:plain');
+
+    await flip('Next template');
+    await answer('garden-fresh', 'photos:section');
+    expect(button('Small, beside each dish')).toBeDefined(); // the settings follow the template
+    await flip('Next template');
+    expect(choice()).toBeNull(); // round and round
+    await answer('none', null);
+    await flip('Previous template');
+    await answer('garden-fresh', 'photos:section');
+    await flip('Previous template');
+    await answer('classic-heritage', 'palette:olive,price:plain');
+
+    button('Reset to original style').click();
+    await settle();
+    await answer('classic-heritage', 'palette:burgundy,price:plain');
+    expect(button('Reset to original style').disabled).toBe(true);
+    button('Undo').click();
+    await settle();
+    expect(choice()).toBeNull();
     await answer('none', null);
   });
 
@@ -185,5 +256,6 @@ describe('DesignPanel', () => {
     await settle();
     expect(button('Save')).toBeUndefined();
     expect(button('Classic Heritage').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('[aria-label="Next template"]')).toBeNull();
   });
 });

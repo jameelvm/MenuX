@@ -1065,7 +1065,7 @@ html[lang='ar'] .facts dt {
   cursor: pointer;
 }
 
-.segmented button[aria-pressed='true'] {
+.segmented button:is([aria-pressed='true'], [aria-selected='true']) {
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: 0 1px 2px rgb(27 29 34 / 10%);
@@ -3024,18 +3024,66 @@ adm-design-panel {
   gap: var(--space-4);
 }
 
+/* The frame shrinks to the page, not the page to the frame. */
 .design-layout {
   display: grid;
-  grid-template-columns: minmax(
-    0,
-    1fr
-  ); /* the frame shrinks to the page, not the page to the frame */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
-.design-choices > * + *,
+.design-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  scroll-margin-block-start: 76px; /* below the top bar */
+}
+
 .design-preview > * + * {
   margin-block-start: var(--space-4);
+}
+
+.design-panes {
+  display: flex;
+}
+
+.design-panes button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: 40px;
+}
+
+.design-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+.design-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.design-filters button {
+  min-block-size: var(--control-height-small);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.design-filters button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-hover);
+  font-weight: 600;
 }
 
 .design-cards {
@@ -3044,45 +3092,48 @@ adm-design-panel {
   gap: var(--space-3);
 }
 
-.design-card,
-.design-value {
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
+.design-choices fieldset .design-cards {
+  margin-block-start: var(--space-2);
 }
 
 .design-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
   text-align: start;
+  cursor: pointer;
 }
 
-.design-card[aria-pressed='true'],
-.design-value[aria-pressed='true'] {
+.design-card:not([aria-pressed='true'], :disabled):hover {
+  border-color: var(--color-accent);
+}
+
+.design-card[aria-pressed='true'] {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 .design-card:focus-visible,
-.design-value:focus-visible {
+.design-filters button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
-.design-card:disabled,
-.design-value:disabled {
+.design-card:disabled {
   cursor: default;
 }
 
 .design-thumb {
-  inline-size: 72px;
-  margin-block-end: var(--space-2);
+  display: block;
+  inline-size: 100%;
+  margin-block-end: var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: 6px;
 }
@@ -3091,32 +3142,77 @@ adm-design-panel {
   font-weight: 600;
 }
 
-.design-values {
+.design-nothing {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.design-flip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.design-flip strong {
+  min-inline-size: 9.5em;
+  text-align: center;
+}
+
+.design-flip .btn-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.design-flip .btn-icon:hover {
+  border-color: var(--color-accent);
+}
+
+.design-flip .btn-icon:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.design-flip svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.design-panes button[aria-selected='true'] .icon {
+  color: var(--color-accent);
+}
+
+/* Always in reach, however long the gallery or the preview is. */
+.design-foot {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-block-start: var(--space-2);
-}
-
-.design-value {
-  display: inline-flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: 0 -4px 14px rgb(27 29 34 / 8%);
+}
+
+.design-actions {
+  display: flex;
   gap: var(--space-2);
-  min-block-size: var(--control-height);
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-control);
-}
-
-.design-swatch {
-  display: inline-flex;
-  overflow: hidden;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-}
-
-.design-swatch i {
-  inline-size: 14px;
-  block-size: 20px;
+  margin-inline-start: auto;
 }
 
 .design-problems ul {
@@ -3152,6 +3248,30 @@ adm-design-panel {
   opacity: 0.35;
 }
 
+/* One side at a time; the buttons at the bottom switch. */
+@media (width < 960px) {
+  .design-layout:not(.previewing) .design-preview,
+  .design-layout.previewing .design-choices {
+    display: none;
+  }
+
+  .design-foot p {
+    display: none;
+  }
+
+  /* One row on a phone too. */
+  .design-foot {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .design-foot button {
+    padding-inline: var(--space-3);
+    white-space: nowrap;
+  }
+}
+
 @media (width >= 960px) {
   .design-layout {
     grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
@@ -3160,6 +3280,17 @@ adm-design-panel {
 
   .design-choices {
     position: sticky;
-    inset-block-start: 76px; /* below the top bar */
+    inset-block-start: 76px;
+    max-block-size: calc(100dvh - 76px - 84px); /* between the top bar and the save bar */
+  }
+
+  .design-body {
+    overflow-y: auto;
+    margin: -4px;
+    padding: 4px;
+  }
+
+  .design-views {
+    display: none;
   }
 }

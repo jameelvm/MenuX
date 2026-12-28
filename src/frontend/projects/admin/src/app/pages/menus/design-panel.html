@@ -1,122 +1,145 @@
-<div class="design-layout">
-  <section class="card design-choices">
-    <div class="card-header">
-      <h2>{{ 'menu.tab.design' | t }}</h2>
-    </div>
-    <p class="muted small">{{ 'design.hint' | t }}</p>
-
-    @if (designsFailed()) {
-      <div class="notice notice-error" role="alert">
-        <span>{{ 'error.generic' | t }}</span>
-        <button type="button" class="btn btn-small" (click)="loadDesigns()">
-          {{ 'common.retry' | t }}
-        </button>
-      </div>
-    } @else if (designs(); as list) {
-      <div class="design-cards" role="group" [attr.aria-label]="'menu.tab.design' | t">
+<div class="design-layout" [class.previewing]="view() === 'preview'">
+  <section #choices class="card design-choices">
+    <div class="segmented design-panes" role="tablist" [attr.aria-label]="'menu.tab.design' | t">
+      @for (p of panes; track p) {
         <button
           type="button"
-          class="design-card"
-          [attr.aria-pressed]="!choice()"
-          [disabled]="readOnly()"
-          (click)="pick(null)"
+          role="tab"
+          [id]="'design-tab-' + p"
+          [attr.aria-selected]="pane() === p"
+          aria-controls="design-pane"
+          (click)="open(p)"
         >
-          <svg class="design-thumb" viewBox="0 0 64 80" aria-hidden="true">
-            <path fill="#fbf9f6" d="M0 0h64v80H0z" />
-            <path fill="#0d0a0a" d="M0 0h64v26H0z" />
-            <path fill="#ffffff" d="M6 9h26v4H6zM6 16h16v2H6z" />
-            <path fill="#e6dfd8" d="M6 32h15v12H6zM24 32h15v12H24zM42 32h15v12H42z" />
-            <path fill="#cbb9a8" d="M46 50h12v10H46zM46 65h12v10H46z" />
-            <path fill="#6b0a18" d="M6 51h26v3H6zM6 66h22v3H6z" />
-            <path fill="#d9d1ca" d="M6 57h34v2H6zM6 72h30v2H6z" />
-          </svg>
-          <span class="design-name">{{ 'design.standard.name' | t }}</span>
-          <span class="muted small">{{ 'design.standard.text' | t }}</span>
+          <adm-icon [name]="p" />
+          {{ 'design.pane.' + p | t }}
         </button>
-        @for (design of list; track design.template) {
-          @let own = choice()?.template === design.template;
-          @let colors = colorsOf(design, own ? choice()?.options?.['palette'] : undefined);
-          <button
-            type="button"
-            class="design-card"
-            [attr.aria-pressed]="own"
-            [disabled]="readOnly()"
-            (click)="pick(design)"
-          >
-            @if (design.kind === 'classic') {
-              <svg class="design-thumb" viewBox="0 0 64 80" aria-hidden="true">
-                <path [attr.fill]="colors['background']" d="M0 0h64v80H0z" />
-                <path fill="none" stroke="#a8874f" d="M4 4h56v72H4zM6.5 6.5h51v67h-51z" />
-                <path [attr.fill]="colors['ornament']" d="M8 20c1-7 5-11 12-12-1 6-5 10-12 12z" />
-                <path [attr.fill]="colors['heading']" d="M20 16h24v4H20zM25 32h14v3H25z" />
-                <path [attr.fill]="colors['line']" d="M10 33h12v1H10zM42 33h12v1H42z" />
-                <path
-                  [attr.fill]="colors['text']"
-                  d="M10 42h20v2H10zM10 53h17v2H10zM10 64h22v2H10z"
-                />
-                <path
-                  [attr.fill]="colors['heading']"
-                  d="M47 42h7v2h-7zM47 53h7v2h-7zM47 64h7v2h-7z"
-                />
-              </svg>
-            } @else {
-              <svg class="design-thumb" viewBox="0 0 64 80" aria-hidden="true">
-                <path [attr.fill]="colors['background']" d="M0 0h64v80H0z" />
-                <path [attr.fill]="colors['header']" d="M0 0h64v18H0z" />
-                <path [attr.fill]="colors['onDark']" d="M18 5h28v4H18z" />
-                <path [attr.fill]="colors['ornament']" d="M24 12h16v2H24zM22 24h10v2H22z" />
-                <path [attr.fill]="colors['heading']" d="M6 23h13v4H6z" />
-                <path [attr.fill]="colors['text']" d="M6 31h22v2H6zM6 36h18v2H6zM6 41h21v2H6z" />
-                <path [attr.fill]="colors['panel']" d="M3 48h58v29H3z" />
-                <path fill="#cbb9a8" d="M36 22h22v22H36zM6 51h22v23H6z" />
-                <path
-                  [attr.fill]="colors['onDark']"
-                  d="M33 53h16v4H33zM33 61h23v2H33zM33 66h19v2H33zM33 71h22v2H33z"
-                />
-              </svg>
-            }
-            <span class="design-name">{{ 'design.' + design.template + '.name' | t }}</span>
-            <span class="muted small">{{ 'design.' + design.template + '.text' | t }}</span>
-          </button>
-        }
-      </div>
+      }
+    </div>
 
-      @if (selected(); as design) {
+    <div
+      #body
+      class="design-body"
+      id="design-pane"
+      role="tabpanel"
+      [attr.aria-labelledby]="'design-tab-' + pane()"
+    >
+      @if (designsFailed()) {
+        <div class="notice notice-error" role="alert">
+          <span>{{ 'error.generic' | t }}</span>
+          <button type="button" class="btn btn-small" (click)="loadDesigns()">
+            {{ 'common.retry' | t }}
+          </button>
+        </div>
+      } @else if (!designs()) {
+        <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+      } @else if (pane() === 'templates') {
+        <div class="design-filters" role="group" [attr.aria-label]="'design.filterLabel' | t">
+          @for (f of filters; track f) {
+            <button type="button" [attr.aria-pressed]="filter() === f" (click)="filter.set(f)">
+              {{ 'design.filter.' + f | t }}
+            </button>
+          }
+        </div>
+        <div class="design-cards" role="group" [attr.aria-label]="'design.pane.templates' | t">
+          @for (look of shown(); track look?.template) {
+            @let own = choice()?.template === look?.template;
+            <button
+              type="button"
+              class="design-card"
+              [attr.aria-pressed]="own"
+              [disabled]="readOnly()"
+              (click)="pick(look)"
+            >
+              <adm-design-thumb
+                [design]="look"
+                [palette]="own ? choice()?.options?.['palette'] : undefined"
+              />
+              <span class="design-name">{{ nameOf(look) | t }}</span>
+              <span class="muted small">{{
+                'design.' + (look?.template ?? 'standard') + '.text' | t
+              }}</span>
+            </button>
+          }
+        </div>
+      } @else if (selected(); as design) {
         @for (option of design.options; track option.key) {
-          <fieldset class="plain-fieldset field">
+          <fieldset class="plain-fieldset">
             <legend class="field-label">{{ 'design.option.' + option.key | t }}</legend>
-            <div class="design-values">
+            <div class="design-cards">
               @for (value of option.values; track value) {
                 <button
                   type="button"
-                  class="design-value"
+                  class="design-card"
                   [attr.aria-pressed]="choice()?.options?.[option.key] === value"
                   [disabled]="readOnly()"
                   (click)="set(option.key, value)"
                 >
                   @if (option.key === 'palette') {
-                    @let colors = colorsOf(design, value);
-                    <span class="design-swatch" aria-hidden="true">
-                      <i [style.background-color]="colors['background']"></i>
-                      <i [style.background-color]="colors['panel'] ?? colors['heading']"></i>
-                      <i [style.background-color]="colors['ornament']"></i>
-                    </span>
+                    <adm-design-thumb [design]="design" [palette]="value" />
+                  } @else {
+                    <adm-option-picture [option]="option.key" [value]="value" />
                   }
-                  {{ 'design.' + design.template + '.' + option.key + '.' + value | t }}
+                  <span>{{
+                    'design.' + design.template + '.' + option.key + '.' + value | t
+                  }}</span>
                 </button>
               }
             </div>
           </fieldset>
         }
+      } @else {
+        <div class="design-nothing">
+          <p class="muted">{{ 'design.noStyle' | t }}</p>
+          <button type="button" class="btn btn-small" (click)="open('templates')">
+            {{ 'design.choose' | t }}
+          </button>
+        </div>
       }
-    } @else {
-      <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+    </div>
+
+    @if (selected() && pane() === 'templates') {
+      <button type="button" class="btn design-next" (click)="open('style')">
+        {{ 'design.customize' | t }}
+      </button>
+    } @else if (selected() && !readOnly()) {
+      <button type="button" class="btn design-next" [disabled]="!customized()" (click)="reset()">
+        {{ 'design.reset' | t }}
+      </button>
     }
   </section>
 
   <section class="card design-preview">
     <div class="preview-head">
-      <h2>{{ 'design.preview' | t }}</h2>
+      <h2 class="visually-hidden">{{ 'design.preview' | t }}</h2>
+      <div class="design-flip">
+        @if (!readOnly()) {
+          <button
+            type="button"
+            class="btn-icon"
+            [attr.aria-label]="'design.previous' | t"
+            [disabled]="!designs()"
+            (click)="flip(-1)"
+          >
+            <svg class="icon icon-directional" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14.5 6l-6 6 6 6" />
+            </svg>
+          </button>
+        }
+        <strong aria-live="polite">{{ nameOf(selected()) | t }}</strong>
+        @if (!readOnly()) {
+          <button
+            type="button"
+            class="btn-icon"
+            [attr.aria-label]="'design.next' | t"
+            [disabled]="!designs()"
+            (click)="flip(1)"
+          >
+            <svg class="icon icon-directional" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9.5 6l6 6-6 6" />
+            </svg>
+          </button>
+        }
+      </div>
       <div class="segmented" role="group" [attr.aria-label]="'design.sizeLabel' | t">
         @for (s of sizes; track s) {
           <button type="button" [attr.aria-pressed]="size() === s" (click)="size.set(s)">
@@ -174,16 +197,28 @@
   </section>
 </div>
 
-@if (!readOnly()) {
-  <div class="action-bar">
-    <p class="muted">{{ (changed() ? 'design.unsaved' : 'menu.publishHint') | t }}</p>
-    <button
-      type="button"
-      class="btn btn-primary"
-      (click)="saved.emit()"
-      [disabled]="busy() || !changed()"
-    >
-      {{ (busy() ? 'common.saving' : 'common.save') | t }}
-    </button>
+<div class="design-foot">
+  <div class="segmented design-views" role="group" [attr.aria-label]="'design.viewLabel' | t">
+    @for (v of views; track v) {
+      <button type="button" [attr.aria-pressed]="view() === v" (click)="view.set(v)">
+        {{ 'design.view.' + v | t }}
+      </button>
+    }
   </div>
-}
+  @if (!readOnly()) {
+    <p class="muted" role="status">{{ (changed() ? 'design.unsaved' : 'menu.publishHint') | t }}</p>
+    <div class="design-actions">
+      <button type="button" class="btn" (click)="undo()" [disabled]="busy() || !changed()">
+        {{ 'design.undo' | t }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="saved.emit()"
+        [disabled]="busy() || !changed()"
+      >
+        {{ (busy() ? 'common.saving' : 'common.save') | t }}
+      </button>
+    </div>
+  }
+</div>

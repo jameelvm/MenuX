@@ -1,7 +1,7 @@
 import ar from '../../../../public/i18n/ar.json';
 import en from '../../../../public/i18n/en.json';
 import { WEEKDAYS } from '../../core/menus';
-import { PREVIEW_SIZES } from './design-panel';
+import { DESIGN_FILTERS, DESIGN_PANES, DESIGN_VIEWS, PREVIEW_SIZES } from './design-panel';
 import { MENU_TABS } from './menu-editor';
 import { CHANGE_NOTICE_KEYS, NOTICE_KEYS } from './publish-panel';
 import {
@@ -62,6 +62,9 @@ const dynamicKeys = [
   ...Object.values(NOTICE_KEYS),
   ...Object.values(CHANGE_NOTICE_KEYS),
   ...Object.keys(PREVIEW_SIZES).map((s) => `design.size.${s}`),
+  ...DESIGN_PANES.map((p) => `design.pane.${p}`),
+  ...DESIGN_FILTERS.map((f) => `design.filter.${f}`),
+  ...DESIGN_VIEWS.map((v) => `design.view.${v}`),
   ...DESIGN_KEYS,
 ];
 
