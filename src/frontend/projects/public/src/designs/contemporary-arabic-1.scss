@@ -1,0 +1,391 @@
+/*
+ * Contemporary Arabic, version 1 (doc 13 §1l): a pointed arch with eight-pointed stars above the restaurant's name, the
+ * menu on a light panel that ends in the same arch, golden labels for the sections, no food photos. Loaded only for menus
+ * with this design (app/design.ts), after styles.scss.
+ *
+ * Released: published menus use this file. Correct mistakes only; a new look is `contemporary-arabic-2.scss`. The colours
+ * come from the published menu. Only logical properties, as in styles.scss. Text is set in the page's own font, which has
+ * the Arabic letters; only headings in Latin letters use a second one.
+ */
+@font-face {
+  font-family: 'Arabesque';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  size-adjust: 112%;
+}
+
+:root[data-design='contemporary-arabic'] {
+  background: var(--header);
+  color-scheme: light;
+  --ink: var(--header);
+  --shadow: none;
+  --gutter: 20px;
+  --page: 66rem;
+  --serif: 'Arabesque', Georgia, serif;
+
+  &[dir='rtl'] {
+    --serif: var(--sans);
+  }
+
+  body {
+    background: var(--header);
+  }
+
+  :is(h1, h2, h3, .bar-line p) {
+    font-weight: 600;
+  }
+
+  &[dir='rtl'] :is(h1, h2, h3, .bar-line p) {
+    font-weight: 500;
+  }
+
+  pub-root {
+    display: flow-root;
+    max-inline-size: var(--page);
+    margin-inline: auto;
+  }
+
+  /* ---- Restaurant, under the arch ---- */
+
+  .hero {
+    overflow: visible;
+    background: none;
+    color: var(--on-dark);
+  }
+
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 74px;
+    inset-inline: 0;
+    aspect-ratio: 800 / 150;
+    background: var(--ornament);
+    -webkit-mask: url('./arch.svg') center / 100% 100% no-repeat;
+    mask: url('./arch.svg') center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+
+  .hero-content {
+    gap: 10px;
+    min-block-size: 0;
+    padding-block-end: 0;
+    text-align: center;
+  }
+
+  .wordmark {
+    font-size: 1.0625rem;
+  }
+
+  .wordmark b {
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .language {
+    border-color: var(--ornament);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+
+  .identity {
+    display: block;
+    max-inline-size: none;
+    padding-block-start: 15%;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .identity h1 {
+    max-inline-size: 86%;
+    margin-inline: auto;
+    font-size: clamp(2rem, 8.8vw, 3.5rem);
+    line-height: 1.12;
+  }
+
+  &[dir='rtl'] .identity h1 {
+    font-size: clamp(1.75rem, 7.6vw, 3.125rem);
+    line-height: 1.3;
+  }
+
+  .location {
+    justify-content: center;
+  }
+
+  .identity::after {
+    content: '';
+    display: block;
+    inline-size: 190px;
+    block-size: 2px;
+    margin: 14px auto 0;
+    background: linear-gradient(to var(--end), transparent, var(--ornament), transparent);
+  }
+
+  .price-note {
+    justify-content: center;
+    margin: 10px var(--gutter) 0;
+    padding: 0;
+    background: none;
+    color: var(--on-dark);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  .price-note svg {
+    display: none;
+  }
+
+  .all-menus {
+    display: block;
+    margin: 8px auto 0;
+    color: var(--on-dark);
+  }
+
+  .hero :focus-visible,
+  .all-menus:focus-visible {
+    outline-color: var(--on-dark);
+  }
+
+  /* ---- The panel: every page of the app stands on it ---- */
+
+  .layout {
+    display: block;
+    margin: 0;
+  }
+
+  .side {
+    display: none;
+  }
+
+  main,
+  .layout main {
+    position: relative;
+    box-sizing: border-box;
+    max-inline-size: none;
+    margin: 20px 9px calc(18.75% + 14px);
+    padding: 30px var(--gutter) 26px;
+    border: 1.5px solid var(--ornament);
+    border-block-end: 0;
+    border-start-start-radius: 30px;
+    border-start-end-radius: 30px;
+    background: var(--background);
+  }
+
+  main::before,
+  main::after {
+    content: '';
+    position: absolute;
+    inset-block-start: calc(100% - 1px);
+    inset-inline: -1.5px;
+    aspect-ratio: 800 / 150;
+    transform: scaleY(-1);
+    pointer-events: none;
+  }
+
+  main::before {
+    background: var(--background);
+    -webkit-mask: url('./arch-fill.svg') center / 100% 100% no-repeat;
+    mask: url('./arch-fill.svg') center / 100% 100% no-repeat;
+  }
+
+  main::after {
+    background: var(--ornament);
+    -webkit-mask: url('./arch.svg') center / 100% 100% no-repeat;
+    mask: url('./arch.svg') center / 100% 100% no-repeat;
+  }
+
+  &[data-design-ornament='none'] {
+    .hero::before,
+    main::before,
+    main::after {
+      content: none;
+    }
+
+    .identity {
+      padding-block-start: 12px;
+    }
+
+    main,
+    .layout main {
+      margin-block-end: 20px;
+      padding-block-end: 48px;
+      border: 1.5px solid var(--ornament);
+      border-radius: 30px;
+    }
+  }
+
+  /* ---- Moving around ---- */
+
+  .bar {
+    display: block;
+    background: linear-gradient(var(--header) 52px, var(--background) 0);
+  }
+
+  .bar-line,
+  .chips {
+    max-inline-size: var(--page);
+    margin-inline: auto;
+  }
+
+  .chip {
+    border-radius: 10px;
+  }
+
+  .menu-head {
+    display: block;
+    text-align: center;
+  }
+
+  .menu-head h2 {
+    font-size: 1.625rem;
+  }
+
+  .hours {
+    justify-content: center;
+  }
+
+  .search {
+    max-inline-size: 28rem;
+    margin: 18px auto 0;
+    border-radius: 10px;
+    text-align: start;
+  }
+
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 4px;
+    overflow: visible;
+    margin: 0;
+    padding: 10px 0 0;
+  }
+
+  .tile {
+    display: block;
+    inline-size: auto;
+    min-inline-size: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: var(--brand-text);
+    font-weight: 400;
+  }
+
+  .tile bdi {
+    min-block-size: 44px;
+    padding: 0 10px;
+    text-decoration: underline;
+    text-decoration-color: var(--ornament);
+    text-underline-offset: 6px;
+  }
+
+  /* ---- Sections and dishes ---- */
+
+  .section {
+    padding-block-start: 38px;
+  }
+
+  .section-title {
+    justify-content: center;
+    margin-block-end: 20px;
+    font-size: 1.375rem;
+    line-height: 1.3;
+    text-align: center;
+  }
+
+  .section-title::after {
+    content: none;
+  }
+
+  .section-title bdi {
+    min-inline-size: 11rem;
+    padding: 8px 32px;
+    border: 1px solid transparent;
+    border-image: url('./arabic-label.svg') 19 22 / 19px 22px stretch;
+  }
+
+  .section-text {
+    text-align: center;
+  }
+
+  .dishes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .dish,
+  .section:nth-child(2) .dish:first-child {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* The price stands at the end of the name's line; everything else follows below, across the full width. */
+  .dish-text,
+  .dish-text:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-content: start;
+    align-items: baseline;
+    padding: 0;
+  }
+
+  .dish-text > * {
+    grid-column: 1 / -1;
+  }
+
+  .dish h4 {
+    grid-area: 1 / 1;
+    font-weight: 500;
+  }
+
+  .dish-text > .price {
+    grid-area: 1 / 2;
+    padding: 0;
+    color: var(--brand-text);
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+
+  .diet li {
+    border-radius: 999px;
+  }
+
+  .badge {
+    justify-self: start;
+  }
+
+  .button {
+    border-radius: 10px;
+  }
+
+  @media (max-width: 22.5rem) {
+    .language > svg:first-child {
+      display: none;
+    }
+  }
+
+  @media (min-width: 44rem) {
+    --gutter: 48px;
+
+    .identity {
+      padding-block-start: 14.5%;
+    }
+
+    main,
+    .layout main {
+      margin-inline: 24px;
+      padding-block-start: 38px;
+    }
+
+    .dishes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 52px;
+    }
+  }
+}

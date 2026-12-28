@@ -1,0 +1,409 @@
+/*
+ * Modern Minimal, version 1 (doc 13 §1l): white space, wide capitals, thin lines and two soft circles in the corners, no
+ * food photos. Loaded only for menus with this design (app/design.ts), after styles.scss.
+ *
+ * Released: published menus use this file. Correct mistakes only; a new look is `modern-minimal-2.scss`. The colours come
+ * from the published menu. Only logical properties, as in styles.scss. The page's own font, so nothing else to load.
+ */
+:root[data-design='modern-minimal'] {
+  color-scheme: light;
+  --ink: var(--brand);
+  --shadow: none;
+  --gutter: 22px;
+  --page: 66rem;
+  --serif: var(--sans);
+
+  :is(h1, h2, h3, .wordmark, .bar-line p) {
+    font-weight: 400;
+  }
+
+  /* Wide capitals; Arabic letters are joined, so they are never spaced. */
+  &:not([dir='rtl']) :is(.identity h1, .section-title) {
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  /* ---- Circles ---- */
+
+  pub-root {
+    position: relative;
+    overflow: clip;
+    min-block-size: 100vh;
+  }
+
+  pub-root::before,
+  pub-root::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    inline-size: 230px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--ornament);
+    pointer-events: none;
+  }
+
+  pub-root::before {
+    inset-block-start: -130px;
+    inset-inline-end: -100px;
+  }
+
+  pub-root::after {
+    inset-block-end: -140px;
+    inset-inline-start: -110px;
+  }
+
+  &[data-design-ornament='none'] pub-root::before,
+  &[data-design-ornament='none'] pub-root::after {
+    content: none;
+  }
+
+  /* ---- Restaurant ---- */
+
+  .hero {
+    overflow: visible;
+    background: none;
+    color: var(--brand-text);
+  }
+
+  .hero :focus-visible {
+    outline-color: var(--brand-text);
+  }
+
+  .hero-content {
+    gap: 26px;
+    min-block-size: 0;
+    max-inline-size: var(--page);
+    margin-inline: auto;
+    padding-block-end: 8px;
+    text-align: center;
+  }
+
+  .wordmark {
+    color: var(--muted);
+    font-size: 1rem;
+  }
+
+  .wordmark b {
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .language {
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .identity {
+    display: block;
+    max-inline-size: none;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .identity::before {
+    content: '';
+    display: block;
+    inline-size: 58px;
+    block-size: 44px;
+    margin: 0 auto 14px;
+    background: var(--brand-text);
+    -webkit-mask: url('./leaf-mark.svg') center / contain no-repeat;
+    mask: url('./leaf-mark.svg') center / contain no-repeat;
+  }
+
+  .identity h1 {
+    font-size: clamp(1.625rem, 7.4vw, 2.75rem);
+    line-height: 1.25;
+  }
+
+  .location {
+    justify-content: center;
+    color: var(--muted);
+  }
+
+  .price-note {
+    justify-content: center;
+    margin: 14px var(--gutter) 0;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  .price-note svg {
+    display: none;
+  }
+
+  .all-menus {
+    position: relative;
+    display: block;
+    margin: 10px auto 0;
+  }
+
+  /* ---- Moving around ---- */
+
+  .bar {
+    display: block;
+    background: linear-gradient(var(--brand) 52px, var(--background) 0);
+  }
+
+  .bar-line,
+  .chips {
+    max-inline-size: var(--page);
+    margin-inline: auto;
+  }
+
+  .chip {
+    border-radius: 0;
+  }
+
+  .layout {
+    position: relative;
+    z-index: 1;
+    display: block;
+    max-inline-size: var(--page);
+    margin: 0 auto;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .layout main {
+    border: 0;
+    padding: 34px var(--gutter) 150px;
+  }
+
+  .menu-head h2 {
+    font-size: 1.5rem;
+  }
+
+  .hours b {
+    border-radius: 0;
+  }
+
+  .search {
+    padding-inline: 2px;
+    border: 0;
+    border-block-end: 1px solid color-mix(in srgb, var(--text) 60%, transparent);
+    border-radius: 0;
+    background: none;
+  }
+
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 22px;
+    overflow: visible;
+    margin: 0;
+    padding: 14px 0 0;
+  }
+
+  .tile {
+    display: block;
+    inline-size: auto;
+    min-inline-size: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--brand-text);
+    font-weight: 400;
+  }
+
+  .tile bdi {
+    min-block-size: 44px;
+    padding: 0;
+  }
+
+  .tile:hover bdi {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
+
+  /* ---- Sections and dishes ---- */
+
+  .section {
+    padding-block-start: 44px;
+  }
+
+  .section-title {
+    display: block;
+    margin-block-end: 22px;
+    padding-block-end: 10px;
+    border-block-end: 1px solid var(--brand-text);
+    font-size: 1.375rem;
+  }
+
+  .section-title::after {
+    content: none;
+  }
+
+  .section-text {
+    margin-block: -8px 20px;
+  }
+
+  .dishes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+
+  .dish,
+  .section:nth-child(2) .dish:first-child {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* The price stands at the end of the name's line; everything else follows below, across the full width. */
+  .dish-text,
+  .dish-text:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 18px;
+    align-content: start;
+    align-items: baseline;
+    padding: 0;
+  }
+
+  .dish-text > * {
+    grid-column: 1 / -1;
+  }
+
+  .dish h4 {
+    grid-area: 1 / 1;
+    font-weight: 500;
+  }
+
+  .dish-text > .price {
+    grid-area: 1 / 2;
+    padding: 0;
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+
+  .price {
+    font-weight: 500;
+  }
+
+  /* Plain words with a line between them instead of labels in frames. */
+  .diet {
+    gap: 2px 0;
+  }
+
+  .diet li {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-size: 0.875rem;
+  }
+
+  .diet li + li {
+    margin-inline-start: 9px;
+    padding-inline-start: 9px;
+    border-inline-start: 1px solid currentColor;
+  }
+
+  .dish .allergens {
+    font-weight: 400;
+  }
+
+  .badge {
+    justify-self: start;
+    border-radius: 0;
+  }
+
+  .button {
+    border-radius: 0;
+  }
+
+  @media (max-width: 22.5rem) {
+    .language > svg:first-child {
+      display: none;
+    }
+  }
+
+  @media (min-width: 44rem) {
+    --gutter: 40px;
+
+    pub-root::before,
+    pub-root::after {
+      inline-size: 300px;
+    }
+
+    pub-root::before {
+      inset-block-start: -190px;
+      inset-inline-end: -110px;
+    }
+
+    pub-root::after {
+      inset-block-end: -180px;
+      inset-inline-start: -120px;
+    }
+
+    .hero-content {
+      gap: 10px;
+    }
+
+    .layout main {
+      padding-block-end: 210px;
+    }
+
+    .dishes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px 52px;
+    }
+  }
+
+  /* The section's name stands beside its dishes, under one line across the page. */
+  @media (min-width: 64rem) {
+    pub-root::before,
+    pub-root::after {
+      inline-size: 420px;
+    }
+
+    pub-root::before {
+      inset-block-start: -240px;
+      inset-inline-end: -150px;
+    }
+
+    pub-root::after {
+      inset-block-end: -250px;
+      inset-inline-start: -170px;
+    }
+
+    .section {
+      display: grid;
+      grid-template: 'title dishes' auto 'text dishes' 1fr / 13rem minmax(0, 1fr);
+      column-gap: 48px;
+      margin-block-start: 52px;
+      padding-block-start: 26px;
+      border-block-start: 1px solid var(--brand-text);
+    }
+
+    .section-title {
+      grid-area: title;
+      margin: 0 0 14px;
+      padding: 0;
+      border: 0;
+      font-size: 1.25rem;
+      line-height: 1.4;
+      scroll-margin-block-start: 150px;
+    }
+
+    .section-text {
+      grid-area: text;
+      margin: 0;
+    }
+
+    .dishes {
+      grid-area: dishes;
+    }
+  }
+}

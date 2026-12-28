@@ -142,6 +142,10 @@ const freshNone = designed(
   garden,
   withPhotos(() => false),
 );
+const minimal = designed(example('snapshot-design-modern-minimal.json').design);
+const rustic = designed(example('snapshot-design-rustic-vintage.json').design);
+const arabesque = designed(example('snapshot-design-contemporary-arabic.json').design);
+const dark = designed(example('snapshot-design-dark-elegance.json').design);
 const lunch = example('manifest.json'); // Mondays 11:00 to 15:00, New York
 
 const manifests = {
@@ -156,6 +160,14 @@ const manifests = {
   gardenDishes: { ...reference, menus: freshDishes.menus },
   gardenSome: { ...reference, menus: freshSome.menus },
   gardenNone: { ...reference, menus: freshNone.menus },
+  minimal: { ...reference, menus: minimal.menus },
+  minimalArabic: { ...reference, defaultLanguage: 'ar', menus: minimal.menus },
+  rustic: { ...reference, menus: rustic.menus },
+  rusticArabic: { ...reference, defaultLanguage: 'ar', menus: rustic.menus },
+  arch: { ...reference, menus: arabesque.menus },
+  archArabic: { ...reference, defaultLanguage: 'ar', menus: arabesque.menus },
+  dark: { ...reference, menus: dark.menus },
+  darkArabic: { ...reference, defaultLanguage: 'ar', menus: dark.menus },
   lunch,
   several: {
     ...lunch,
@@ -180,10 +192,19 @@ export const addresses = Object.fromEntries(
 /** Path → JSON content, or a status for a failing answer. */
 export const files = new Map([
   [`/${snapshotKey}`, snapshot],
-  ...[classic, dotted, unknown, fresh, freshDishes, freshSome, freshNone].map((d) => [
-    `/${d.key}`,
-    d.content,
-  ]),
+  ...[
+    classic,
+    dotted,
+    unknown,
+    fresh,
+    freshDishes,
+    freshSome,
+    freshNone,
+    minimal,
+    rustic,
+    arabesque,
+    dark,
+  ].map((d) => [`/${d.key}`, d.content]),
   [`/${lunch.menus[0].snapshotKey}`, example('snapshot.json')],
   [`/data/qr/${code('revoked')}.json`, { status: 'revoked' }],
   [`/data/qr/${code('broken')}.json`, 503],
@@ -213,6 +234,14 @@ export const previews = Object.fromEntries(
     'gardenArabic',
     'gardenDishes',
     'gardenSome',
+    'minimal',
+    'minimalArabic',
+    'rustic',
+    'rusticArabic',
+    'arch',
+    'archArabic',
+    'dark',
+    'darkArabic',
   ].map((name) => {
     const manifest = manifests[name];
     const { snapshotKey } = manifest.menus[0];

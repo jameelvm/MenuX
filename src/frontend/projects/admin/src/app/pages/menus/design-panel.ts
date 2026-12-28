@@ -38,7 +38,9 @@ const FRAME_TIMEOUT_MS = 15_000;
 
 /**
  * Design tab (FR-MENU-13, FR-MENU-08; doc 13 §1l): choose an approved design under Templates and its options under
- * Style, and see the draft in the real guest page beside it (on a phone: one or the other, with the buttons below). Only the choice is saved, by the editor around this panel; the preview stores nothing.
+ * Style, and see the draft in the real guest page beside it (on a phone:
+ * one or the other, with the buttons below). Only the choice is saved, by the editor around this panel; the preview
+ * stores nothing.
  */
 @Component({
   selector: 'adm-design-panel',
@@ -106,6 +108,7 @@ export class DesignPanel implements OnInit {
   private content: MenuPreview | null = null;
   private photos: Readonly<Record<string, string>> = {};
   private frameReady = false;
+  private topWanted = false;
   private timer?: ReturnType<typeof setTimeout>;
   /** Only the newest choice may change the preview. */
   private request = 0;
@@ -193,7 +196,27 @@ export class DesignPanel implements OnInit {
   protected set(option: string, value: string): void {
     const choice = this.choice();
     if (choice) {
+      if (option === 'ornament') {
+        this.showTop();
+      }
       this.choice.set({ ...choice, options: { ...choice.options, [option]: value } });
+    }
+  }
+
+  protected show(view: (typeof DESIGN_VIEWS)[number]): void {
+    this.view.set(view);
+    if (this.topWanted) {
+      // A hidden frame (phones) can't scroll: once it is on the page.
+      setTimeout(() => this.showTop());
+    }
+  }
+
+  /** The decoration stands at the top of the menu: further down, a choice would seem to change nothing. */
+  private showTop(): void {
+    const frame = this.frame()?.nativeElement;
+    this.topWanted = !frame?.offsetParent;
+    if (!this.topWanted) {
+      frame?.contentWindow?.scrollTo({ top: 0, behavior: 'instant' });
     }
   }
 

@@ -25,7 +25,10 @@ const GARDEN = {
   ...HERITAGE,
   template: 'garden-fresh',
   kind: 'visual',
-  options: [{ key: 'photos', values: ['section', 'dishes'] }],
+  options: [
+    { key: 'photos', values: ['section', 'dishes'] },
+    { key: 'ornament', values: ['leaves', 'none'] },
+  ],
 };
 
 @Component({
@@ -177,13 +180,13 @@ describe('DesignPanel', () => {
     await answer('classic-heritage', 'palette:olive,price:plain');
 
     await flip('Next template');
-    await answer('garden-fresh', 'photos:section');
+    await answer('garden-fresh', 'photos:section,ornament:leaves');
     expect(button('Small, beside each dish')).toBeDefined(); // the settings follow the template
     await flip('Next template');
     expect(choice()).toBeNull(); // round and round
     await answer('none', null);
     await flip('Previous template');
-    await answer('garden-fresh', 'photos:section');
+    await answer('garden-fresh', 'photos:section,ornament:leaves');
     await flip('Previous template');
     await answer('classic-heritage', 'palette:olive,price:plain');
 
@@ -195,6 +198,38 @@ describe('DesignPanel', () => {
     await settle();
     expect(choice()).toBeNull();
     await answer('none', null);
+  });
+
+  it('shows the top of the menu when its decoration changes, on a phone once the preview is open', async () => {
+    const scrollTo = vi.spyOn(frame().contentWindow!, 'scrollTo').mockImplementation(() => {});
+    let shown: Element | null = document.body;
+    Object.defineProperty(frame(), 'offsetParent', { get: () => shown });
+    await answer('none', null);
+    button('Garden Fresh').click();
+    await settle();
+    await answer('garden-fresh', 'photos:section,ornament:leaves');
+    button('Customize style').click();
+    await settle();
+    button('Small, beside each dish').click();
+    await settle();
+    await answer('garden-fresh', 'photos:dishes,ornament:leaves');
+    expect(scrollTo).not.toHaveBeenCalled(); // other settings leave the guest page where it is
+    button('None').click();
+    await settle();
+    await answer('garden-fresh', 'photos:dishes,ornament:none');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    shown = null;
+    button('Leaves').click();
+    await settle();
+    await answer('garden-fresh', 'photos:dishes,ornament:leaves');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    shown = document.body;
+    [...fixture.nativeElement.querySelectorAll('.design-foot button')]
+      .find((b: HTMLButtonElement) => b.textContent!.trim() === 'Preview')
+      .click();
+    await settle();
+    expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
   it('waits for the frame, and answers no other window or host', async () => {

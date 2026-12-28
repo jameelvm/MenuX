@@ -83,12 +83,12 @@ public sealed class GuestFileExamplesTests
         return new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             ["snapshot.json"] = snapshot,
-            ["snapshot-design.json"] = SnapshotBuilder.Build(
-                SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign("burgundy") },
-                SnapshotBuilderTests.ExampleItems(), SnapshotBuilderTests.ExampleImages()).Content!,
-            ["snapshot-design-garden-fresh.json"] = SnapshotBuilder.Build(
-                SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign("garden", "garden-fresh") },
-                SnapshotBuilderTests.ExampleItems(), SnapshotBuilderTests.ExampleImages()).Content!,
+            ["snapshot-design.json"] = Designed("burgundy", "classic-heritage"),
+            ["snapshot-design-garden-fresh.json"] = Designed("garden", "garden-fresh"),
+            ["snapshot-design-modern-minimal.json"] = Designed("sage", "modern-minimal"),
+            ["snapshot-design-rustic-vintage.json"] = Designed("brick", "rustic-vintage"),
+            ["snapshot-design-contemporary-arabic.json"] = Designed("teal", "contemporary-arabic"),
+            ["snapshot-design-dark-elegance.json"] = Designed("gold", "dark-elegance"),
             ["snapshot-price-conflict.json"] = WithPriceConflict(snapshot),
             ["manifest.json"] = ManifestDocument.Render(7, Chosen(), [Pointer(StoredSnapshot.Name(snapshot))]),
             ["manifest-minimal.json"] = ManifestDocument.Render(1, State(LocationPriceDisplay.None), [Pointer(name: null)]),
@@ -96,6 +96,10 @@ public sealed class GuestFileExamplesTests
             ["qr.json"] = PublicRouteStorage.QrContent(Tenant, code),
         };
     }
+
+    private static byte[] Designed(string palette, string template) => SnapshotBuilder.Build(
+        SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign(palette, template) },
+        SnapshotBuilderTests.ExampleItems(), SnapshotBuilderTests.ExampleImages()).Content!;
 
     /// <summary>What a version from before D7-8 can hold: a menu price on an item with sizes. Guests see the size prices.</summary>
     internal static byte[] WithPriceConflict(byte[] snapshot)

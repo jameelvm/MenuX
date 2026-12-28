@@ -200,7 +200,7 @@
 <div class="design-foot">
   <div class="segmented design-views" role="group" [attr.aria-label]="'design.viewLabel' | t">
     @for (v of views; track v) {
-      <button type="button" [attr.aria-pressed]="view() === v" (click)="view.set(v)">
+      <button type="button" [attr.aria-pressed]="view() === v" (click)="show(v)">
         {{ 'design.view.' + v | t }}
       </button>
     }

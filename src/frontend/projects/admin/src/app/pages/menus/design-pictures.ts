@@ -21,6 +21,84 @@ type Colors = Readonly<Record<string, string>>;
         />
         <path fill="#6b0a18" d="M28 54h24v3H28zM28 70h20v3H28zM84 54h22v3H84zM84 70h24v3H84z" />
         <path fill="#d0c6bd" d="M28 60h28v2H28zM28 76h26v2H28zM84 60h26v2H84zM84 76h22v2H84z" />
+      } @else if (design()!.template === 'modern-minimal') {
+        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
+        <path
+          [attr.fill]="c['ornament']"
+          d="M88 0h32v26A28 28 0 0 1 88 0zM0 60a24 24 0 0 1 26 24H0z"
+        />
+        <path
+          [attr.fill]="c['heading']"
+          d="M38 13h44v4H38zM50 21h20v2H50zM20 34h22v3H20zM20 41h80v1H20z"
+        />
+        <path
+          [attr.fill]="c['text']"
+          d="M20 48h22v3H20zM92 48h8v3h-8zM20 60h27v3H20zM92 60h8v3h-8zM36 72h20v3H36zM92 72h8v3h-8z"
+        />
+        <path [attr.fill]="c['line']" d="M20 54h40v2H20zM20 66h36v2H20z" />
+      } @else if (design()!.template === 'rustic-vintage') {
+        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
+        <path
+          fill="none"
+          [attr.stroke]="c['ornament']"
+          d="M0 13c18-9 34-7 50 0s46 6 70-4M8 22l26-6M34 23l12-7M60 23v-7M86 23l-12-7M112 22l-26-6M0 82c30-9 80-9 120 0"
+        />
+        <path
+          [attr.fill]="c['ornament']"
+          d="M62 8h16v8H62zM60 8l4-4h12l4 4zM52 16c-3-5-2-9 0-13 2 4 3 8 0 13zM90 15c-2-4-2-7 0-10 2 3 2 6 0 10z"
+        />
+        <path [attr.fill]="c['heading']" d="M36 27h48v5H36z" />
+        <path [attr.fill]="c['brand']" d="M12 38h30v7H12zM12 60h26v7H12z" />
+        <path [attr.fill]="c['ornament']" d="M46 41h62v1H46zM42 63h66v1H42z" />
+        <path
+          [attr.fill]="c['text']"
+          d="M12 49h26v3H12zM12 55h20v2H12zM12 71h24v3H12zM98 49h10v3H98zM98 71h10v3H98z"
+        />
+      } @else if (design()!.template === 'contemporary-arabic') {
+        <path [attr.fill]="c['header']" d="M0 0h120v84H0z" />
+        <path
+          fill="none"
+          [attr.stroke]="c['ornament']"
+          stroke-width=".7"
+          d="M4 0l8 8 8-8M0 4l8 8-8 8M12 8l8 8 8-8-8-8M100 0l8 8 8-8M120 4l-8 8 8 8M108 8l-8 8-8-8 8-8"
+        />
+        <path
+          [attr.fill]="c['header']"
+          [attr.stroke]="c['ornament']"
+          d="M0 24c2-6 8-6 14-7C34 15 50 16 60 4c10 12 26 11 46 13 6 1 12 1 14 7"
+        />
+        <path [attr.fill]="c['onDark']" d="M38 19h44v5H38z" />
+        <path
+          [attr.fill]="c['background']"
+          [attr.stroke]="c['ornament']"
+          d="M5 37q0-7 7-7h96q7 0 7 7v33c-2 6-8 5-12 6-20 2-34 0-43 7-9-7-23-5-43-7-4-1-10 0-12-6z"
+        />
+        <path fill="none" [attr.stroke]="c['ornament']" d="M42 35h36l4 4-4 4H42l-4-4z" />
+        <path [attr.fill]="c['heading']" d="M48 37.5h24v3H48z" />
+        <path
+          [attr.fill]="c['text']"
+          d="M14 49h26v3H14zM14 57h20v3H14zM14 65h24v3H14zM98 49h8v3h-8zM98 57h8v3h-8zM98 65h8v3h-8z"
+        />
+      } @else if (design()!.template === 'dark-elegance') {
+        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
+        <path
+          fill="none"
+          [attr.stroke]="c['ornament']"
+          d="M4.5 12q7 0 7-7h97q0 7 7 7v60q-7 0-7 7h-97q0-7-7-7z"
+        />
+        <path
+          [attr.fill]="c['ornament']"
+          d="M60 9c2 3 2 5 0 8-2-3-2-5 0-8zM54 12c3 1 4 2 5 5-3 0-5-2-5-5zM66 12c-3 1-4 2-5 5 3 0 5-2 5-5zM16 37h26v1H16zM78 37h26v1H78z"
+        />
+        <path [attr.fill]="c['heading']" d="M36 22h48v5H36zM48 35h24v4H48z" />
+        <path
+          [attr.fill]="c['text']"
+          d="M16 46h26v3H16zM16 56h20v3H16zM16 66h24v3H16zM66 46h20v3H66zM66 56h24v3H66zM66 66h16v3H66z"
+        />
+        <path
+          [attr.fill]="c['heading']"
+          d="M48 46h7v3h-7zM48 56h7v3h-7zM48 66h7v3h-7zM97 46h7v3h-7zM97 56h7v3h-7zM97 66h7v3h-7z"
+        />
       } @else if (design()!.kind === 'classic') {
         <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
         <path fill="none" stroke="#a8874f" d="M4.5 4.5h111v75h-111zM7.5 7.5h105v69h-105z" />
@@ -117,6 +195,47 @@ export class DesignThumb {
               d="M50 20h42M42 38h50"
             />
           }
+          @case ('ornament.circles') {
+            <path fill="#a9ba9f" d="M86 0h34v26A30 30 0 0 1 86 0zM0 30a27 27 0 0 1 29 26H0z" />
+            <path fill="#4b4f49" d="M36 20h48v6H36zM46 34h28v3H46z" />
+          }
+          @case ('ornament.countryside') {
+            <path
+              fill="none"
+              stroke="#8a6242"
+              d="M0 17c20-9 36-7 52 0s44 6 68-5M8 26l28-6M36 27l11-7M60 27v-7M84 27l-11-7M112 26l-28-6"
+            />
+            <path
+              fill="#8a6242"
+              d="M62 11h18v9H62zM60 11l4-5h14l4 5zM51 20c-3-6-2-11 0-16 2 5 3 10 0 16zM92 18c-2-4-2-8 0-12 2 4 2 8 0 12z"
+            />
+            <path fill="#4b4f49" d="M36 33h48v6H36zM46 45h28v3H46z" />
+          }
+          @case ('ornament.arch') {
+            <path fill="#0d3f45" d="M0 0h120v56H0z" />
+            <path
+              fill="none"
+              stroke="#b78a49"
+              d="M4 0l9 9 9-9M0 4l9 9-9 9M13 9l9 9 9-9-9-9M98 0l9 9 9-9M120 4l-9 9 9 9M107 9l-9 9-9-9 9-9"
+            />
+            <path
+              fill="#0d3f45"
+              stroke="#b78a49"
+              stroke-width="1.5"
+              d="M0 30c2-7 8-7 14-8C34 19 50 20 60 5c10 15 26 14 46 17 6 1 12 1 14 8"
+            />
+            <path fill="#f8f0dc" d="M36 31h48v6H36zM46 44h28v3H46z" />
+          }
+          @case ('ornament.frame') {
+            <path fill="#0f0e0d" d="M0 0h120v56H0z" />
+            <path
+              fill="none"
+              stroke="#c79a4b"
+              d="M4.5 13q9 0 9-9h93q0 9 9 9v30q-9 0-9 9h-93q0-9-9-9zM8.5 16q8 0 8-8h87q0 8 8 8v24q-8 0-8 8h-87q0-8-8-8z"
+            />
+            <path fill="#e0b96f" d="M36 21h48v6H36z" />
+            <path fill="#f4ede0" d="M46 34h28v3H46z" />
+          }
           @case ('ornament.none') {
             <path fill="#4b4f49" d="M36 20h48v6H36zM46 34h28v3H46z" />
           }
@@ -154,4 +273,8 @@ const OPTION_PICTURES = [
   'ornament.none',
   'ornament.olive',
   'ornament.leaves',
+  'ornament.circles',
+  'ornament.countryside',
+  'ornament.arch',
+  'ornament.frame',
 ];
