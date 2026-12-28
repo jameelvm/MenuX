@@ -1,0 +1,509 @@
+/*
+ * Modern Bistro, version 1 (doc 13 §1l): a striped awning over a large photo, the restaurant's name on a sign, round
+ * section buttons and the dishes as photo cards. Loaded only for menus with this design (app/design.ts), after styles.scss.
+ *
+ * Released: published menus use this file. Correct mistakes only; a new look is `modern-bistro-2.scss`. The colours come
+ * from the published menu. Only logical properties, as in styles.scss.
+ */
+@font-face {
+  font-family: 'Bistro';
+  src: url('@fontsource/noto-serif/files/noto-serif-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root[data-design='modern-bistro'] {
+  color-scheme: light;
+  --ink: var(--header);
+  --shadow: none;
+  --gutter: 18px;
+  --page: 74rem;
+  --awning: 46px;
+  --serif: 'Bistro', Georgia, serif;
+
+  /* Readex Pro has the Arabic letters; a second font for the headings would only cost time. */
+  &[dir='rtl'] {
+    --serif: var(--sans);
+  }
+
+  &[data-design-ornament='none'] {
+    --awning: 0px;
+  }
+
+  :is(h1, h2, h3, .wordmark, .bar-line p) {
+    font-weight: 500;
+  }
+
+  /* ---- Awning, photo and sign ---- */
+
+  .hero {
+    background: none;
+    color: var(--on-dark);
+  }
+
+  /* Every stripe ends in a half circle. */
+  .hero::after {
+    --stripe: 26px;
+
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 3;
+    block-size: var(--awning);
+    background: repeating-linear-gradient(
+      90deg,
+      var(--header) 0 var(--stripe),
+      var(--surface) var(--stripe) calc(2 * var(--stripe))
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--stripe) / 2) no-repeat,
+      radial-gradient(circle at 50% 0, #000 calc(var(--stripe) / 2 - 0.5px), transparent 50%) 0
+        100% / var(--stripe) calc(var(--stripe) / 2) repeat-x;
+    mask:
+      linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--stripe) / 2) no-repeat,
+      radial-gradient(circle at 50% 0, #000 calc(var(--stripe) / 2 - 0.5px), transparent 50%) 0
+        100% / var(--stripe) calc(var(--stripe) / 2) repeat-x;
+    pointer-events: none;
+  }
+
+  &[data-design-ornament='none'] .hero::after {
+    content: none;
+  }
+
+  /* The sign hangs over the lower edge of the photo. */
+  .cover,
+  .hero:has(.cover)::before {
+    inset: 0;
+    inline-size: 100%;
+    block-size: calc(100% - 48px);
+  }
+
+  .cover {
+    background: var(--panel);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  /* Dark enough behind the word at the top, whatever the photo shows. */
+  .hero:has(.cover)::before {
+    background: linear-gradient(rgb(0 0 0 / 66%) 100px, transparent 190px);
+  }
+
+  .hero-content {
+    justify-content: flex-start;
+    gap: 22px;
+    min-block-size: 0;
+    max-inline-size: var(--page);
+    margin-inline: auto;
+    padding-block: calc(var(--awning) + 14px) 0;
+  }
+
+  .hero:has(.cover) .hero-content {
+    justify-content: space-between;
+    min-block-size: 450px;
+  }
+
+  .hero:not(:has(.cover)) .wordmark {
+    color: var(--brand-text);
+  }
+
+  .wordmark {
+    font-size: 1.125rem;
+  }
+
+  .wordmark b {
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .language {
+    border-color: var(--line);
+    background: var(--background);
+    color: var(--text);
+  }
+
+  .identity {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 40rem;
+    margin-inline: auto;
+    padding: 24px 22px 22px;
+    border-radius: 6px;
+    outline: 1px solid var(--ornament);
+    outline-offset: -8px;
+    background: var(--header);
+    text-align: center;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .identity h1 {
+    font-size: clamp(1.75rem, 7.8vw, 2.875rem);
+    line-height: 1.18;
+  }
+
+  .location {
+    justify-content: center;
+    margin-block-start: 6px;
+  }
+
+  .price-note {
+    justify-content: center;
+    margin: 14px var(--gutter) 0;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  .price-note svg {
+    display: none;
+  }
+
+  .all-menus {
+    display: block;
+    margin: 8px auto 0;
+  }
+
+  /* ---- Moving around ---- */
+
+  .bar {
+    display: block;
+    background: linear-gradient(var(--header) 52px, var(--background) 0);
+  }
+
+  .bar-line,
+  .chips {
+    max-inline-size: var(--page);
+    margin-inline: auto;
+  }
+
+  .layout {
+    display: block;
+    max-inline-size: var(--page);
+    margin: 0 auto;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .layout main {
+    border: 0;
+    padding: 24px var(--gutter) 56px;
+  }
+
+  .search {
+    border-radius: 6px;
+  }
+
+  .tiles {
+    display: flex;
+    gap: 14px;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 20px var(--gutter) 8px;
+  }
+
+  .tile {
+    align-items: center;
+    inline-size: 80px;
+    overflow: visible;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+
+  .tile img,
+  .tile:not(:has(img))::before {
+    content: '';
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 72px;
+    block-size: 72px;
+    aspect-ratio: 1;
+    padding: 3px;
+    border: 1.5px solid var(--ornament);
+    border-radius: 50%;
+    background: var(--note);
+  }
+
+  .tile bdi {
+    place-items: start center;
+    min-block-size: 0;
+    padding: 7px 0 0;
+  }
+
+  .no-photos {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .no-photos .tile {
+    inline-size: auto;
+    min-inline-size: 0;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 1rem;
+  }
+
+  .no-photos .tile::before {
+    content: none;
+  }
+
+  .no-photos .tile bdi {
+    place-items: center;
+    min-block-size: 44px;
+    padding: 0 16px;
+  }
+
+  /* ---- Sections ---- */
+
+  .section {
+    padding-block-start: 34px;
+  }
+
+  .section-title {
+    display: block;
+    font-size: 1.75rem;
+  }
+
+  .section-title::after {
+    display: block;
+    inline-size: 46px;
+    block-size: 3px;
+    margin-block-start: 6px;
+    background: var(--ornament);
+  }
+
+  .section-text {
+    margin-block-start: 0;
+  }
+
+  /* ---- Dishes: cards in the owner's order; one without a photo is a plain card, not an empty picture ---- */
+
+  .dishes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .dish,
+  .section:nth-child(2) .dish:first-child:has(.photo) {
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--header) 18%, transparent);
+  }
+
+  .dish:not(:has(.photo)) {
+    background: var(--note);
+    box-shadow: none;
+  }
+
+  .dish-text,
+  .dish-text:only-child {
+    padding: 12px 13px 14px;
+  }
+
+  /* Name, price, then everything else. */
+  .dish h4 {
+    order: -2;
+    font-weight: 500;
+  }
+
+  .dish-text > .price {
+    order: -1;
+    padding: 1px 0 2px;
+    color: var(--brand-text);
+    font-size: 1.0625rem;
+  }
+
+  .rows li {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+
+  .diet {
+    gap: 0 8px;
+  }
+
+  .diet li {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-size: 0.875rem;
+  }
+
+  &:not([data-design-photos='small']) {
+    .dish,
+    .section:nth-child(2) .dish:first-child:has(.photo) {
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .photo,
+    .section:nth-child(2) .dish:first-child .photo {
+      align-self: stretch;
+      inline-size: 100%;
+      max-inline-size: none;
+      aspect-ratio: 4 / 3;
+      border-radius: 0;
+    }
+
+    .dish:first-child .photo,
+    .section:nth-child(2) .dish:first-child .photo {
+      aspect-ratio: 16 / 10;
+    }
+
+    .dish:first-child:has(.photo) h4 {
+      font-size: 1.25rem;
+    }
+
+    /* Narrower phones, or larger letters: one card per row. */
+    @media (min-width: 22.5rem) {
+      .dishes:has(.photo) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .dish:first-child:has(.photo) {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
+  &[data-design-photos='small'] {
+    .dish,
+    .section:nth-child(2) .dish:first-child:has(.photo) {
+      flex-direction: row;
+      gap: 0;
+    }
+
+    .photo,
+    .section:nth-child(2) .dish:first-child .photo {
+      align-self: stretch;
+      inline-size: 112px;
+      block-size: auto;
+      min-block-size: 112px;
+      aspect-ratio: auto;
+      border-radius: 0;
+      /* Its own height never makes the card taller than the text. */
+      contain: size;
+    }
+  }
+
+  .button {
+    border-radius: 6px;
+  }
+
+  @media (max-width: 22.5rem) {
+    .language > svg:first-child {
+      display: none;
+    }
+  }
+
+  @media (min-width: 44rem) {
+    --gutter: 32px;
+
+    &:not([data-design-ornament='none']) {
+      --awning: 58px;
+    }
+
+    .hero:has(.cover) .hero-content {
+      min-block-size: 500px;
+    }
+
+    .identity {
+      padding-block: 32px 28px;
+    }
+
+    .tiles {
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 16px 26px;
+      overflow: visible;
+    }
+
+    .tile {
+      inline-size: 100px;
+      font-size: 0.9375rem;
+    }
+
+    .tile img,
+    .tile:not(:has(img))::before {
+      inline-size: 88px;
+      block-size: 88px;
+    }
+
+    .section {
+      padding-block-start: 46px;
+    }
+
+    .section-title {
+      font-size: 2.125rem;
+    }
+
+    .dishes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    /* Tablet: the first dish across the page, with a wide photo. */
+    &:not([data-design-photos='small']) {
+      .dishes:has(.photo) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .dish:first-child .photo,
+      .section:nth-child(2) .dish:first-child .photo {
+        aspect-ratio: 2 / 1;
+      }
+
+      .dish:first-child:has(.photo) .dish-text {
+        padding: 16px 18px 18px;
+      }
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .hero:has(.cover) .hero-content {
+      min-block-size: 540px;
+    }
+
+    .dishes {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    &:not([data-design-photos='small']) .dishes:has(.photo) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /* Computer: it takes two columns and two rows; its photo fills what the text leaves. */
+  @media (min-width: 75rem) {
+    &:not([data-design-photos='small']) {
+      .dish:first-child:has(.photo) {
+        grid-column: span 2;
+        grid-row: span 2;
+      }
+
+      .dish:first-child:has(.photo) .photo,
+      .section:nth-child(2) .dish:first-child:has(.photo) .photo {
+        flex: 1 1 300px;
+        min-block-size: 0;
+        block-size: 0;
+        aspect-ratio: auto;
+      }
+
+      .dish:first-child:has(.photo) .dish-text {
+        flex: none;
+      }
+    }
+  }
+}

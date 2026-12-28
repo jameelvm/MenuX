@@ -30,8 +30,15 @@ const COLORS: Readonly<Record<string, string>> = {
   onDark: '--on-dark',
 };
 
-/** Where food photos stand: `all` is the standard look (header, section buttons and dishes). */
-export type Photos = 'all' | 'section' | 'dishes' | 'none';
+/**
+ * Where food photos stand: `all` is the standard look (header, section buttons and small ones at the dishes), `cards` the
+ * same with large ones at the dishes. `mixed` has one in the header, and its sections take turns: one large photo for the
+ * section, then one at each dish; `beside` has one in the header and one at each dish.
+ */
+export type Photos = 'all' | 'cards' | 'mixed' | 'beside' | 'section' | 'dishes' | 'none';
+
+/** What a design may offer as its option `photos`. */
+const CHOICES: readonly string[] = ['cards', 'mixed', 'beside', 'section', 'dishes'];
 
 /** The menu is shown in the standard look when the stylesheet takes longer than this. */
 const TIMEOUT_MS = 4_000;
@@ -55,8 +62,13 @@ export class Look {
       return 'none';
     }
     const chosen = design?.options['photos'];
-    return chosen === 'section' || chosen === 'dishes' ? chosen : 'all';
+    return chosen && CHOICES.includes(chosen) ? (chosen as Photos) : 'all';
   });
+  /** Photos also on the section buttons. */
+  readonly photosOnButtons = computed(() => this.photos() === 'all' || this.photos() === 'cards');
+  readonly photoInHeader = computed(
+    () => this.photosOnButtons() || this.photos() === 'mixed' || this.photos() === 'beside',
+  );
 
   async use(design: Design | null | undefined): Promise<void> {
     this.wanted = design ?? null;

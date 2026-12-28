@@ -1,0 +1,603 @@
+/*
+ * Rustic Bistro, version 1 (doc 13 §1l): cream paper, italic headings with a leaf-and-line divider, and sections that take
+ * turns: a dark red or olive panel with one large photo, then a wide section with a photo at every dish. Loaded only for
+ * menus with this design (app/design.ts), after styles.scss.
+ *
+ * Released: published menus use this file. Correct mistakes only; a new look is `rustic-bistro-2.scss`. The colours come
+ * from the published menu. Only logical properties, as in styles.scss.
+ */
+@font-face {
+  font-family: 'Trattoria';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 112%;
+}
+@font-face {
+  font-family: 'Trattoria';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  size-adjust: 112%;
+}
+@font-face {
+  font-family: 'Trattoria';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-600-italic.woff2') format('woff2');
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 112%;
+}
+
+:root[data-design='rustic-bistro'] {
+  color-scheme: light;
+  --ink: var(--header);
+  --shadow: none;
+  --gutter: 18px;
+  --page: 78rem;
+
+  /* In Arabic everything is Readex Pro, upright: Arabic has no italics. */
+  &:not([dir='rtl']) {
+    --sans: 'Trattoria', Georgia, serif;
+    --serif: 'Trattoria', Georgia, serif;
+
+    :is(h1, h2, h3) {
+      font-style: italic;
+    }
+  }
+
+  &[dir='rtl'] {
+    --serif: var(--sans);
+  }
+
+  :is(h1, h2, h3, h4, .wordmark, .bar-line p) {
+    font-weight: 600;
+  }
+
+  /* ---- Restaurant: the photo fades into the paper ---- */
+
+  .hero {
+    background: none;
+    color: var(--text);
+  }
+
+  .hero :focus-visible {
+    outline-color: var(--brand-text);
+  }
+
+  .hero:has(.cover)::before {
+    content: none;
+  }
+
+  .cover {
+    block-size: 270px;
+    -webkit-mask-image: linear-gradient(#000 62%, transparent);
+    mask-image: linear-gradient(#000 62%, transparent);
+  }
+
+  .hero-content {
+    justify-content: flex-start;
+    gap: 34px;
+    min-block-size: 0;
+    max-inline-size: var(--page);
+    margin-inline: auto;
+    padding-block-end: 0;
+  }
+
+  .hero:has(.cover) .hero-content {
+    gap: 188px;
+  }
+
+  .hero::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset-block-end: -14px;
+    inset-inline-end: -40px;
+    inline-size: 112px;
+    aspect-ratio: 214 / 196;
+    background: var(--ornament);
+    -webkit-mask: url('./olive-branch.svg') center / contain no-repeat;
+    mask: url('./olive-branch.svg') center / contain no-repeat;
+    opacity: 0.45;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+
+  &[dir='rtl'] .hero::after {
+    transform: none;
+  }
+
+  &[data-design-ornament='none'] .hero::after {
+    content: none;
+  }
+
+  /* On its own label: readable on any photo. */
+  .wordmark {
+    padding: 3px 12px;
+    border-radius: 6px;
+    background: var(--header);
+    color: var(--on-dark);
+    font-size: 1.0625rem;
+  }
+
+  .wordmark b {
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .language {
+    border-color: var(--line);
+    background: var(--background);
+  }
+
+  .identity {
+    display: block;
+    max-inline-size: none;
+    text-align: center;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .identity h1 {
+    color: var(--brand-text);
+    font-size: clamp(2.125rem, 10vw, 4rem);
+    line-height: 1.08;
+  }
+
+  .location {
+    justify-content: center;
+    margin-block-start: 10px;
+  }
+
+  .price-note {
+    justify-content: center;
+    margin: 12px var(--gutter) 0;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  .price-note svg {
+    display: none;
+  }
+
+  .all-menus {
+    display: block;
+    margin: 8px auto 0;
+  }
+
+  /* ---- Moving around ---- */
+
+  .bar {
+    display: block;
+    background: linear-gradient(var(--header) 52px, var(--background) 0);
+  }
+
+  .bar-line,
+  .chips {
+    max-inline-size: var(--page);
+    margin-inline: auto;
+  }
+
+  .layout {
+    display: block;
+    max-inline-size: var(--page);
+    margin: 0 auto;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .layout main {
+    border: 0;
+    padding: 22px var(--gutter) 56px;
+  }
+
+  .search {
+    border-radius: 8px;
+  }
+
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    overflow: visible;
+    margin: 0;
+    padding: 16px 0 0;
+  }
+
+  .tile {
+    inline-size: auto;
+    min-inline-size: 0;
+    border-radius: 8px;
+    color: var(--brand-text);
+  }
+
+  .tile bdi {
+    min-block-size: 44px;
+    padding: 0 14px;
+  }
+
+  /* ---- Sections ---- */
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    margin-block-start: 28px;
+    padding: 0;
+  }
+
+  .section:nth-of-type(odd) {
+    --background: var(--header);
+    --text: var(--on-dark);
+    --muted: var(--on-dark);
+    --extra: var(--on-dark);
+    --brand-text: var(--on-dark);
+    --line: color-mix(in srgb, var(--on-dark) 26%, transparent);
+
+    margin-inline: calc(var(--gutter) / -2);
+    padding: 24px 20px;
+    background: var(--background);
+    color: var(--text);
+    /* Corners cut inwards, like an old menu card. */
+    -webkit-mask:
+      radial-gradient(circle at 0 0, transparent 13px, #000 13.5px) 0 0 / 51% 51% no-repeat,
+      radial-gradient(circle at 100% 0, transparent 13px, #000 13.5px) 100% 0 / 51% 51% no-repeat,
+      radial-gradient(circle at 0 100%, transparent 13px, #000 13.5px) 0 100% / 51% 51% no-repeat,
+      radial-gradient(circle at 100% 100%, transparent 13px, #000 13.5px) 100% 100% / 51% 51%
+        no-repeat;
+    mask:
+      radial-gradient(circle at 0 0, transparent 13px, #000 13.5px) 0 0 / 51% 51% no-repeat,
+      radial-gradient(circle at 100% 0, transparent 13px, #000 13.5px) 100% 0 / 51% 51% no-repeat,
+      radial-gradient(circle at 0 100%, transparent 13px, #000 13.5px) 0 100% / 51% 51% no-repeat,
+      radial-gradient(circle at 100% 100%, transparent 13px, #000 13.5px) 100% 100% / 51% 51%
+        no-repeat;
+  }
+
+  .section:nth-of-type(4n + 3) {
+    --background: var(--panel);
+  }
+
+  .section-title {
+    gap: 14px;
+    margin-block-end: 8px;
+    font-size: 2.125rem;
+    line-height: 1.1;
+  }
+
+  /* A line with a leaf fills what the title leaves; under the title in a panel. */
+  .section-title::after {
+    content: '';
+    flex: 1 1 60px;
+    block-size: 24px;
+    background: var(--ornament);
+    -webkit-mask:
+      url('./leaf-line.svg') 0 50% / 60px 24px no-repeat,
+      linear-gradient(#000 0 0) 100% 50% / calc(100% - 59px) 1px no-repeat;
+    mask:
+      url('./leaf-line.svg') 0 50% / 60px 24px no-repeat,
+      linear-gradient(#000 0 0) 100% 50% / calc(100% - 59px) 1px no-repeat;
+  }
+
+  &[data-design-ornament='none'] .section-title::after {
+    -webkit-mask: linear-gradient(#000 0 0) 0 50% / 100% 1px no-repeat;
+    mask: linear-gradient(#000 0 0) 0 50% / 100% 1px no-repeat;
+  }
+
+  &[dir='rtl'] .section-title::after {
+    transform: scaleX(-1);
+  }
+
+  .section:nth-of-type(odd) .section-title {
+    display: block;
+  }
+
+  .section:nth-of-type(odd) .section-title::after {
+    display: block;
+    inline-size: min(100%, 230px);
+    margin-block-start: 2px;
+  }
+
+  .section-text {
+    margin-block: 0 6px;
+  }
+
+  /* The panel's photo reaches its edges, below the dishes; the label says which dish it is. */
+  .section-photo {
+    position: relative;
+    order: 1;
+    margin: 16px -20px -24px;
+  }
+
+  .section-photo img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+  }
+
+  .section-photo figcaption {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0;
+    inline-size: fit-content;
+    max-inline-size: 80%;
+    margin-inline: auto;
+    padding: 5px 16px 4px;
+    border-start-start-radius: 8px;
+    border-start-end-radius: 8px;
+    background: var(--background);
+    font-size: 0.9375rem;
+  }
+
+  /* ---- Dishes ---- */
+
+  .dishes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .dish,
+  .section:nth-child(2) .dish:first-child:has(.photo) {
+    flex-direction: row;
+    gap: 16px;
+    padding: 14px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .dish + .dish {
+    border-block-start: 1px solid var(--line);
+  }
+
+  .photo,
+  .section:nth-child(2) .dish:first-child .photo {
+    inline-size: 124px;
+    max-inline-size: none;
+    aspect-ratio: 1;
+    border-radius: 10px;
+  }
+
+  &[data-design-photos='beside'] .photo,
+  &[data-design-photos='beside'] .section:nth-child(2) .dish:first-child .photo {
+    inline-size: 84px;
+  }
+
+  /* The price stands at the end of the name's line; everything else follows below, across the full width. */
+  .dish-text,
+  .dish-text:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-content: start;
+    align-items: baseline;
+    padding: 0;
+  }
+
+  .dish-text > * {
+    grid-column: 1 / -1;
+  }
+
+  .dish h4 {
+    grid-area: 1 / 1;
+    font-size: 1.1875rem;
+  }
+
+  .dish-text > .price {
+    grid-area: 1 / 2;
+    padding: 0;
+    font-size: 1.125rem;
+  }
+
+  .diet {
+    gap: 0 10px;
+  }
+
+  .diet li {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .dish .allergens {
+    font-weight: 400;
+  }
+
+  .badge {
+    justify-self: start;
+  }
+
+  .button {
+    border-radius: 8px;
+  }
+
+  @media (max-width: 22.5rem) {
+    .language > svg:first-child {
+      display: none;
+    }
+
+    .photo,
+    .section:nth-child(2) .dish:first-child .photo {
+      inline-size: 88px;
+    }
+  }
+
+  /* ---- Tablet: photo at the start of the header; a panel has two columns above a wide photo ---- */
+
+  @media (min-width: 44rem) {
+    --gutter: 32px;
+
+    .cover {
+      inset-inline: 0 auto;
+      inline-size: 56%;
+      block-size: 100%;
+      -webkit-mask-image: linear-gradient(to var(--end), #000 52%, transparent);
+      mask-image: linear-gradient(to var(--end), #000 52%, transparent);
+    }
+
+    .hero-content {
+      gap: 26px;
+      padding-block-end: 46px;
+    }
+
+    .hero:has(.cover) .hero-content {
+      gap: 46px;
+      min-block-size: 330px;
+    }
+
+    .hero:has(.cover) .identity {
+      inline-size: 50%;
+      margin-inline-start: auto;
+    }
+
+    .hero::after {
+      inset-block-end: -36px;
+      inline-size: 170px;
+    }
+
+    .identity h1 {
+      font-size: clamp(2.5rem, 5.6vw, 4.25rem);
+    }
+
+    .section {
+      margin-block-start: 34px;
+    }
+
+    .section:nth-of-type(odd) {
+      margin-inline: 0;
+      padding: 30px 32px;
+    }
+
+    .section-title {
+      font-size: 2.5rem;
+    }
+
+    .section-photo {
+      margin: 22px -32px -30px;
+    }
+
+    .section-photo img {
+      aspect-ratio: 5 / 2;
+    }
+
+    .photo,
+    .section:nth-child(2) .dish:first-child .photo {
+      inline-size: 232px;
+      aspect-ratio: 16 / 10;
+    }
+
+    &[data-design-photos='beside'] .photo,
+    &[data-design-photos='beside'] .section:nth-child(2) .dish:first-child .photo {
+      inline-size: 124px;
+    }
+
+    .dish,
+    .section:nth-child(2) .dish:first-child:has(.photo) {
+      gap: 24px;
+    }
+
+    .section:not(:has(.photo)) .dishes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 44px;
+    }
+
+    .section:not(:has(.photo)) .dish:nth-child(2) {
+      border: 0;
+    }
+  }
+
+  /* ---- Computer: like the printed card, a narrow panel next to a wide section ---- */
+
+  @media (min-width: 68rem) {
+    .hero:has(.cover) .hero-content {
+      min-block-size: 390px;
+    }
+
+    .section-title {
+      scroll-margin-block-start: 132px;
+    }
+
+    .layout main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+      gap: 34px 40px;
+    }
+
+    /* A menu without any photo has no use for the pairs: every section across the page. */
+    .layout main > :not(.section),
+    .layout main:not(:has(.photo, .section-photo)) .section,
+    .section:nth-of-type(odd):last-of-type {
+      grid-column: 1 / -1;
+    }
+
+    .section {
+      margin: 0;
+    }
+
+    .section:nth-of-type(odd) {
+      padding: 30px 28px;
+    }
+
+    .section:nth-of-type(odd) .dish,
+    .section:nth-child(2) .dish:first-child:has(.photo) {
+      gap: 16px;
+    }
+
+    &[data-design-photos='beside'] .section:nth-of-type(odd) .photo,
+    &[data-design-photos='beside'] .section:nth-child(2) .dish:first-child .photo {
+      inline-size: 92px;
+    }
+
+    .section:nth-of-type(odd):not(:last-of-type) {
+      display: flex;
+    }
+
+    .section:nth-of-type(odd):not(:last-of-type) > .section-photo {
+      flex: 1 1 300px;
+      min-block-size: 300px;
+      margin: 20px -28px -30px;
+    }
+
+    /* The photo fills what the dishes leave of the row. */
+    .section:nth-of-type(odd):not(:last-of-type) > .section-photo img {
+      position: absolute;
+      inset: 0;
+      block-size: 100%;
+      aspect-ratio: auto;
+    }
+
+    /* Beside its neighbour a section has one column; standing alone it keeps two. */
+    .layout main:has(.photo, .section-photo) .section:not(:nth-of-type(odd):last-of-type) .dishes {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .layout
+      main:has(.photo, .section-photo)
+      .section:not(:nth-of-type(odd):last-of-type)
+      .dish
+      + .dish {
+      border-block-start: 1px solid var(--line);
+    }
+
+    /* The last panel can stand alone: a wide band. */
+    .section:nth-of-type(odd):last-of-type .section-photo img {
+      aspect-ratio: 4 / 1;
+    }
+
+    /* Beside a taller panel the dishes share the height. */
+    .section:nth-of-type(even) .dishes:has(.photo):has(.dish:nth-child(5)) {
+      flex: 1;
+      align-content: space-between;
+    }
+  }
+}

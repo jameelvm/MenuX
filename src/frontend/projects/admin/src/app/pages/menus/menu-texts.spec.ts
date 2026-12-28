@@ -42,6 +42,16 @@ const DESIGNS: Record<string, Record<string, string[]>> = {
     palette: ['gold', 'silver', 'copper'],
     ornament: ['frame', 'none'],
   },
+  'modern-bistro': {
+    palette: ['green', 'navy', 'terracotta'],
+    photos: ['cards', 'small'],
+    ornament: ['awning', 'none'],
+  },
+  'rustic-bistro': {
+    palette: ['wine', 'walnut', 'navy'],
+    photos: ['mixed', 'beside'],
+    ornament: ['leaves', 'none'],
+  },
 };
 const DESIGN_KEYS = Object.entries(DESIGNS).flatMap(([design, options]) => [
   `design.${design}.name`,

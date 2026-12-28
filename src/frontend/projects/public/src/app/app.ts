@@ -88,13 +88,20 @@ export class App {
     () => this.menus().find((menu) => menu.menuId === this.menu()?.menuId)?.hours ?? null,
   );
 
-  /** The first dish photo of the open menu fills the top of the page: owners decide the order of their dishes. */
+  /**
+   * The first dish photo of the open menu fills the top of the page: owners decide the order of their dishes. Where the
+   * first dish has a large photo of its own, the next photo is taken if there is one.
+   */
   protected readonly cover = computed(() => {
     const place = this.place();
     const photos = this.menu()?.sections.flatMap((s) => s.items.map((i) => i.image)) ?? [];
-    return place && this.look.photos() === 'all'
-      ? this.files.photo(place.tenantId, photos.find((p) => p?.renditions.length) ?? null)
-      : null;
+    if (!place || !this.look.photoInHeader()) {
+      return null;
+    }
+    const usable = (from: typeof photos) => from.find((p) => p?.renditions.length);
+    const large = this.look.photos() === 'cards' || this.look.photos() === 'mixed';
+    const next = large ? usable(photos.slice(1)) : null;
+    return this.files.photo(place.tenantId, next ?? usable(photos) ?? null);
   });
   protected readonly coverMissing = signal<string | null>(null);
 

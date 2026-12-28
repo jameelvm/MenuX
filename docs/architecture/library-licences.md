@@ -37,8 +37,8 @@ Product owner, 2026-12-06: the admin app uses the Menu Studio design's fonts, se
 |---------|---------|---------|-------|
 | **@fontsource-variable/inter** | 5.3.1 | OFL-1.1 (npm licence field) | Inter variable font, served from the app bundle |
 | **@fontsource-variable/readex-pro** | 5.3.1 | OFL-1.1 (npm licence field) | Guest app font for English and Arabic, served from the app bundle |
-| **@fontsource/noto-serif** | 5.3.1 | OFL-1.1 (npm licence field) | Guest app headings in English, served from the app bundle; weight 500 only with the Garden Fresh design |
-| **@fontsource/crimson-pro** | 6.0.1 | OFL-1.1 (npm licence field) | English text or headings of Classic Heritage, Rustic Vintage, Contemporary Arabic and Dark Elegance; loaded only with these designs |
+| **@fontsource/noto-serif** | 5.3.1 | OFL-1.1 (npm licence field) | Guest app headings in English, served from the app bundle; weight 500 only with the Garden Fresh and Modern Bistro designs |
+| **@fontsource/crimson-pro** | 6.0.1 | OFL-1.1 (npm licence field) | English text or headings of Classic Heritage, Rustic Vintage, Contemporary Arabic, Dark Elegance and Rustic Bistro; loaded only with these designs |
 | **@fontsource-variable/markazi-text** | 6.0.1 | OFL-1.1 (npm licence field) | Arabic text of Classic Heritage, Rustic Vintage and Dark Elegance; loaded only with these designs |
 | **@fontsource/noto-sans-arabic** | 5.3.1 | OFL-1.1 (npm licence field) | Weights 400 and 600 only |
 

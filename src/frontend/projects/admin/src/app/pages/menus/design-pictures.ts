@@ -99,6 +99,45 @@ type Colors = Readonly<Record<string, string>>;
           [attr.fill]="c['heading']"
           d="M48 46h7v3h-7zM48 56h7v3h-7zM48 66h7v3h-7zM97 46h7v3h-7zM97 56h7v3h-7zM97 66h7v3h-7z"
         />
+      } @else if (design()!.template === 'modern-bistro') {
+        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
+        <path fill="#cbb9a8" d="M0 0h120v32H0z" />
+        <circle cx="60" cy="18" r="11" fill="#ffffff" />
+        <circle cx="60" cy="18" r="7.5" fill="#b5532f" />
+        <path [attr.fill]="c['surface']" d="M0 0h120v7H0z" />
+        <path
+          [attr.fill]="c['header']"
+          d="M0 0h10v7a5 5 0 0 1-10 0zM20 0h10v7a5 5 0 0 1-10 0zM40 0h10v7a5 5 0 0 1-10 0zM60 0h10v7a5 5 0 0 1-10 0zM80 0h10v7a5 5 0 0 1-10 0zM100 0h10v7a5 5 0 0 1-10 0z"
+        />
+        <rect x="28" y="25" width="64" height="15" rx="2" [attr.fill]="c['header']" />
+        <path [attr.fill]="c['onDark']" d="M40 30h40v4H40z" />
+        <path [attr.fill]="c['surface']" d="M8 46h48v36H8zM62 46h23v36H62zM89 46h23v36H89z" />
+        <path fill="#cbb9a8" d="M8 46h48v24H8zM62 46h23v20H62zM89 46h23v20H89z" />
+        <circle cx="32" cy="58" r="9" [attr.fill]="c['ornament']" />
+        <circle cx="73.5" cy="56" r="6" fill="#b5532f" />
+        <circle cx="100.5" cy="56" r="6" fill="#7f9160" />
+        <path
+          [attr.fill]="c['text']"
+          d="M12 74h24v3H12zM65 70h15v3H65zM65 75h8v2h-8zM92 70h15v3H92zM92 75h8v2h-8z"
+        />
+      } @else if (design()!.template === 'rustic-bistro') {
+        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
+        <path fill="#cbb9a8" d="M0 0h50v24H0z" />
+        <circle cx="24" cy="11" r="8.5" fill="#b5532f" />
+        <path [attr.fill]="c['heading']" d="M62 8h42v5H62zM70 17h26v2H70z" />
+        <rect x="6" y="29" width="38" height="50" rx="2" [attr.fill]="c['header']" />
+        <path [attr.fill]="c['onDark']" d="M11 34h18v4H11zM11 42h26v2H11zM11 47h26v2H11z" />
+        <path fill="#cbb9a8" d="M6 54h38v25H6z" />
+        <circle cx="25" cy="67" r="9" fill="#d29a2e" />
+        <path [attr.fill]="c['heading']" d="M52 32h22v4H52z" />
+        <path [attr.stroke]="c['ornament']" d="M79 34h34" />
+        <path fill="#cbb9a8" d="M52 41h22v17H52zM52 62h22v17H52z" />
+        <circle cx="63" cy="49.5" r="6" fill="#7f9160" />
+        <circle cx="63" cy="70.5" r="6" fill="#b5532f" />
+        <path
+          [attr.fill]="c['text']"
+          d="M79 44h19v3H79zM106 44h7v3h-7zM79 50h24v2H79zM79 65h19v3H79zM106 65h7v3h-7zM79 71h24v2H79z"
+        />
       } @else if (design()!.kind === 'classic') {
         <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
         <path fill="none" stroke="#a8874f" d="M4.5 4.5h111v75h-111zM7.5 7.5h105v69h-105z" />
@@ -171,6 +210,29 @@ export class DesignThumb {
             <circle cx="86" cy="28" r="15" fill="#ffffff" />
             <circle cx="86" cy="28" r="10" fill="#d29a2e" />
           }
+          @case ('photos.cards') {
+            <path fill="#ffffff" d="M8 6h46v44H8zM60 6h24v44H60zM89 6h24v44H89z" />
+            <path fill="#cbb9a8" d="M8 6h46v31H8zM60 6h24v26H60zM89 6h24v26H89z" />
+            <circle cx="31" cy="21" r="11" fill="#d29a2e" />
+            <circle cx="72" cy="19" r="7" fill="#b5532f" />
+            <circle cx="101" cy="19" r="7" fill="#7f9160" />
+            <path fill="#4b4f49" d="M13 42h24v3H13zM64 37h15v3H64zM93 37h15v3H93z" />
+          }
+          @case ('photos.mixed') {
+            <path fill="#ffffff" d="M8 6h36v44H8z" />
+            <path fill="#4b4f49" d="M13 11h20v3H13zM13 18h26v2H13z" />
+            <path
+              fill="#cbb9a8"
+              d="M8 25h36v25H8zM54 6h20v13H54zM54 22h20v13H54zM54 38h20v12H54z"
+            />
+            <circle cx="26" cy="38" r="9" fill="#d29a2e" />
+            <circle cx="64" cy="12.5" r="4.5" fill="#b5532f" />
+            <circle cx="64" cy="28.5" r="4.5" fill="#7f9160" />
+            <circle cx="64" cy="44" r="4.5" fill="#d29a2e" />
+            <path fill="#4b4f49" d="M80 11h24v3H80zM80 27h24v3H80zM80 43h24v3H80z" />
+          }
+          @case ('photos.beside')
+          @case ('photos.small')
           @case ('photos.dishes') {
             @for (y of [6, 22, 38]; track y) {
               <rect x="10" [attr.y]="y" width="14" height="12" rx="2.5" fill="#cbb9a8" />
@@ -236,6 +298,14 @@ export class DesignThumb {
             <path fill="#e0b96f" d="M36 21h48v6H36z" />
             <path fill="#f4ede0" d="M46 34h28v3H46z" />
           }
+          @case ('ornament.awning') {
+            <path fill="#ffffff" d="M0 0h120v14H0z" />
+            <path
+              fill="#1d3a2f"
+              d="M0 0h12v14a6 6 0 0 1-12 0zM24 0h12v14a6 6 0 0 1-12 0zM48 0h12v14a6 6 0 0 1-12 0zM72 0h12v14a6 6 0 0 1-12 0zM96 0h12v14a6 6 0 0 1-12 0z"
+            />
+            <path fill="#4b4f49" d="M36 30h48v6H36zM46 43h28v3H46z" />
+          }
           @case ('ornament.none') {
             <path fill="#4b4f49" d="M36 20h48v6H36zM46 34h28v3H46z" />
           }
@@ -277,4 +347,9 @@ const OPTION_PICTURES = [
   'ornament.countryside',
   'ornament.arch',
   'ornament.frame',
+  'ornament.awning',
+  'photos.cards',
+  'photos.small',
+  'photos.mixed',
+  'photos.beside',
 ];
