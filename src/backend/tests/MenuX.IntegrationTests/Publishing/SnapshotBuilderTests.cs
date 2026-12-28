@@ -3,6 +3,7 @@ using System.Text.Json;
 using MenuX.Catalog.Contracts;
 using MenuX.Media.Contracts;
 using MenuX.Menus.Contracts;
+using MenuX.Menus.Domain;
 using MenuX.Publishing.Domain;
 
 namespace MenuX.IntegrationTests.Publishing;
@@ -221,9 +222,48 @@ public sealed class SnapshotBuilderTests
         Assert.Equal(SnapshotBuilder.MaxBytes, fits.Content!.Length); // exactly at the limit is allowed
     }
 
+    [Fact]
+    public void A_design_is_part_of_the_content_and_a_menu_without_one_keeps_the_bytes_it_always_had()
+    {
+        // The hash of this example on main before designs existed (2026-12-27): old versions and UNCHANGED depend on it.
+        var plain = SnapshotBuilder.Build(Source(), Items(), Images());
+        Assert.Equal(HashBeforeDesigns, plain.Hash);
+
+        var burgundy = SnapshotBuilder.Build(Source() with { Design = ExampleDesign("burgundy") }, Items(), Images());
+        var olive = SnapshotBuilder.Build(Source() with { Design = ExampleDesign("olive") }, Items(), Images());
+        Assert.Equal(3, new[] { plain.Hash, burgundy.Hash, olive.Hash }.Distinct().Count());
+        Assert.Equal(burgundy.Hash, SnapshotBuilder.Build(Source() with { Design = ExampleDesign("burgundy") }, Items(), Images()).Hash);
+
+        // Everything that reads a stored version works as before.
+        Assert.Equal(StoredSnapshot.Photos(plain.Content!).Select(p => p.AssetId), StoredSnapshot.Photos(burgundy.Content!).Select(p => p.AssetId));
+        Assert.Equal(StoredSnapshot.Name(plain.Content!), StoredSnapshot.Name(burgundy.Content!));
+    }
+
+    [Fact]
+    public void The_preview_is_the_published_content_and_shows_problems_beside_it()
+    {
+        var (content, problems) = SnapshotBuilder.Preview(Source(), Items(), Images());
+        Assert.Equal(SnapshotBuilder.Build(Source(), Items(), Images()).Content, content);
+        Assert.Empty(problems);
+
+        (content, problems) = SnapshotBuilder.Preview(Source(), [.. Items().Where(i => i.Id != Soda)], []);
+        Assert.Equal([PublishErrorCodes.ItemMissing, PublishErrorCodes.ImageUnavailable], problems.Select(p => p.Code).Order(StringComparer.Ordinal).Reverse());
+        using var json = JsonDocument.Parse(content);
+        Assert.Equal(2, json.RootElement.GetProperty("sections").GetArrayLength());
+    }
+
     // ---- fixtures ----------------------------------------------------------------------------------
 
+    private const string HashBeforeDesigns = "38665cc4d183388adbca20ce4bb603e4d69c5e3f5f6964f633b899418a0791ac";
+
     internal static MenuPublishSource ExampleSource() => Source();
+
+    internal static MenuPublishDesign ExampleDesign(string palette)
+    {
+        var design = MenuDesigns.Choose("classic-heritage", new Dictionary<string, string> { ["palette"] = palette }, (_, _) => { })!;
+        var template = MenuDesigns.Of(design);
+        return new MenuPublishDesign(template.Key, template.Version, template.Kind, design.Options, template.ColorsOf(design));
+    }
 
     internal static PublishCatalogItem[] ExampleItems() => Items();
 

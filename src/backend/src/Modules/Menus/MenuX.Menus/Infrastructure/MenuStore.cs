@@ -425,6 +425,11 @@ public sealed class MenuStore(
             update.Remove("schedule");
         }
 
+        if (header.Design is null)
+        {
+            update.Remove("design");
+        }
+
         if (header.UpdatedBy is null)
         {
             update.Remove("updatedBy");
@@ -589,6 +594,19 @@ public sealed class MenuStore(
             attributes["schedule"] = Schedule(schedule);
         }
 
+        if (h.Design is { } design)
+        {
+            attributes["design"] = new()
+            {
+                M = new Dictionary<string, AttributeValue>(StringComparer.Ordinal)
+                {
+                    ["template"] = new(design.Template),
+                    ["version"] = Number(design.Version),
+                    ["options"] = Text(design.Options),
+                },
+            };
+        }
+
         return attributes;
     }
 
@@ -600,6 +618,7 @@ public sealed class MenuStore(
         Status = a["status"].S,
         LocationIds = [.. (a.GetValueOrDefault("locationIds")?.L ?? []).Select(v => Guid.Parse(v.S))],
         Schedule = a.TryGetValue("schedule", out var s) ? ReadSchedule(s) : null,
+        Design = a.TryGetValue("design", out var ds) ? new MenuDesign(ds.M["template"].S, (int)ReadLong(ds.M["version"]), ReadText(ds.M["options"])) : null,
         HasUnpublishedChanges = a.GetValueOrDefault(FlagAttribute)?.BOOL ?? false,
         DraftVersion = a.TryGetValue("draftVersion", out var v) ? ReadLong(v) : 1,
         ChangeSeq = a.TryGetValue(ChangeSeqAttribute, out var cs) ? ReadLong(cs) : 0,

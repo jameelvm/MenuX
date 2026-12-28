@@ -52,6 +52,9 @@ public sealed record MenuHeader
 
     public MenuSchedule? Schedule { get; init; }
 
+    /// <summary>The chosen design (FR-MENU-13); null = the standard MenuX look.</summary>
+    public MenuDesign? Design { get; init; }
+
     /// <summary>True once the draft differs from what was last published (set by every draft change).</summary>
     public bool HasUnpublishedChanges { get; init; }
 

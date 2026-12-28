@@ -12,6 +12,7 @@ import { I18n, TranslatePipe } from '../../core/i18n';
 import { compact, directionOf, languageName, pickLanguage, pickText } from '../../core/localized';
 import { MediaApi, renditionUrl } from '../../core/media';
 import {
+  DesignChoice,
   Location,
   MenuDraft,
   MenuResult,
@@ -25,6 +26,7 @@ import { formatMoney, parseDecimal, toDecimalText } from '../../core/money';
 import { Icon, IconName } from '../../shared/icon';
 import { ClientError, MAX_DESCRIPTION, MAX_NAME, emptyText } from '../catalog/item-form';
 import { lacksTaxSetting } from '../locations/location-form';
+import { DesignPanel } from './design-panel';
 import { placeRelative, step } from './menu-order';
 import { PublishPanel } from './publish-panel';
 import {
@@ -37,11 +39,19 @@ import {
 } from './schedule-form';
 import { VersionHistory } from './version-history';
 
-export const MENU_TABS = ['content', 'locations', 'schedule', 'details', 'history'] as const;
+export const MENU_TABS = [
+  'content',
+  'design',
+  'locations',
+  'schedule',
+  'details',
+  'history',
+] as const;
 type Tab = (typeof MENU_TABS)[number];
 
 const TAB_ICONS: Record<Tab, IconName> = {
   content: 'menus',
+  design: 'design',
   locations: 'locations',
   schedule: 'schedule',
   details: 'details',
@@ -74,7 +84,7 @@ export const MAX_LOCATIONS = 90;
  */
 @Component({
   selector: 'adm-menu-editor',
-  imports: [Icon, PublishPanel, RouterLink, TranslatePipe, VersionHistory],
+  imports: [DesignPanel, Icon, PublishPanel, RouterLink, TranslatePipe, VersionHistory],
   templateUrl: './menu-editor.html',
 })
 export class MenuEditor implements OnInit {
@@ -120,6 +130,7 @@ export class MenuEditor implements OnInit {
   // Other tabs (kept when other parts are saved; reset on load and after their own save)
   protected locationSelection: string[] = [];
   protected scheduleForm: ScheduleForm = toScheduleForm(null);
+  protected readonly designChoice = signal<DesignChoice | null>(null);
   protected details: { name: Record<string, string>; description: Record<string, string> } = {
     name: {},
     description: {},
@@ -689,6 +700,20 @@ export class MenuEditor implements OnInit {
     }
   }
 
+  // ------------------------------------------------------------------ design
+
+  protected designChanged(): boolean {
+    return designText(this.designChoice()) !== designText(this.draft()?.design ?? null);
+  }
+
+  protected async saveDesign(): Promise<void> {
+    if (
+      await this.run((v) => this.api.setDesign(this.menuId(), this.designChoice(), v), 'form.saved')
+    ) {
+      this.designChoice.set(this.draft()!.design);
+    }
+  }
+
   // ------------------------------------------------------------------ details
 
   protected async saveDetails(): Promise<void> {
@@ -725,6 +750,7 @@ export class MenuEditor implements OnInit {
     return !(
       same([...this.locationSelection].sort(), [...draft.locationIds].sort()) &&
       same(this.scheduleForm, toScheduleForm(draft.schedule)) &&
+      !this.designChanged() &&
       this.languages().every(
         (tag) =>
           (this.details.name[tag] ?? '') === (draft.name[tag] ?? '') &&
@@ -816,6 +842,7 @@ export class MenuEditor implements OnInit {
     this.clientErrors.set({});
     this.locationSelection = [...draft.locationIds];
     this.scheduleForm = toScheduleForm(draft.schedule);
+    this.designChoice.set(draft.design);
     this.details = {
       name: { ...emptyText(this.languages()), ...draft.name },
       description: { ...emptyText(this.languages()), ...draft.description },
@@ -885,4 +912,9 @@ function placementKey(sectionId: string, itemId: string): string {
 function half(event: DragEvent): 'before' | 'after' {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
   return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+}
+
+/** Compares two choices whatever the order of their options. */
+function designText(design: DesignChoice | null): string {
+  return JSON.stringify(design && [design.template, Object.entries(design.options).sort()]);
 }

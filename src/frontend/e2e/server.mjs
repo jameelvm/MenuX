@@ -1,6 +1,7 @@
 // Serves the production build of the guest app like the public host will: compressed, with the strict
 // Content-Security-Policy, and only for the two guest addresses. Local use only.
-//   node e2e/server.mjs    (after `npx ng build public`)
+// The admin app's preview build is at /preview/, as on the admin host: the same policy, but its own host may frame it.
+//   node e2e/server.mjs    (after `npx ng build public` and `npm run build:preview`)
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -12,6 +13,7 @@ import { files } from './site.mjs';
 
 export const PORT = 4311;
 const ROOT = new URL('../dist/public/browser/', import.meta.url);
+const PREVIEW = new URL('../dist/preview/browser/', import.meta.url);
 const TYPES = {
   '.css': 'text/css',
   '.html': 'text/html; charset=utf-8',
@@ -19,13 +21,14 @@ const TYPES = {
   '.js': 'text/javascript',
   '.json': 'application/json',
   '.png': 'image/png',
+  '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
 
 export function start() {
   const index = readFileSync(new URL('index.html', ROOT), 'utf8');
   const style = createHash('sha256')
-    .update(/<style>([\s\S]*?)<\/style>/.exec(index)[1])
+    .update(/<style>([\s\S]*?)<\/style>/.exec(index)[1].replaceAll('\r\n', '\n')) // as browsers read it
     .digest('base64');
   const policy =
     `default-src 'none'; script-src 'self'; style-src 'self' 'sha256-${style}'; img-src 'self'; font-src 'self'; ` +
@@ -49,8 +52,10 @@ export function start() {
     const file = /^\/(q\/[\w-]{22}|m\/[a-z0-9-]+\/[a-z0-9-]+)\/?$/.test(path)
       ? 'index.html'
       : path.slice(1);
-    const url = new URL(file, ROOT);
-    if (!file || !url.href.startsWith(ROOT.href) || !existsSync(url) || !TYPES[extname(file)]) {
+    const preview = file.startsWith('preview/');
+    const root = preview ? PREVIEW : ROOT;
+    const url = new URL(preview ? file.slice('preview/'.length) : file, root);
+    if (!file || !url.href.startsWith(root.href) || !existsSync(url) || !TYPES[extname(file)]) {
       return { status: 404 };
     }
     const body = readFileSync(url);
@@ -68,7 +73,9 @@ export function start() {
       ...(type && { 'content-type': TYPES[type] }),
       ...(gzip && { 'content-encoding': 'gzip' }),
       'content-length': Buffer.byteLength(body),
-      'content-security-policy': policy,
+      'content-security-policy': pathname.startsWith('/preview/')
+        ? policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+        : policy,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
       'cache-control': type === '.png' || type === '.woff2' ? 'max-age=3600' : 'no-cache',

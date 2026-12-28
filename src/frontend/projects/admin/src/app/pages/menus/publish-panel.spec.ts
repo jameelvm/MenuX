@@ -25,6 +25,7 @@ const draft = (over: Partial<MenuDraft> = {}): MenuDraft => ({
   status: 'draft',
   locationIds: ['l1'],
   schedule: null,
+  design: null,
   hasUnpublishedChanges: true,
   draftVersion: 5,
   sections: [],

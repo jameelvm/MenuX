@@ -20,6 +20,12 @@ public interface IMenuPublishSourceApi
     /// <see cref="ReadForPublishAsync"/>, at most 3 attempts).
     /// </summary>
     Task<MenuPublishHeaderResult> ReadHeaderForPublishAsync(Guid menuId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A design that isn't saved yet, for the preview (MB-8), checked like a save: null if the template, an option or a
+    /// value isn't on the approved list.
+    /// </summary>
+    MenuPublishDesign? ResolveDesign(string templateKey, IReadOnlyDictionary<string, string> options);
 }
 
 /// <summary>Status values of <see cref="MenuPublishHeader.Status"/> and <see cref="MenuPublishSource.Status"/>.</summary>
@@ -57,7 +63,15 @@ public sealed record MenuPublishSource(
     IReadOnlyList<Guid> LocationIds,
     MenuPublishSchedule? Schedule,
     IReadOnlyList<MenuPublishSection> Sections,
-    IReadOnlyList<MenuPublishPlacement> Placements);
+    IReadOnlyList<MenuPublishPlacement> Placements,
+    MenuPublishDesign? Design = null);
+
+/// <summary>
+/// The menu's design, ready for the published file (MB-6): the approved names and the final colours. Null = the standard look.
+/// </summary>
+/// <param name="Kind"><c>classic</c> (no food photos) or <c>visual</c>.</param>
+public sealed record MenuPublishDesign(
+    string Template, int Version, string Kind, IReadOnlyDictionary<string, string> Options, IReadOnlyDictionary<string, string> Colors);
 
 /// <summary>A section; <see cref="Rank"/> orders sections (ordinal).</summary>
 public sealed record MenuPublishSection(

@@ -3016,3 +3016,150 @@ a.menu-item {
   gap: 2px;
   min-inline-size: 0;
 }
+
+/* Design tab: choices beside the preview, above it on small screens. */
+adm-design-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.design-layout {
+  display: grid;
+  grid-template-columns: minmax(
+    0,
+    1fr
+  ); /* the frame shrinks to the page, not the page to the frame */
+  gap: var(--space-4);
+}
+
+.design-choices > * + *,
+.design-preview > * + * {
+  margin-block-start: var(--space-4);
+}
+
+.design-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-3);
+}
+
+.design-card,
+.design-value {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.design-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  text-align: start;
+}
+
+.design-card[aria-pressed='true'],
+.design-value[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.design-card:focus-visible,
+.design-value:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.design-card:disabled,
+.design-value:disabled {
+  cursor: default;
+}
+
+.design-thumb {
+  inline-size: 72px;
+  margin-block-end: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.design-name {
+  font-weight: 600;
+}
+
+.design-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+.design-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.design-swatch {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+}
+
+.design-swatch i {
+  inline-size: 14px;
+  block-size: 20px;
+}
+
+.design-problems ul {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-5);
+}
+
+.design-stage {
+  display: flex;
+  justify-content: center;
+}
+
+.design-frame {
+  overflow: hidden;
+  flex: none;
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+  background: var(--color-neutral-soft);
+}
+
+/* Always scaled from the frame's top left corner, whatever the reading direction. */
+.design-frame iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+}
+
+[dir='rtl'] .design-frame iframe {
+  transform-origin: 100% 0;
+}
+
+.design-frame.waiting iframe {
+  opacity: 0.35;
+}
+
+@media (width >= 960px) {
+  .design-layout {
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .design-choices {
+    position: sticky;
+    inset-block-start: 76px; /* below the top bar */
+  }
+}

@@ -157,6 +157,14 @@ public sealed class MenuService(
             return Task.FromResult(v.IsValid ? Change.Of(draft.Header with { Schedule = schedule }) : null);
         }, ct);
 
+    /// <summary>FR-MENU-13: an approved design in its newest version, or <c>null</c> for the standard look (MB-5, MB-7).</summary>
+    public Task<MenuResult<MenuDraft>> SetDesignAsync(Guid menuId, MenuDesignRequest request, CancellationToken ct) =>
+        ChangeAsync(menuId, request?.DraftVersion, "menu.design_changed", (draft, v, _) =>
+        {
+            var design = request?.Design is { } chosen ? MenuDesigns.Choose(chosen.Template, chosen.Options, v.Error) : null;
+            return Task.FromResult(v.IsValid ? Change.Of(draft.Header with { Design = design }) : null);
+        }, ct);
+
     /// <summary>
     /// Archives or restores a menu. A live menu, or one with an active publishing job, can't be archived (D6-6): right
     /// before the write, Publishing checks this and closes the draft version for new publish and rollback requests.

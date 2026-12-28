@@ -83,6 +83,9 @@ public sealed class GuestFileExamplesTests
         return new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             ["snapshot.json"] = snapshot,
+            ["snapshot-design.json"] = SnapshotBuilder.Build(
+                SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign("burgundy") },
+                SnapshotBuilderTests.ExampleItems(), SnapshotBuilderTests.ExampleImages()).Content!,
             ["snapshot-price-conflict.json"] = WithPriceConflict(snapshot),
             ["manifest.json"] = ManifestDocument.Render(7, Chosen(), [Pointer(StoredSnapshot.Name(snapshot))]),
             ["manifest-minimal.json"] = ManifestDocument.Render(1, State(LocationPriceDisplay.None), [Pointer(name: null)]),

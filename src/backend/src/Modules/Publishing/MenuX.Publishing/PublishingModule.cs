@@ -31,6 +31,7 @@ public static class PublishingModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PublishingStore>();
         services.AddScoped<PublishRequestService>();
+        services.AddScoped<MenuPreview>();
         services.AddScoped<IMenuPublicationApi, MenuPublicationApi>();
 
         // QR codes (slice 6e; ADR-11, D6-20…D6-22).

@@ -26,6 +26,7 @@ internal static partial class MenuChangeRoutes
         ["PUT /api/menus/{menuId:guid}"] = m => new { name = Text("Renamed"), draftVersion = m.DraftVersion },
         ["PUT /api/menus/{menuId:guid}/locations"] = m => new { locationIds = m.LocationIds, draftVersion = m.DraftVersion },
         ["PUT /api/menus/{menuId:guid}/schedule"] = m => new { schedule = (object?)null, draftVersion = m.DraftVersion },
+        ["PUT /api/menus/{menuId:guid}/design"] = m => new { design = new { template = "classic-heritage" }, draftVersion = m.DraftVersion },
         ["POST /api/menus/{menuId:guid}/archive"] = m => new { draftVersion = m.DraftVersion },
         ["POST /api/menus/{menuId:guid}/restore"] = m => new { draftVersion = m.DraftVersion },
         ["POST /api/menus/{menuId:guid}/sections"] = m => new { name = Text("Desserts"), draftVersion = m.DraftVersion },

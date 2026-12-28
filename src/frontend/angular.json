@@ -27,6 +27,11 @@
               {
                 "glob": "**/*",
                 "input": "projects/admin/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "dist/preview/browser",
+                "output": "/preview"
               }
             ],
             "styles": [
@@ -108,7 +113,12 @@
             "styles": [
               "@fontsource-variable/readex-pro/wght.css",
               "@fontsource/noto-serif/latin-700.css",
-              "projects/public/src/styles.scss"
+              "projects/public/src/styles.scss",
+              {
+                "input": "projects/public/src/designs/classic-heritage-1.scss",
+                "bundleName": "design-classic-heritage-1",
+                "inject": false
+              }
             ]
           },
           "configurations": {
@@ -127,7 +137,10 @@
               ],
               "optimization": {
                 "scripts": true,
-                "styles": { "minify": true, "inlineCritical": false },
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
                 "fonts": false
               },
               "outputHashing": "all"
@@ -136,6 +149,11 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "preview": {
+              "browser": "projects/public/src/preview.ts",
+              "baseHref": "/preview/",
+              "outputPath": "dist/preview"
             }
           },
           "defaultConfiguration": "production"

@@ -3774,6 +3774,62 @@
         ]
       }
     },
+    "/api/menus/designs": {
+      "get": {
+        "tags": [
+          "Menus"
+        ],
+        "summary": "The approved menu designs with their options and colours",
+        "operationId": "ListMenuDesigns",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/menus/{menuId}": {
       "get": {
         "tags": [
@@ -4093,6 +4149,117 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/MenuScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission \u0060menu.edit\u0060 in the selected tenant (or a write was refused).",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "antiforgery": []
+          }
+        ]
+      }
+    },
+    "/api/menus/{menuId}/design": {
+      "put": {
+        "tags": [
+          "Menus"
+        ],
+        "summary": "Choose an approved design, or null for the standard look (takes effect at the next publish)",
+        "description": "Requires permission \u0060menu.edit\u0060.",
+        "operationId": "SetMenuDesign",
+        "parameters": [
+          {
+            "name": "menuId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuDesignRequest"
               }
             }
           },
@@ -6070,6 +6237,99 @@
         ]
       }
     },
+    "/api/menus/{menuId}/preview": {
+      "get": {
+        "tags": [
+          "Publishing"
+        ],
+        "summary": "The draft as guests would see it, never stored (?design= an unsaved design, or none; ?options=palette:olive,price:dotted)",
+        "operationId": "PreviewMenu",
+        "parameters": [
+          {
+            "name": "menuId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "design",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "options",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The selected tenant. The signed-in user must have an active membership in it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No tenant selected (X-Tenant-Id missing or not a tenant ID), or invalid input.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          },
+          "404": {
+            "description": "Not found. A tenant the user doesn\u0027t belong to also answers 404, so its existence isn\u0027t revealed.",
+            "content": {
+              "application/problem\u002Bjson": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/menus/{menuId}/versions": {
       "get": {
         "tags": [
@@ -7606,6 +7866,94 @@
           }
         }
       },
+      "DesignListResponse": {
+        "required": [
+          "designs"
+        ],
+        "type": "object",
+        "properties": {
+          "designs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DesignTemplateResponse"
+            }
+          }
+        }
+      },
+      "DesignOptionResponse": {
+        "required": [
+          "key",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DesignPaletteResponse": {
+        "required": [
+          "key",
+          "colors"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "colors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DesignTemplateResponse": {
+        "required": [
+          "template",
+          "version",
+          "kind",
+          "palettes",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "palettes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DesignPaletteResponse"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DesignOptionResponse"
+            }
+          }
+        }
+      },
       "DraftVersionRequest": {
         "required": [
           "draftVersion"
@@ -8159,6 +8507,7 @@
           }
         }
       },
+      "JsonElement": {},
       "LocationResponse": {
         "required": [
           "id",
@@ -8340,6 +8689,85 @@
           }
         }
       },
+      "MenuDesignDto": {
+        "required": [
+          "template",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "options": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MenuDesignRequest": {
+        "required": [
+          "design",
+          "draftVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "design": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MenuDesignDto"
+              }
+            ]
+          },
+          "draftVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "MenuDesignResponse": {
+        "required": [
+          "template",
+          "version",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "MenuDraftResponse": {
         "required": [
           "id",
@@ -8348,6 +8776,7 @@
           "status",
           "locationIds",
           "schedule",
+          "design",
           "hasUnpublishedChanges",
           "draftVersion",
           "sections",
@@ -8388,6 +8817,16 @@
               },
               {
                 "$ref": "#/components/schemas/ScheduleDto"
+              }
+            ]
+          },
+          "design": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MenuDesignResponse"
               }
             ]
           },
@@ -8453,6 +8892,37 @@
               "string"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "MenuPreviewResponse": {
+        "required": [
+          "tenantId",
+          "snapshotKey",
+          "manifest",
+          "snapshot",
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshotKey": {
+            "type": "string"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishErrorResponse"
+            }
           }
         }
       },

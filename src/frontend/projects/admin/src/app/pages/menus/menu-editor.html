@@ -712,6 +712,19 @@
       }
 
       <!-- ============================================================ locations -->
+      @if (tab() === 'design') {
+        <div role="tabpanel" id="panel-design" aria-labelledby="tab-design" class="stack">
+          <adm-design-panel
+            [menu]="menu"
+            [(choice)]="designChoice"
+            [readOnly]="readOnly()"
+            [busy]="busy()"
+            [changed]="designChanged()"
+            (saved)="saveDesign()"
+          />
+        </div>
+      }
+
       @if (tab() === 'locations') {
         <div role="tabpanel" id="panel-locations" aria-labelledby="tab-locations" class="card">
           <div class="card-header">

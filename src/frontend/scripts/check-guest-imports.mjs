@@ -2,7 +2,7 @@
 // files and the packages listed here, and it has no address of the API or the sign-in.
 // Usage: node scripts/check-guest-imports.mjs   (exit code 1 lists every offending import)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Adding a package here adds bytes to every guest's first visit (150 KB budget, doc 04 §6.2.1). */
@@ -10,6 +10,12 @@ const packages = ['@angular/core', '@angular/platform-browser'];
 
 /** The page's fonts, listed in angular.json: files that a browser loads only for the letters it shows. */
 const fonts = ['@fontsource-variable/readex-pro/', '@fontsource/noto-serif/'];
+
+/** Fonts of the approved designs (`src/designs`): loaded only with the design's own stylesheet. */
+const designFonts = ['@fontsource-variable/markazi-text/files/', '@fontsource/crimson-pro/files/'];
+
+/** The admin app's preview is a build of its own; guests must never download its code (MB-8). */
+const previewOnly = ['preview.ts', 'preview-files.ts'];
 
 /** Problems in one source file; `file` and `root` are absolute paths. */
 export function problemsIn(file, source, root) {
@@ -22,11 +28,27 @@ export function problemsIn(file, source, root) {
   ].map((match) => match[1]);
   for (const name of new Set(imports)) {
     if (name.startsWith('.')) {
+      if (
+        previewOnly.includes(`${basename(name)}.ts`) &&
+        !previewOnly.includes(basename(file)) &&
+        !file.endsWith('.spec.ts')
+      ) {
+        problems.push(`'${name}' is only for the preview build`);
+      }
       if (!resolve(dirname(file), name).startsWith(root + sep)) {
         problems.push(`'${name}' is outside the guest app`);
       }
     } else if (!packages.includes(name)) {
       problems.push(`'${name}' isn't an allowed package`);
+    }
+  }
+  for (const [, address] of code.matchAll(/url\(\s*['"]?([^'")]+)/g)) {
+    const allowed = address.startsWith('./')
+      ? resolve(dirname(file), address).startsWith(root + sep)
+      : designFonts.some((font) => address.startsWith(font)) &&
+        file.includes(`${sep}designs${sep}`);
+    if (!allowed) {
+      problems.push(`url(${address}) isn't an own file or an approved design font`);
     }
   }
   for (const [address] of code.matchAll(/['"`/]\/?(?:api|bff|signin-oidc)\/[^'"`\s]*/g)) {

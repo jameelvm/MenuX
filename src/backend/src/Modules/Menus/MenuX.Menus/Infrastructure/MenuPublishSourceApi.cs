@@ -29,6 +29,15 @@ internal sealed class MenuPublishSourceApi(MenuStore store) : IMenuPublishSource
         };
     }
 
+    public MenuPublishDesign? ResolveDesign(string templateKey, IReadOnlyDictionary<string, string> options) =>
+        MenuDesigns.Choose(templateKey, options, (_, _) => { }) is { } design ? ToContract(design) : null;
+
+    private static MenuPublishDesign ToContract(MenuDesign design)
+    {
+        var template = MenuDesigns.Of(design);
+        return new MenuPublishDesign(template.Key, template.Version, template.Kind, design.Options, template.ColorsOf(design));
+    }
+
     private static MenuPublishSource ToContract(MenuDraft draft)
     {
         var h = draft.Header;
@@ -46,6 +55,7 @@ internal sealed class MenuPublishSourceApi(MenuStore store) : IMenuPublishSource
                 .Select(p => new MenuPublishPlacement(
                     p.SectionId, p.ItemId, p.Rank,
                     p.PriceOverride is { } price ? new MenuPublishPrice(price.Amount, price.Currency) : null,
-                    p.Hidden, p.SoldOut))]);
+                    p.Hidden, p.SoldOut))],
+            h.Design is { } design ? ToContract(design) : null);
     }
 }

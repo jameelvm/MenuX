@@ -102,6 +102,7 @@ public sealed class CrossTenantHarnessTests(PostgresFixture db) : IDisposable
             ["PUT /api/menus/{menuId:guid}"] = new { name = HijackedName, draftVersion = 3 },
             ["PUT /api/menus/{menuId:guid}/locations"] = new { locationIds = Array.Empty<Guid>(), draftVersion = 3 },
             ["PUT /api/menus/{menuId:guid}/schedule"] = new { schedule = (object?)null, draftVersion = 3 },
+            ["PUT /api/menus/{menuId:guid}/design"] = new { design = new { template = "classic-heritage" }, draftVersion = 3 },
             ["POST /api/menus/{menuId:guid}/archive"] = new { draftVersion = 3 },
             ["POST /api/menus/{menuId:guid}/restore"] = new { draftVersion = 3 },
             ["POST /api/menus/{menuId:guid}/sections"] = new { name = HijackedName, draftVersion = 3 },

@@ -259,6 +259,31 @@ Reason (found while planning slice 5e): the catalog event handler finds the affe
 
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
+### 1l. Menu Builder decisions (product owner, 2026-12-27)
+
+Claude reviewed the product owner's two briefs and the template reference pack and proposed a plan; the product owner **approved it in writing** with the decisions below. A MenuX-controlled design layer on top of the existing menus: catalog, menu editing and publishing aren't rewritten. No accepted ADR changes.
+
+- **MB-1 — Timing.** [S] The core Menu Builder (template system, builder screen, preview, publishing, quality check) is a milestone **before AWS**. Menu designs (part of FR-QR-09 and U8) move from phase 2 into it; logos and custom domains stay in phase 2. [S] Final validation (8f) and AWS may move later (C5); quality and protected tests are never reduced. The menu preview (8e-5, FR-MENU-08) is built here.
+- **MB-2 — AI Design Studio.** [S] A separate milestone **after AWS**. OpenAI can be considered for the Design Studio only; the Claude API decision for menu import (ADR-15) doesn't change. [D] ADR-08 stays Proposed and is decided when that milestone starts, together with quotas, cost, privacy text and where the key is kept.
+- **MB-3 — Eight templates.** [S] Visual: Modern Bistro, Garden Fresh, Rustic Bistro. Classic: Classic Heritage, Modern Minimal, Rustic Vintage, Contemporary Arabic, Dark Elegance. Dark Elegance is Classic, because its reference has no food photos. Coastal Fresh is deferred until it has a proper reference.
+- **MB-4 — Languages.** [S] One language at a time, as in the guest app today; Arabic with proper right-to-left, also for Contemporary Arabic.
+- **MB-5 — What an owner can choose.** [S] Only approved templates and options; no own colours, fonts, CSS or HTML. [D] The server checks every save against the list. Allergens, dietary labels, sizes, extras, calories, sold out, the tax note, search and section buttons can't be hidden by a design. A Classic design shows no food photos.
+- **MB-6 — Design in the published file.** [D] An optional `design` in the snapshot (doc 06 §6.1): the template, its version, the chosen options and the final colours. The format stays version 1; a menu without a design gives exactly the same file as before. A rollback brings the old design back, because it points to the old file.
+- **MB-7 — Versions.** [D] A released template version never changes its options or colours; a new look is a new version. The guest app keeps every version that a published or restorable menu uses.
+- **MB-8 — Preview.** [S] Uses the same rendering as the published page. [D] The guest app itself in a frame, fed by the same snapshot builder; nothing is stored or made public.
+- **MB-9 — Limits.** [S] The 150 KB first visit (doc 04 §6.2.1) stays mandatory, and the design's colours must work under the strict Content-Security-Policy.
+- **MB-10 — Order.** [S] First only **Classic Heritage**, from choosing it to restoring it (`builder/classic-heritage`), in English and Arabic. Then one Visual design, the full builder screen, the other designs one at a time, and the quality check of all eight.
+
+**Implementation details of the Classic Heritage foundation** (2026-12-27) [D]; values marked [A] are assumptions:
+
+- **The list** is in code (`MenuDesigns`, Menus module). Classic Heritage version 1 has three choices [A]: colours (burgundy, olive green), corner decoration (olive branches, none) and prices (plain, dotted line). A test keeps a fingerprint of every released version, so changing one by accident fails; another checks that all colours are readable (WCAG AA).
+- **API:** `GET /api/menus/designs`, `PUT /api/menus/{id}/design` (like every menu change: draft version, location scope, audit entry `menu.design_changed`) and `GET /api/menus/{id}/preview`. The server adds the version, always the newest.
+- **Preview:** the endpoint returns the snapshot and manifest that a publish would write, plus the problems that would block it; it stores nothing. The guest app has a second build (`npm run build:preview`) that shows them in a frame at `/preview/` of the admin host. A test compares the preview with the published page element by element: place, size, colours, letters.
+- **Guest app:** one stylesheet per design version, loaded when a menu needs it. If it is unknown, missing or takes longer than 4 seconds [A], the guest sees the menu in the standard look. The menu list of a location with several menus keeps the standard look [A].
+- **Fonts:** the standard fonts now start loading with the menu, not with the loading page, because a design brings its own.
+- **Not split yet:** the menu page is still one component with one stylesheet per design. Splitting it (plan, section 4) waits for the first Visual design, when it is clear what differs.
+- **Open:** native review of the new Arabic texts, and a check on real phones (both before the pilot); old design versions have to be kept as long as a restorable menu uses them (8e-7).
+
 ### 1k. Week-8 decisions (product owner, 2026-12-25)
 
 Claude proposed a plan with five recommendations; the product owner **approved it in writing**, changed the fourth (D8-4) and named the extra step 8e. No accepted ADR changes. The 30-day grace period (L1) and the retention periods (L2) stay provisional until the legal check.
@@ -320,9 +345,9 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 | 8e-2 | Super Admin access: the list, the operator command, the server-side check, the exclusion from erasing | – |
 | 8e-3 | Suspension controls: suspend and reactivate a business | – (D8-9) |
 | 8e-4 | Deletion Monitor: stage times and failure codes, read-only role and views, two endpoints, two screens in English and Arabic | – |
-| 8e-5 | Basic menu preview. **On hold** [S] (product owner, 2026-12-27): to be built later together with a menu builder. Open: what the menu builder contains, and whether both come before 8f | – |
+| 8e-5 | Basic menu preview. **Part of the Menu Builder** [S] (product owner, 2026-12-27; §1l MB-1, MB-8), which comes before 8f and AWS | – |
 | 8e-6 | Printable QR sheet (PDF) | – |
-| 8e-7 | Cleanup of old menu versions (D5-5) | – |
+| 8e-7 | Cleanup of old menu versions (D5-5). **On hold** [S] (product owner, 2026-12-27) until after the first Menu Builder step | – |
 - **D8-9 — Suspension reason (slice 8e-3)** (product owner, written decision, 2026-12-26).
   - **Required.** [S] A Super Admin must enter a reason before suspending a business. It is stored in the audit history with who suspended the business and when.
   - **Internal.** [S] Only Super Admins can read it. It is never exposed through an owner-facing API. Owners and staff see only: "Your business has been suspended. Please contact MenuX Support for assistance."

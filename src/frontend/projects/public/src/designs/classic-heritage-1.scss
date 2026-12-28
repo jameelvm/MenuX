@@ -1,0 +1,461 @@
+/*
+ * Classic Heritage, version 1 (doc 13 §1l): cream paper in a double frame, olive branches, centred burgundy headings
+ * between fine lines, no food photos. Loaded only for menus with this design (app/design.ts), after styles.scss.
+ *
+ * Released: published menus use this file. Correct mistakes only; a new look is `classic-heritage-2.scss`. The colours
+ * come from the published menu. Only logical properties, as in styles.scss.
+ */
+@font-face {
+  font-family: 'Heritage';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 112%;
+}
+@font-face {
+  font-family: 'Heritage';
+  src: url('@fontsource/crimson-pro/files/crimson-pro-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  size-adjust: 112%;
+}
+@font-face {
+  font-family: 'Heritage Arabic';
+  src: url('@fontsource-variable/markazi-text/files/markazi-text-arabic-wght-normal.woff2')
+    format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  size-adjust: 122%;
+  unicode-range: U+600-6FF, U+750-77F, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: 'Heritage Arabic';
+  src: url('@fontsource-variable/markazi-text/files/markazi-text-latin-wght-normal.woff2')
+    format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  size-adjust: 122%;
+  unicode-range: U+20-7E, U+A0-FF, U+2010-2027, U+20AC;
+}
+
+:root[data-design='classic-heritage'] {
+  color-scheme: light;
+  --ink: var(--brand);
+  --shadow: none;
+  --gutter: 8px;
+  --serif: 'Heritage', Georgia, 'Times New Roman', serif;
+  --sans: var(--serif);
+
+  &[dir='rtl'] {
+    --serif: 'Heritage Arabic', 'Times New Roman', serif;
+    --sans: var(--serif);
+  }
+
+  body {
+    padding: 6px;
+    font-weight: 400;
+  }
+
+  :is(button, input, select) {
+    font-family: inherit;
+  }
+
+  :is(h1, h2, h3, h4, h5, .price, b, summary, .chip, .button) {
+    font-weight: 700;
+  }
+
+  pub-root {
+    position: relative;
+    display: block;
+    max-inline-size: 60rem;
+    margin-inline: auto;
+    overflow: clip;
+    border: 22px solid transparent;
+    border-image: url('./double-frame.svg') 30 stretch;
+  }
+
+  /* ---- Branches in two corners ---- */
+
+  pub-root::before,
+  pub-root::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    inline-size: 104px;
+    aspect-ratio: 214 / 196;
+    background: var(--ornament);
+    -webkit-mask: url('./olive-branch.svg') center / contain no-repeat;
+    mask: url('./olive-branch.svg') center / contain no-repeat;
+    pointer-events: none;
+  }
+
+  pub-root::before {
+    inset-block-start: -10px;
+    inset-inline-start: -10px;
+  }
+
+  pub-root::after {
+    inset-block-end: -10px;
+    inset-inline-end: -10px;
+    transform: scale(-1);
+  }
+
+  &[dir='rtl'] pub-root::before {
+    transform: scaleX(-1);
+  }
+
+  &[dir='rtl'] pub-root::after {
+    transform: scaleY(-1);
+  }
+
+  &[data-design-ornament='none'] pub-root::before,
+  &[data-design-ornament='none'] pub-root::after {
+    content: none;
+  }
+
+  /* ---- Restaurant ---- */
+
+  .hero {
+    overflow: visible;
+    background: none;
+    color: var(--brand-text);
+  }
+
+  .hero :focus-visible {
+    outline-color: var(--brand-text);
+  }
+
+  .hero-content {
+    gap: 26px;
+    min-block-size: 0;
+    padding: 6px var(--gutter) 0;
+    text-align: center;
+  }
+
+  .top-line {
+    gap: 12px;
+    padding-inline-start: 84px;
+  }
+
+  .wordmark {
+    color: var(--muted);
+    font-size: 1.0625rem;
+  }
+
+  .wordmark b {
+    color: inherit;
+  }
+
+  .language {
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .identity {
+    display: block;
+    max-inline-size: none;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .identity h1 {
+    font-size: clamp(2.125rem, 9.5vw, 3.25rem);
+    line-height: 1.08;
+  }
+
+  .location {
+    justify-content: center;
+    color: var(--muted);
+  }
+
+  .identity::after {
+    content: '';
+    display: block;
+    block-size: 20px;
+    margin-block-start: 14px;
+    background: var(--ornament);
+    -webkit-mask: url('./divider.svg') center / contain no-repeat;
+    mask: url('./divider.svg') center / contain no-repeat;
+  }
+
+  .price-note {
+    justify-content: center;
+    margin: 10px var(--gutter) 0;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  .price-note svg {
+    display: none;
+  }
+
+  .all-menus {
+    display: block;
+    margin: 10px auto 0;
+  }
+
+  /* ---- Moving around ---- */
+
+  .bar {
+    display: block;
+  }
+
+  .bar-line,
+  .chips {
+    max-inline-size: 60rem;
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  .bar {
+    background: linear-gradient(var(--brand) 52px, var(--background) 0);
+  }
+
+  .chip {
+    border-radius: 4px;
+  }
+
+  .layout {
+    display: block;
+    margin: 0;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .layout main {
+    border: 0;
+    padding: 18px var(--gutter) 84px;
+  }
+
+  .menu-head {
+    display: block;
+    text-align: center;
+  }
+
+  .menu-head h2 {
+    font-size: 1.625rem;
+  }
+
+  .hours {
+    justify-content: center;
+  }
+
+  .hours b {
+    border-radius: 4px;
+  }
+
+  .search {
+    max-inline-size: 26rem;
+    margin: 18px auto 0;
+    border-radius: 4px;
+    text-align: start;
+  }
+
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 4px;
+    overflow: visible;
+    margin: 0;
+    padding: 10px 0 0;
+  }
+
+  .tile {
+    display: block;
+    inline-size: auto;
+    min-inline-size: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: var(--brand-text);
+    font-weight: 400;
+  }
+
+  .tile bdi {
+    min-block-size: 44px;
+    padding: 0 10px;
+    text-decoration: underline;
+    text-decoration-color: var(--ornament);
+    text-underline-offset: 5px;
+  }
+
+  /* ---- Dishes ---- */
+
+  .section {
+    padding-block-start: 34px;
+  }
+
+  .section-title {
+    gap: 16px;
+    margin-block-end: 18px;
+    font-size: 1.75rem;
+    text-align: center;
+  }
+
+  &:not([dir='rtl']) .section-title {
+    letter-spacing: 0.04em;
+  }
+
+  .section-title::before,
+  .section-title::after {
+    content: '';
+    flex: 1;
+    min-inline-size: 20px;
+    inline-size: auto;
+    block-size: 1px;
+    background: var(--ornament);
+  }
+
+  .section-text {
+    text-align: center;
+  }
+
+  .dishes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .dish,
+  .section:nth-child(2) .dish:first-child {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* The price stands at the end of the name's line; everything else follows below, across the full width. */
+  .dish-text,
+  .dish-text:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-content: start;
+    align-items: baseline;
+    padding: 0;
+  }
+
+  .dish-text > * {
+    grid-column: 1 / -1;
+  }
+
+  .dish h4 {
+    grid-area: 1 / 1;
+    font-size: 1.1875rem;
+  }
+
+  .dish-text > .price {
+    grid-area: 1 / 2;
+    padding: 0;
+    color: var(--brand-text);
+    font-size: 1.1875rem;
+  }
+
+  .dish .muted {
+    font-size: 1rem;
+  }
+
+  .dish .allergens {
+    font-size: 0.9375rem;
+  }
+
+  .diet li,
+  .badge {
+    border-radius: 4px;
+    font-size: 0.875rem;
+  }
+
+  .badge {
+    justify-self: start;
+  }
+
+  &[data-design-price='dotted'] .dish h4 {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  &[data-design-price='dotted'] .dish-text:has(> .price) h4::after {
+    content: '';
+    flex: 1;
+    min-inline-size: 12px;
+    border-block-end: 2px dotted var(--ornament);
+  }
+
+  .button {
+    border-radius: 4px;
+  }
+
+  @media (max-width: 22.5rem) {
+    pub-root::before {
+      inline-size: 80px;
+    }
+
+    .top-line {
+      gap: 6px;
+      padding-inline-start: 60px;
+    }
+
+    .language > svg:first-child {
+      display: none;
+    }
+  }
+
+  @media (min-width: 44rem) {
+    --gutter: 30px;
+
+    body {
+      padding: 20px;
+    }
+
+    pub-root {
+      border-width: 30px;
+    }
+
+    pub-root::before,
+    pub-root::after {
+      inline-size: 168px;
+    }
+
+    .top-line {
+      padding-inline-start: 150px;
+    }
+
+    .hero-content {
+      gap: 20px;
+    }
+
+    .layout main {
+      padding-block-end: 130px;
+    }
+
+    .section {
+      padding-block-start: 44px;
+    }
+
+    .section-title {
+      font-size: 2rem;
+    }
+  }
+
+  @media (min-width: 60rem) {
+    .dishes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 56px;
+    }
+  }
+
+  /* Last: also on wide screens, no space for a branch that isn't there. */
+  &[data-design-ornament='none'] .top-line {
+    padding-inline-start: 4px;
+  }
+}

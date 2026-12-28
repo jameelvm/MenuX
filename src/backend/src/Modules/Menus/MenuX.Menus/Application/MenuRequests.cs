@@ -26,6 +26,12 @@ public sealed record ScheduleDto(List<WeeklyWindowDto>? Weekly, List<DateOverrid
 /// <summary>Set or clear (<c>Schedule = null</c>: always available, D4-6 d) a menu's schedule.</summary>
 public sealed record MenuScheduleRequest(ScheduleDto? Schedule, long? DraftVersion);
 
+/// <summary>A design by the names of <c>GET /menus/designs</c>; options that aren't named get their default.</summary>
+public sealed record MenuDesignDto(string? Template, Dictionary<string, string>? Options);
+
+/// <summary>Choose a menu's design, or go back to the standard look (<c>Design = null</c>).</summary>
+public sealed record MenuDesignRequest(MenuDesignDto? Design, long? DraftVersion);
+
 /// <summary>Add a section (appended unless <c>AfterSectionId</c>/<c>First</c> say otherwise) or edit one.</summary>
 public sealed record SectionRequest(
     Dictionary<string, string>? Name, Dictionary<string, string>? Description, bool? Hidden, long? DraftVersion, Guid? AfterSectionId = null, bool? First = null);

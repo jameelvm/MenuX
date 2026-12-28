@@ -79,6 +79,9 @@ jobs:
         working-directory: .
         run: node --test "infrastructure/cloudfront/*.test.mjs"
 
+      - name: Build the guest preview (part of the admin app, MB-8)
+        run: npm run build:preview
+
       - name: Build admin
         run: npx ng build admin
 
@@ -112,8 +115,8 @@ jobs:
       - name: Install browsers
         run: npx playwright install --with-deps chromium webkit firefox
 
-      - name: Build public
-        run: npx ng build public
+      - name: Build public and its preview
+        run: npx ng build public && npm run build:preview
 
       - name: Browser, accessibility and size checks (D7-6, NFR-ACC-01, NFR-PERF-02)
         run: npx playwright test

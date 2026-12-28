@@ -86,7 +86,9 @@ const snapshot = {
     name: text(s.name),
   })),
 };
-const snapshotKey = `data/t/${TENANT}/snapshots/${createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')}.json`;
+const keyOf = (content) =>
+  `data/t/${TENANT}/snapshots/${createHash('sha256').update(JSON.stringify(content)).digest('hex')}.json`;
+const snapshotKey = keyOf(snapshot);
 
 const reference = {
   businessName: business.displayName,
@@ -104,11 +106,28 @@ const reference = {
   taxInclusive: false,
   timeZone: location.timezone,
 };
+/** The same menu in an approved design (doc 13 §1l); names and colours are the backend's own. */
+const heritage = example('snapshot-design.json').design;
+const designed = (design) => {
+  const content = { ...snapshot, design };
+  const key = keyOf(content);
+  return { content, key, menus: [{ ...reference.menus[0], snapshotKey: key }] };
+};
+const classic = designed(heritage);
+const dotted = designed({
+  ...heritage,
+  options: { ...heritage.options, ornament: 'none', price: 'dotted' },
+});
+const unknown = designed({ ...heritage, version: 99 });
 const lunch = example('manifest.json'); // Mondays 11:00 to 15:00, New York
 
 const manifests = {
   menu: reference,
   arabic: { ...reference, defaultLanguage: 'ar' },
+  heritage: { ...reference, menus: classic.menus },
+  heritageArabic: { ...reference, defaultLanguage: 'ar', menus: classic.menus },
+  heritageDotted: { ...reference, menus: dotted.menus },
+  heritageUnknown: { ...reference, menus: unknown.menus },
   lunch,
   several: {
     ...lunch,
@@ -133,6 +152,7 @@ export const addresses = Object.fromEntries(
 /** Path → JSON content, or a status for a failing answer. */
 export const files = new Map([
   [`/${snapshotKey}`, snapshot],
+  ...[classic, dotted, unknown].map((d) => [`/${d.key}`, d.content]),
   [`/${lunch.menus[0].snapshotKey}`, example('snapshot.json')],
   [`/data/qr/${code('revoked')}.json`, { status: 'revoked' }],
   [`/data/qr/${code('broken')}.json`, 503],
@@ -149,3 +169,30 @@ for (const [name, manifest] of Object.entries(manifests)) {
     manifest: key,
   });
 }
+
+/** The same menus as the admin app sends them into its preview frame (`PreviewContent`). */
+export const previews = Object.fromEntries(
+  ['menu', 'arabic', 'heritage', 'heritageArabic', 'heritageDotted'].map((name) => {
+    const manifest = manifests[name];
+    const { snapshotKey } = manifest.menus[0];
+    const content = files.get(`/${snapshotKey}`);
+    const photos = content.sections.flatMap((s) =>
+      s.items.flatMap(({ image }) =>
+        image.renditions.map(({ width }) => [
+          `${image.assetId}/${width}`,
+          `/data/t/${TENANT}/photos/${image.assetId}/${width}.webp`,
+        ]),
+      ),
+    );
+    return [
+      name,
+      {
+        tenantId: TENANT,
+        snapshotKey,
+        manifest,
+        snapshot: content,
+        photos: Object.fromEntries(photos),
+      },
+    ];
+  }),
+);

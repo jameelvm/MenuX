@@ -32,6 +32,7 @@ public sealed record MenuDraftResponse(
     string Status,
     IReadOnlyList<Guid> LocationIds,
     ScheduleDto? Schedule,
+    MenuDesignResponse? Design,
     bool HasUnpublishedChanges,
     long DraftVersion,
     IReadOnlyList<SectionResponse> Sections,
@@ -39,6 +40,7 @@ public sealed record MenuDraftResponse(
 {
     public static MenuDraftResponse From(MenuDraft d) => new(
         d.Header.Id, d.Header.Name, d.Header.Description, d.Header.Status, d.Header.LocationIds, ToDto(d.Header.Schedule),
+        d.Header.Design is { } design ? new MenuDesignResponse(design.Template, design.Version, design.Options) : null,
         d.Header.HasUnpublishedChanges, d.Version,
         [.. d.OrderedSections.Select(s => new SectionResponse(s.Id, s.Name, s.Description, s.Hidden,
             [.. d.ItemsOf(s.Id).Select(p => new PlacementResponse(
@@ -53,6 +55,25 @@ public sealed record MenuDraftResponse(
             o.Closed,
             [.. o.Windows.Select(w => new TimeWindowDto(MenuStore.Clock(w.Start), MenuStore.Clock(w.End)))]))]);
 }
+
+/// <summary>The draft's design; null in the draft = the standard MenuX look.</summary>
+public sealed record MenuDesignResponse(string Template, int Version, IReadOnlyDictionary<string, string> Options);
+
+public sealed record DesignPaletteResponse(string Key, IReadOnlyDictionary<string, string> Colors);
+
+/// <summary>One choice of a design; the first value is the default.</summary>
+public sealed record DesignOptionResponse(string Key, IReadOnlyList<string> Values);
+
+/// <summary>An approved design in its newest version. The <c>palette</c> option names one of <c>Palettes</c>.</summary>
+public sealed record DesignTemplateResponse(
+    string Template, int Version, string Kind, IReadOnlyList<DesignPaletteResponse> Palettes, IReadOnlyList<DesignOptionResponse> Options)
+{
+    public static DesignTemplateResponse From(DesignTemplate t) => new(
+        t.Key, t.Version, t.Kind, [.. t.Palettes.Select(p => new DesignPaletteResponse(p.Key, p.Colors))],
+        [.. t.Options.Select(o => new DesignOptionResponse(o.Key, o.Values))]);
+}
+
+public sealed record DesignListResponse(IReadOnlyList<DesignTemplateResponse> Designs);
 
 public sealed record MenuListResponse(IReadOnlyList<MenuSummaryResponse> Menus);
 
