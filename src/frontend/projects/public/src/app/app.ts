@@ -1,5 +1,5 @@
 import { DOCUMENT, Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { routingFile } from './address';
+import { Look } from './design';
 import {
   GuestFiles,
   Manifest,
@@ -7,7 +7,6 @@ import {
   RouteFile,
   SCHEMA_VERSION,
   Snapshot,
-  photoSource,
 } from './guest-files';
 import { MenuView } from './menu-view';
 import { Hours, hoursAt } from './schedule';
@@ -42,6 +41,7 @@ interface ListedMenu {
 export class App {
   protected readonly texts = inject(Texts);
   private readonly files = inject(GuestFiles);
+  protected readonly look = inject(Look);
   private readonly document = inject(DOCUMENT);
   private readonly window = this.document.defaultView!;
 
@@ -92,8 +92,8 @@ export class App {
   protected readonly cover = computed(() => {
     const place = this.place();
     const photos = this.menu()?.sections.flatMap((s) => s.items.map((i) => i.image)) ?? [];
-    return place
-      ? photoSource(place.tenantId, photos.find((p) => p?.renditions.length) ?? null)
+    return place && this.look.photos()
+      ? this.files.photo(place.tenantId, photos.find((p) => p?.renditions.length) ?? null)
       : null;
   });
   protected readonly coverMissing = signal<string | null>(null);
@@ -136,6 +136,10 @@ export class App {
         this.finish('problem');
         return;
       }
+      await this.look.use(menu?.design);
+      if (request !== this.request) {
+        return;
+      }
       this.place.set(found);
       this.document.title = found.manifest.businessName ?? this.texts.t('menus.title');
       this.menu.set(menu);
@@ -154,6 +158,7 @@ export class App {
     const entry = this.chosen(place);
     try {
       const menu = entry && (await this.snapshot(entry, false));
+      await this.look.use(menu?.design);
       if (request === this.request) {
         this.menu.set(menu);
         this.finish(place.menus.length ? null : 'empty');
@@ -180,7 +185,7 @@ export class App {
   }
 
   private async locate(fresh: boolean): Promise<Place | Notice> {
-    const key = routingFile(this.window.location.pathname);
+    const key = this.files.entry();
     const route = key && (await this.files.read<RouteFile>(key, fresh));
     if (!route) {
       return 'unknown';

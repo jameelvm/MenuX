@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Localized } from './localized';
+import type { DesignChoice } from './menus';
 
 export type PublicationStatus = 'NOT_PUBLISHED' | 'LIVE' | 'UNPUBLISHED';
 
@@ -21,6 +22,27 @@ export interface Publication {
   readonly pointerRevision: number | null;
   /** The older version this one restored. */
   readonly rolledBackTo: number | null;
+}
+
+/**
+ * The draft in the published file formats (GET /api/menus/{id}/preview), passed on to the guest page in the preview
+ * frame. Only the parts this app reads itself are typed. `problems` would block a publish.
+ */
+export interface MenuPreview {
+  readonly tenantId: string;
+  readonly snapshotKey: string;
+  readonly manifest: unknown;
+  readonly snapshot: {
+    readonly design?: { readonly kind: string };
+    readonly sections: readonly {
+      readonly items: readonly { readonly image: { readonly assetId: string } | null }[];
+    }[];
+  };
+  readonly problems: readonly {
+    readonly code: string;
+    readonly message: string;
+    readonly itemName?: string | null;
+  }[];
 }
 
 /** One entry of the version history (GET /api/menus/{id}/versions). */
@@ -99,6 +121,19 @@ export class PublishingApi {
 
   job(menuId: string, jobId: string): Promise<PublishJob> {
     return firstValueFrom(this.http.get<PublishJob>(`/api/menus/${menuId}/publish-jobs/${jobId}`));
+  }
+
+  /** The draft as guests would see it, with a design that may not be saved yet (null: the standard look). */
+  preview(menuId: string, design: DesignChoice | null): Promise<MenuPreview> {
+    const options = Object.entries(design?.options ?? {}).map(([key, value]) => `${key}:${value}`);
+    return firstValueFrom(
+      this.http.get<MenuPreview>(`/api/menus/${menuId}/preview`, {
+        params: {
+          design: design?.template ?? 'none',
+          ...(options.length && { options: options.join(',') }),
+        },
+      }),
+    );
   }
 
   /** Published versions, newest first. */

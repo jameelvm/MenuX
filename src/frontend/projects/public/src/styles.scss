@@ -25,6 +25,7 @@
   --shadow: 0 1px 2px rgb(60 30 20 / 8%), 0 4px 14px rgb(60 30 20 / 7%);
 
   --gutter: 16px;
+  --sans: 'Readex Pro Variable', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
   --serif: 'Noto Serif', 'Readex Pro Variable', Georgia, serif;
   /* Gradients have no logical direction. */
   --end: right;
@@ -77,13 +78,16 @@ body {
   background: var(--background);
   color: var(--text);
   font:
-    400 1rem/1.45 'Readex Pro Variable',
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Tahoma,
+    350 1rem/1.45 system-ui,
     sans-serif;
-  font-weight: 350;
+}
+
+/*
+ * The page's font belongs to the menu, not to the body or the loading page: browsers fetch the body's font at once, and
+ * a design (src/designs) brings its own instead.
+ */
+pub-root > :not(.shell) {
+  font-family: var(--sans);
 }
 
 h1,
@@ -934,6 +938,11 @@ h5 {
   background: var(--brand);
   color: #ffffff;
   font-weight: 600;
+}
+
+/* As an inline element it would need the page's font for its line height, even without any text. */
+pub-root {
+  display: block;
 }
 
 .shell {

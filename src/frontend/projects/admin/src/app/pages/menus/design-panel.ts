@@ -1,0 +1,215 @@
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { TranslatePipe } from '../../core/i18n';
+import { MediaApi } from '../../core/media';
+import { DesignChoice, DesignTemplate, MenuDraft, MenusApi } from '../../core/menus';
+import { MenuPreview, PublishingApi } from '../../core/publishing';
+import { problemKey } from './publish-state';
+
+/** The page widths a guest may have, in CSS pixels; the frame is scaled down to the space there is. */
+export const PREVIEW_SIZES = {
+  phone: { width: 390, height: 760 },
+  tablet: { width: 820, height: 1080 },
+  computer: { width: 1280, height: 860 },
+} as const;
+export type PreviewSize = keyof typeof PREVIEW_SIZES;
+
+/** The frame normally answers within a second. */
+const FRAME_TIMEOUT_MS = 15_000;
+
+/**
+ * Design tab (FR-MENU-13, FR-MENU-08; doc 13 §1l): choose an approved design and its options, and see the draft in the
+ * real guest page. Only the choice is saved, by the editor around this panel; the preview stores nothing.
+ */
+@Component({
+  selector: 'adm-design-panel',
+  imports: [TranslatePipe],
+  templateUrl: './design-panel.html',
+})
+export class DesignPanel implements OnInit {
+  readonly menu = input.required<MenuDraft>();
+  readonly choice = model.required<DesignChoice | null>();
+  readonly readOnly = input(false);
+  readonly busy = input(false);
+  readonly changed = input(false);
+  readonly saved = output();
+
+  private readonly menus = inject(MenusApi);
+  private readonly publishing = inject(PublishingApi);
+  private readonly media = inject(MediaApi);
+
+  protected readonly sizes = Object.keys(PREVIEW_SIZES) as PreviewSize[];
+  protected readonly designs = signal<readonly DesignTemplate[] | null>(null);
+  protected readonly designsFailed = signal(false);
+  protected readonly size = signal<PreviewSize>('phone');
+  protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
+  protected readonly problems = signal<MenuPreview['problems']>([]);
+  protected readonly problemKey = problemKey;
+
+  protected readonly selected = computed(
+    () => this.designs()?.find((d) => d.template === this.choice()?.template) ?? null,
+  );
+
+  private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
+  private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
+  private readonly space = signal(0);
+  protected readonly box = computed(() => {
+    const { width, height } = PREVIEW_SIZES[this.size()];
+    const scale = Math.min(1, (this.space() || width) / width);
+    return { width, height, scale, shownWidth: width * scale, shownHeight: height * scale };
+  });
+
+  private content: MenuPreview | null = null;
+  private photos: Readonly<Record<string, string>> = {};
+  private frameReady = false;
+  private timer?: ReturnType<typeof setTimeout>;
+  /** Only the newest choice may change the preview. */
+  private request = 0;
+
+  constructor() {
+    const destroy = inject(DestroyRef);
+    const listen = (event: MessageEvent) => this.onMessage(event);
+    window.addEventListener('message', listen);
+    this.waitForFrame();
+    destroy.onDestroy(() => {
+      window.removeEventListener('message', listen);
+      clearTimeout(this.timer);
+    });
+
+    effect(() => void this.refresh(this.menu(), this.choice()));
+    effect((onCleanup) => {
+      const stage = this.stage()?.nativeElement;
+      if (stage && 'ResizeObserver' in window) {
+        const observer = new ResizeObserver(([entry]) => this.space.set(entry.contentRect.width));
+        observer.observe(stage);
+        onCleanup(() => observer.disconnect());
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    void this.loadDesigns();
+  }
+
+  protected async loadDesigns(): Promise<void> {
+    this.designsFailed.set(false);
+    try {
+      this.designs.set(await this.menus.designs());
+    } catch {
+      this.designsFailed.set(true);
+    }
+  }
+
+  protected pick(design: DesignTemplate | null): void {
+    if (design?.template !== this.choice()?.template) {
+      this.choice.set(
+        design && {
+          template: design.template,
+          options: Object.fromEntries(design.options.map((o) => [o.key, o.values[0]])),
+        },
+      );
+    }
+  }
+
+  protected set(option: string, value: string): void {
+    const choice = this.choice();
+    if (choice) {
+      this.choice.set({ ...choice, options: { ...choice.options, [option]: value } });
+    }
+  }
+
+  protected colorsOf(design: DesignTemplate, palette?: string) {
+    return (design.palettes.find((p) => p.key === palette) ?? design.palettes[0]).colors;
+  }
+
+  protected retry(): void {
+    if (!this.frameReady) {
+      this.waitForFrame();
+      this.frame()?.nativeElement.contentWindow?.location.reload();
+    }
+    void this.refresh(this.menu(), this.choice());
+  }
+
+  private waitForFrame(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (!this.frameReady) {
+        this.state.set('failed');
+      }
+    }, FRAME_TIMEOUT_MS);
+  }
+
+  private async refresh(menu: MenuDraft, choice: DesignChoice | null): Promise<void> {
+    const request = ++this.request;
+    this.state.set('loading');
+    try {
+      const content = await this.publishing.preview(menu.id, choice);
+      const photos =
+        content.snapshot.design?.kind === 'classic' ? {} : await this.photosOf(content);
+      if (request === this.request) {
+        this.content = content;
+        this.photos = photos;
+        this.problems.set(content.problems);
+        this.send();
+      }
+    } catch {
+      if (request === this.request) {
+        this.state.set('failed');
+      }
+    }
+  }
+
+  /** Short-lived addresses of the menu's photos; one that can't be read is simply left out. */
+  private async photosOf(content: MenuPreview): Promise<Record<string, string>> {
+    const ids = content.snapshot.sections.flatMap((s) =>
+      s.items.flatMap((i) => i.image?.assetId ?? []),
+    );
+    const found = await Promise.all(
+      [...new Set(ids)].map(async (id) => {
+        const asset = await this.media.get(id).catch(() => 'missing' as const);
+        return asset === 'missing'
+          ? []
+          : asset.renditions.flatMap((r) => (r.url ? [[`${id}/${r.width}`, r.url] as const] : []));
+      }),
+    );
+    return Object.fromEntries(found.flat());
+  }
+
+  private onMessage(event: MessageEvent): void {
+    const frame = this.frame()?.nativeElement.contentWindow;
+    if (
+      event.origin === location.origin &&
+      event.source === frame &&
+      event.data?.type === 'menux-preview-ready'
+    ) {
+      this.frameReady = true;
+      this.send();
+    }
+  }
+
+  private send(): void {
+    if (this.frameReady && this.content) {
+      const { tenantId, snapshotKey, manifest, snapshot } = this.content;
+      this.frame()?.nativeElement.contentWindow?.postMessage(
+        {
+          type: 'menux-preview',
+          content: { tenantId, snapshotKey, manifest, snapshot, photos: this.photos },
+        },
+        location.origin,
+      );
+      this.state.set('ready');
+    }
+  }
+}

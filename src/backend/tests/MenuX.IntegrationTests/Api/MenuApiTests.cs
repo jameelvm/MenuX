@@ -251,6 +251,49 @@ public sealed class MenuApiTests(PostgresFixture db) : IDisposable
     }
 
     [Fact]
+    public async Task A_design_is_saved_from_the_approved_list_only_and_survives_other_edits()
+    {
+        using var editor = await _api.SignInAsync("menu-design");
+        var tenant = await editor.CreateTenantAsync();
+        var list = await editor.GetJsonAsync<DesignListResponse>("/api/menus/designs", tenant);
+        var heritage = list.Designs.Single(d => d.Template == "classic-heritage");
+        Assert.Equal("classic", heritage.Kind);
+        Assert.Equal(heritage.Palettes.Select(p => p.Key), heritage.Options.Single(o => o.Key == "palette").Values);
+
+        var menu = await CreateMenuAsync(editor, tenant, "Dinner");
+        Assert.Null(menu.Design); // the standard look
+        var url = $"/api/menus/{menu.Id}/design";
+        menu = await OkAsync(editor.SendAsync(HttpMethod.Put, url, tenant, new
+        {
+            design = new { template = "classic-heritage", options = new { palette = "olive" } }, draftVersion = menu.DraftVersion,
+        }));
+        Assert.Equal(("classic-heritage", 1), (menu.Design!.Template, menu.Design.Version));
+        Assert.Equal([("ornament", "olive"), ("palette", "olive"), ("price", "plain")],
+            menu.Design.Options.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => (o.Key, o.Value))); // the rest are defaults
+
+        foreach (var (label, design) in new (string, object)[]
+        {
+            ("no template", new { }),
+            ("unknown template", new { template = "coastal-fresh" }),
+            ("unknown palette", new { template = "classic-heritage", options = new { palette = "pink" } }),
+            ("a colour", new { template = "classic-heritage", options = new { palette = "#ff0000" } }),
+            ("unknown option", new { template = "classic-heritage", options = new { css = "body{}" } }),
+            ("empty value", new { template = "classic-heritage", options = new { price = (string?)null } }),
+        })
+        {
+            var refused = await editor.SendAsync(HttpMethod.Put, url, tenant, new { design, draftVersion = menu.DraftVersion });
+            Assert.True(refused.StatusCode == HttpStatusCode.BadRequest, $"{label}: {(int)refused.StatusCode}");
+        }
+
+        await AssertConflictAsync(await editor.SendAsync(HttpMethod.Put, url, tenant, new { design = (object?)null, draftVersion = 1 }), menu.DraftVersion);
+        menu = await OkAsync(editor.SendAsync(HttpMethod.Put, $"/api/menus/{menu.Id}", tenant, new { name = Text("Supper"), draftVersion = menu.DraftVersion }));
+        Assert.Equal("olive", menu.Design!.Options["palette"]);
+
+        menu = await OkAsync(editor.SendAsync(HttpMethod.Put, url, tenant, new { design = (object?)null, draftVersion = menu.DraftVersion }));
+        Assert.Null(menu.Design);
+    }
+
+    [Fact]
     public async Task Sold_out_needs_item_sold_out_and_scoped_staff_only_their_menus()
     {
         using var owner = await _api.SignInAsync("menu-soldout-owner");

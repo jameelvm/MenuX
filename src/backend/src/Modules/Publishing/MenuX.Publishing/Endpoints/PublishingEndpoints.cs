@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text.Json;
 using MenuX.Identity.Contracts;
+using MenuX.Infrastructure.Tenancy;
 using MenuX.Infrastructure.Web;
 using MenuX.Menus.Contracts;
 using MenuX.Publishing.Application;
@@ -59,6 +61,13 @@ public sealed record PublishedVersionResponse(
 public sealed record PublishedVersionListResponse(IReadOnlyList<PublishedVersionResponse> Versions, string? NextCursor);
 
 /// <summary>
+/// What the guest app reads to show the draft (MB-8): <c>Manifest</c> and <c>Snapshot</c> have the published formats
+/// (doc 06 §6.1, §6.2). <c>Problems</c> would block a publish.
+/// </summary>
+public sealed record MenuPreviewResponse(
+    Guid TenantId, string SnapshotKey, JsonElement Manifest, JsonElement Snapshot, IReadOnlyList<PublishErrorResponse> Problems);
+
+/// <summary>
 /// Publishing HTTP API (doc 04 §4.1; ADR-10). Requests need <c>menu.publish</c>; reads need a selected tenant
 /// (reads are not restricted by location scope, D5-8). Production publishing stays off until the product owner enables it (D5-17).
 /// </summary>
@@ -93,6 +102,10 @@ public static class PublishingEndpoints
         menus.MapGet("/publish-jobs/{jobId:guid}", JobAsync).RequireTenant()
             .WithName("GetPublishJob").WithSummary("A publish job's status and validation errors")
             .Produces<PublishJobResponse>();
+        menus.MapGet("/preview", PreviewAsync).RequireTenant()
+            .WithName("PreviewMenu")
+            .WithSummary("The draft as guests would see it, never stored (?design= an unsaved design, or none; ?options=palette:olive,price:dotted)")
+            .Produces<MenuPreviewResponse>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         menus.MapGet("/versions", VersionsAsync).RequireTenant()
             .WithName("ListPublishedVersions").WithSummary("Published versions, newest first (?cursor=)")
             .Produces<PublishedVersionListResponse>().ProducesValidationProblem();
@@ -103,6 +116,32 @@ public static class PublishingEndpoints
     private static async Task<IResult> PublishAsync(
         Guid menuId, [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey, PublishRequest? request, PublishRequestService publishing, CancellationToken ct) =>
         ToHttp(await publishing.RequestAsync(menuId, idempotencyKey, request?.ExpectedDraftVersion, ct));
+
+    private static async Task<IResult> PreviewAsync(
+        Guid menuId, string? design, string? options, MenuPreview preview, ITenantContext tenant, CancellationToken ct)
+    {
+        var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var option in (options ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = option.Split(':');
+            if (parts.Length != 2 || !chosen.TryAdd(parts[0], parts[1]))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["options"] = ["name:value, separated by commas."] });
+            }
+        }
+
+        var choice = design is null ? null : new MenuPreview.DesignChoice(design == "none" ? null : design, chosen);
+        var (outcome, files) = await preview.BuildAsync(menuId, choice, ct);
+        return outcome switch
+        {
+            MenuPreviewOutcome.Ok => Results.Ok(new MenuPreviewResponse(
+                tenant.TenantId!.Value, files!.SnapshotKey, files.Manifest, files.Snapshot,
+                [.. files.Problems.Select(e => new PublishErrorResponse(e.Code, e.Message, e.ItemId, e.LocationId, e.ItemName))])),
+            MenuPreviewOutcome.NotFound => Results.NotFound(),
+            MenuPreviewOutcome.UnknownDesign => Results.ValidationProblem(new Dictionary<string, string[]> { ["design"] = ["Unknown design or option."] }),
+            _ => Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The menu is busy. Please try again."),
+        };
+    }
 
     private static async Task<IResult> RollbackAsync(
         Guid menuId, [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey, RollbackRequest? request, PublishRequestService publishing, CancellationToken ct) =>

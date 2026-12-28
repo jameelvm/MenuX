@@ -33,6 +33,9 @@ only when it doesn't exist yet: after pulling this change, recreate the containe
 
 ## Running the guest app locally
 
+The menu editor's Design tab shows the guest app in a frame. That is a build of its own: `npm run start:trusted` makes it
+first (`npm run build:preview`, into `dist/preview`); run it again after changing the guest app or a design.
+
 `npm run start:guest` serves it on **http://localhost:4300**, the address in the local QR codes. It reads only the
 published files: `/data` is forwarded to the public bucket in LocalStack (`projects/public/proxy.conf.json`). The API
 isn't needed to read a menu. Open a QR code's address from the admin app's QR screen, or

@@ -1,6 +1,7 @@
 import ar from '../../../../public/i18n/ar.json';
 import en from '../../../../public/i18n/en.json';
 import { WEEKDAYS } from '../../core/menus';
+import { PREVIEW_SIZES } from './design-panel';
 import { MENU_TABS } from './menu-editor';
 import { CHANGE_NOTICE_KEYS, NOTICE_KEYS } from './publish-panel';
 import {
@@ -12,6 +13,23 @@ import {
   stateKey,
   stepKey,
 } from './publish-state';
+
+/** The approved designs and their options, as in the backend's `MenuDesigns.cs`: each needs its texts here. */
+const DESIGNS: Record<string, Record<string, string[]>> = {
+  'classic-heritage': {
+    palette: ['burgundy', 'olive'],
+    ornament: ['olive', 'none'],
+    price: ['plain', 'dotted'],
+  },
+};
+const DESIGN_KEYS = Object.entries(DESIGNS).flatMap(([design, options]) => [
+  `design.${design}.name`,
+  `design.${design}.text`,
+  ...Object.entries(options).flatMap(([option, values]) => [
+    `design.option.${option}`,
+    ...values.map((value) => `design.${design}.${option}.${value}`),
+  ]),
+]);
 
 /** Keys the menu screens build at run time; a missing one would show as a raw key on screen. */
 const dynamicKeys = [
@@ -38,6 +56,8 @@ const dynamicKeys = [
   'publish.detail.restoredSameDraft',
   ...Object.values(NOTICE_KEYS),
   ...Object.values(CHANGE_NOTICE_KEYS),
+  ...Object.keys(PREVIEW_SIZES).map((s) => `design.size.${s}`),
+  ...DESIGN_KEYS,
 ];
 
 describe('menu dictionary keys', () => {

@@ -1,0 +1,105 @@
+import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
+
+/**
+ * The design in a published menu (doc 06 §6.1; doc 13 §1l): approved names and final colours, checked by the backend.
+ * Its stylesheet `design-{template}-{version}.css` is its own file (angular.json), so a guest loads only the one in use.
+ */
+export interface Design {
+  readonly template: string;
+  readonly version: number;
+  /** `classic`: led by typography, food photos aren't shown. */
+  readonly kind: string;
+  readonly options: Readonly<Record<string, string>>;
+  readonly colors: Readonly<Record<string, string>>;
+}
+
+/** Colours a design may set; the names on the left are the backend's (`MenuDesigns.cs`). */
+const COLORS: Readonly<Record<string, string>> = {
+  background: '--background',
+  surface: '--surface',
+  line: '--line',
+  text: '--text',
+  muted: '--muted',
+  brand: '--brand',
+  heading: '--brand-text',
+  extra: '--extra',
+  note: '--note',
+  ornament: '--ornament',
+};
+
+/** The menu is shown in the standard look when the stylesheet takes longer than this. */
+const TIMEOUT_MS = 4_000;
+
+/**
+ * Applies a menu's design to the page, or the standard look. A design this app doesn't know, or whose stylesheet can't be
+ * loaded, never keeps the menu from the guest. Colours are set as CSS variables from script, which the strict
+ * Content-Security-Policy allows (it forbids style tags and `style="…"` in HTML).
+ */
+@Injectable({ providedIn: 'root' })
+export class Look {
+  private readonly document = inject(DOCUMENT);
+  private readonly sheets = new Map<string, Promise<boolean>>();
+  private readonly current = signal<Design | null>(null);
+  private wanted: Design | null = null;
+
+  readonly photos = computed(() => this.current()?.kind !== 'classic');
+
+  async use(design: Design | null | undefined): Promise<void> {
+    this.wanted = design ?? null;
+    const usable = !!design && (await this.load(`${design.template}-${design.version}`));
+    if (this.wanted === (design ?? null)) {
+      this.apply(usable ? design : null);
+    }
+  }
+
+  private apply(design: Design | null): void {
+    const { dataset, style } = this.document.documentElement;
+    for (const key of Object.keys(dataset).filter((name) => name.startsWith('design'))) {
+      delete dataset[key];
+    }
+    for (const [name, variable] of Object.entries(COLORS)) {
+      const color = design?.colors[name];
+      if (color && /^#[0-9a-f]{6}$/.test(color)) {
+        style.setProperty(variable, color);
+      } else {
+        style.removeProperty(variable);
+      }
+    }
+    if (design) {
+      dataset['design'] = design.template;
+      for (const [name, value] of Object.entries(design.options)) {
+        dataset[`design${name[0].toUpperCase()}${name.slice(1)}`] = value;
+      }
+    }
+    this.current.set(design);
+  }
+
+  /** True once the stylesheet is there. A failed one is asked for again next time. */
+  private load(name: string): Promise<boolean> {
+    if (!/^[a-z-]+-\d+$/.test(name)) {
+      return Promise.resolve(false);
+    }
+    let sheet = this.sheets.get(name);
+    if (!sheet) {
+      const link = this.document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = `design-${name}.css`;
+      sheet = new Promise<boolean>((resolve) => {
+        const done = (loaded: boolean) => {
+          clearTimeout(timer);
+          if (!loaded) {
+            this.sheets.delete(name);
+            link.remove();
+          }
+          resolve(loaded);
+        };
+        const timer = setTimeout(done, TIMEOUT_MS, false);
+        link.onload = () => done(true);
+        link.onerror = () => done(false);
+      });
+      this.sheets.set(name, sheet);
+      this.document.head.append(link);
+    }
+    return sheet;
+  }
+}

@@ -1,0 +1,172 @@
+<div class="design-layout">
+  <section class="card design-choices">
+    <div class="card-header">
+      <h2>{{ 'menu.tab.design' | t }}</h2>
+    </div>
+    <p class="muted small">{{ 'design.hint' | t }}</p>
+
+    @if (designsFailed()) {
+      <div class="notice notice-error" role="alert">
+        <span>{{ 'error.generic' | t }}</span>
+        <button type="button" class="btn btn-small" (click)="loadDesigns()">
+          {{ 'common.retry' | t }}
+        </button>
+      </div>
+    } @else if (designs(); as list) {
+      <div class="design-cards" role="group" [attr.aria-label]="'menu.tab.design' | t">
+        <button
+          type="button"
+          class="design-card"
+          [attr.aria-pressed]="!choice()"
+          [disabled]="readOnly()"
+          (click)="pick(null)"
+        >
+          <svg class="design-thumb" viewBox="0 0 64 80" aria-hidden="true">
+            <path fill="#fbf9f6" d="M0 0h64v80H0z" />
+            <path fill="#0d0a0a" d="M0 0h64v26H0z" />
+            <path fill="#ffffff" d="M6 9h26v4H6zM6 16h16v2H6z" />
+            <path fill="#e6dfd8" d="M6 32h15v12H6zM24 32h15v12H24zM42 32h15v12H42z" />
+            <path fill="#cbb9a8" d="M46 50h12v10H46zM46 65h12v10H46z" />
+            <path fill="#6b0a18" d="M6 51h26v3H6zM6 66h22v3H6z" />
+            <path fill="#d9d1ca" d="M6 57h34v2H6zM6 72h30v2H6z" />
+          </svg>
+          <span class="design-name">{{ 'design.standard.name' | t }}</span>
+          <span class="muted small">{{ 'design.standard.text' | t }}</span>
+        </button>
+        @for (design of list; track design.template) {
+          @let own = choice()?.template === design.template;
+          @let colors = colorsOf(design, own ? choice()?.options?.['palette'] : undefined);
+          <button
+            type="button"
+            class="design-card"
+            [attr.aria-pressed]="own"
+            [disabled]="readOnly()"
+            (click)="pick(design)"
+          >
+            <svg class="design-thumb" viewBox="0 0 64 80" aria-hidden="true">
+              <path [attr.fill]="colors['background']" d="M0 0h64v80H0z" />
+              <path fill="none" stroke="#a8874f" d="M4 4h56v72H4zM6.5 6.5h51v67h-51z" />
+              <path [attr.fill]="colors['ornament']" d="M8 20c1-7 5-11 12-12-1 6-5 10-12 12z" />
+              <path [attr.fill]="colors['heading']" d="M20 16h24v4H20zM25 32h14v3H25z" />
+              <path [attr.fill]="colors['line']" d="M10 33h12v1H10zM42 33h12v1H42z" />
+              <path
+                [attr.fill]="colors['text']"
+                d="M10 42h20v2H10zM10 53h17v2H10zM10 64h22v2H10z"
+              />
+              <path
+                [attr.fill]="colors['heading']"
+                d="M47 42h7v2h-7zM47 53h7v2h-7zM47 64h7v2h-7z"
+              />
+            </svg>
+            <span class="design-name">{{ 'design.' + design.template + '.name' | t }}</span>
+            <span class="muted small">{{ 'design.' + design.template + '.text' | t }}</span>
+          </button>
+        }
+      </div>
+
+      @if (selected(); as design) {
+        @for (option of design.options; track option.key) {
+          <fieldset class="plain-fieldset field">
+            <legend class="field-label">{{ 'design.option.' + option.key | t }}</legend>
+            <div class="design-values">
+              @for (value of option.values; track value) {
+                <button
+                  type="button"
+                  class="design-value"
+                  [attr.aria-pressed]="choice()?.options?.[option.key] === value"
+                  [disabled]="readOnly()"
+                  (click)="set(option.key, value)"
+                >
+                  @if (option.key === 'palette') {
+                    @let colors = colorsOf(design, value);
+                    <span class="design-swatch" aria-hidden="true">
+                      <i [style.background-color]="colors['background']"></i>
+                      <i [style.background-color]="colors['heading']"></i>
+                      <i [style.background-color]="colors['ornament']"></i>
+                    </span>
+                  }
+                  {{ 'design.' + design.template + '.' + option.key + '.' + value | t }}
+                </button>
+              }
+            </div>
+          </fieldset>
+        }
+      }
+    } @else {
+      <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+    }
+  </section>
+
+  <section class="card design-preview">
+    <div class="preview-head">
+      <h2>{{ 'design.preview' | t }}</h2>
+      <div class="segmented" role="group" [attr.aria-label]="'design.sizeLabel' | t">
+        @for (s of sizes; track s) {
+          <button type="button" [attr.aria-pressed]="size() === s" (click)="size.set(s)">
+            {{ 'design.size.' + s | t }}
+          </button>
+        }
+      </div>
+    </div>
+    <p class="muted small">{{ 'design.previewHint' | t }}</p>
+
+    @if (problems().length > 0) {
+      <div class="notice notice-warning design-problems" role="status">
+        <div>
+          <strong>{{ 'design.problems' | t }}</strong>
+          <ul>
+            @for (problem of problems(); track $index) {
+              <li>
+                @if (problem.itemName) {
+                  <bdi>{{ problem.itemName }}</bdi>:
+                }
+                {{ problemKey(problem.code) | t }}
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
+    @if (state() === 'failed') {
+      <div class="notice notice-error" role="alert">
+        <span>{{ 'design.previewFailed' | t }}</span>
+        <button type="button" class="btn btn-small" (click)="retry()">
+          {{ 'common.retry' | t }}
+        </button>
+      </div>
+    }
+
+    <div class="design-stage" #stage [attr.aria-busy]="state() === 'loading'">
+      <div
+        class="design-frame"
+        [class.waiting]="state() !== 'ready'"
+        [style.inline-size.px]="box().shownWidth"
+        [style.block-size.px]="box().shownHeight"
+      >
+        <iframe
+          #frame
+          src="/preview/index.html"
+          dir="ltr"
+          [title]="'design.preview' | t"
+          [style.inline-size.px]="box().width"
+          [style.block-size.px]="box().height"
+          [style.transform]="'scale(' + box().scale + ')'"
+        ></iframe>
+      </div>
+    </div>
+  </section>
+</div>
+
+@if (!readOnly()) {
+  <div class="action-bar">
+    <p class="muted">{{ (changed() ? 'design.unsaved' : 'menu.publishHint') | t }}</p>
+    <button
+      type="button"
+      class="btn btn-primary"
+      (click)="saved.emit()"
+      [disabled]="busy() || !changed()"
+    >
+      {{ (busy() ? 'common.saving' : 'common.save') | t }}
+    </button>
+  </div>
+}

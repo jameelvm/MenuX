@@ -1,4 +1,6 @@
 import { Injectable } from '@angular/core';
+import { routingFile } from './address';
+import { Design } from './design';
 import { Schedule } from './schedule';
 
 /**
@@ -100,6 +102,8 @@ export interface Snapshot {
   readonly name: Localized;
   readonly description: Localized;
   readonly sections: readonly MenuSection[];
+  /** Absent: the standard MenuX look (doc 13 §1l). */
+  readonly design?: Design | null;
 }
 
 /** The only format version this app reads (manifest and snapshot). */
@@ -113,32 +117,37 @@ export function fileUrl(key: string): string {
   return `/${key}`;
 }
 
-/**
- * Public address of a photo file (D7-10): the snapshot has the key in the private bucket, and the published copy is
- * `data/t/{tenantId}/photos/{assetId}/{file name}`.
- */
-export function photoUrl(tenantId: string, photo: Photo, rendition: Rendition): string {
-  const file = rendition.key.slice(rendition.key.lastIndexOf('/') + 1);
-  return fileUrl(`data/t/${tenantId}/photos/${photo.assetId}/${file}`);
-}
-
-/** What an `<img>` needs to choose the right file for its place on the page. */
-export function photoSource(tenantId: string, photo: Photo | null) {
-  if (!photo?.renditions.length) {
-    return null;
-  }
-  const files = [...photo.renditions].sort((a, b) => a.width - b.width);
-  return {
-    assetId: photo.assetId,
-    width: files[0].width,
-    height: files[0].height,
-    src: photoUrl(tenantId, photo, files[0]),
-    srcset: files.map((f) => `${photoUrl(tenantId, photo, f)} ${f.width}w`).join(', '),
-  };
-}
-
 @Injectable({ providedIn: 'root' })
 export class GuestFiles {
+  /** The routing file of the address the guest opened, or null for any other address. */
+  entry(): string | null {
+    return routingFile(window.location.pathname);
+  }
+
+  /** What an `<img>` needs to choose the right file for its place on the page. */
+  photo(tenantId: string, photo: Photo | null) {
+    if (!photo?.renditions.length) {
+      return null;
+    }
+    const files = [...photo.renditions].sort((a, b) => a.width - b.width);
+    return {
+      assetId: photo.assetId,
+      width: files[0].width,
+      height: files[0].height,
+      src: this.photoUrl(tenantId, photo, files[0]),
+      srcset: files.map((f) => `${this.photoUrl(tenantId, photo, f)} ${f.width}w`).join(', '),
+    };
+  }
+
+  /**
+   * Public address of a photo file (D7-10): the snapshot has the key in the private bucket, and the published copy is
+   * `data/t/{tenantId}/photos/{assetId}/{file name}`.
+   */
+  protected photoUrl(tenantId: string, photo: Photo, rendition: Rendition): string {
+    const file = rendition.key.slice(rendition.key.lastIndexOf('/') + 1);
+    return fileUrl(`data/t/${tenantId}/photos/${photo.assetId}/${file}`);
+  }
+
   /**
    * The file's content, or null when it doesn't exist (404). Everything else (no connection, a server error, a page
    * that isn't JSON) throws, so a guest is never told that a menu is gone when it only couldn't be loaded.

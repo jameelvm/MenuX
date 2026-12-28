@@ -72,6 +72,41 @@ public static class SnapshotBuilder
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(catalogItems);
         ArgumentNullException.ThrowIfNull(readyImages);
+        var (snapshot, errors, itemCount) = Compose(source, catalogItems, readyImages);
+        if (errors.Count > 0)
+        {
+            return new SnapshotResult(errors, null, null);
+        }
+
+        var content = Canonical(snapshot);
+        return TooLarge(content) is { } tooLarge
+            ? new SnapshotResult([tooLarge], null, null)
+            : new SnapshotResult([], content, Convert.ToHexStringLower(SHA256.HashData(content)), itemCount);
+    }
+
+    /// <summary>
+    /// The same content for the preview (MB-8), also when something would block a publish: those problems are returned
+    /// beside it, and items that can't be shown are left out.
+    /// </summary>
+    public static (byte[] Content, IReadOnlyList<PublishError> Problems) Preview(
+        MenuPublishSource source, IReadOnlyCollection<PublishCatalogItem> catalogItems, IReadOnlyCollection<PublishImage> readyImages)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(catalogItems);
+        ArgumentNullException.ThrowIfNull(readyImages);
+        var (snapshot, errors, _) = Compose(source, catalogItems, readyImages);
+        var content = Canonical(snapshot);
+        return (content, TooLarge(content) is { } tooLarge ? [.. errors, tooLarge] : errors);
+    }
+
+    private static PublishError? TooLarge(byte[] content) => content.Length <= MaxBytes
+        ? null
+        : new(PublishErrorCodes.SnapshotTooLarge,
+            $"The menu is too large to publish ({content.Length / 1024} KB; the limit is {MaxBytes / 1024} KB). Split it into smaller menus.");
+
+    private static (JsonObject Snapshot, List<PublishError> Errors, int ItemCount) Compose(
+        MenuPublishSource source, IReadOnlyCollection<PublishCatalogItem> catalogItems, IReadOnlyCollection<PublishImage> readyImages)
+    {
         var errors = new List<PublishError>();
         if (source.LocationIds.Count > MaxLocations)
         {
@@ -132,11 +167,6 @@ public static class SnapshotBuilder
             });
         }
 
-        if (errors.Count > 0)
-        {
-            return new SnapshotResult(errors, null, null);
-        }
-
         var snapshot = new JsonObject
         {
             ["schemaVersion"] = SchemaVersion,
@@ -145,15 +175,20 @@ public static class SnapshotBuilder
             ["description"] = Text(source.Description),
             ["sections"] = sections,
         };
-        var content = Canonical(snapshot);
-        if (content.Length > MaxBytes)
+        if (source.Design is { } design)
         {
-            return new SnapshotResult(
-                [new(PublishErrorCodes.SnapshotTooLarge, $"The menu is too large to publish ({content.Length / 1024} KB; the limit is {MaxBytes / 1024} KB). Split it into smaller menus.")],
-                null, null);
+            // Optional (MB-6): a menu without a design keeps exactly the bytes and hash it had before designs existed.
+            snapshot["design"] = new JsonObject
+            {
+                ["template"] = design.Template,
+                ["version"] = design.Version,
+                ["kind"] = design.Kind,
+                ["options"] = Text(design.Options),
+                ["colors"] = Text(design.Colors),
+            };
         }
 
-        return new SnapshotResult([], content, Convert.ToHexStringLower(SHA256.HashData(content)), itemCount);
+        return (snapshot, errors, itemCount);
     }
 
     /// <summary>

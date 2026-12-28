@@ -59,6 +59,25 @@ export interface Schedule {
   readonly dateOverrides: readonly DateOverride[];
 }
 
+/** A design by its approved names (FR-MENU-13); colours, fonts and layout belong to the design itself. */
+export interface DesignChoice {
+  readonly template: string;
+  readonly options: Readonly<Record<string, string>>;
+}
+
+/** An approved design (`GET /api/menus/designs`). The `palette` option names one of `palettes`. */
+export interface DesignTemplate {
+  readonly template: string;
+  readonly version: number;
+  readonly kind: string;
+  readonly palettes: readonly {
+    readonly key: string;
+    readonly colors: Readonly<Record<string, string>>;
+  }[];
+  /** The first value is the default. */
+  readonly options: readonly { readonly key: string; readonly values: readonly string[] }[];
+}
+
 /** The whole draft of a menu; every change returns it again with a new `draftVersion`. */
 export interface MenuDraft {
   readonly id: string;
@@ -67,6 +86,8 @@ export interface MenuDraft {
   readonly status: MenuStatus;
   readonly locationIds: readonly string[];
   readonly schedule: Schedule | null;
+  /** null: the standard MenuX look. */
+  readonly design: (DesignChoice & { readonly version: number }) | null;
   readonly hasUnpublishedChanges: boolean;
   readonly draftVersion: number;
   readonly sections: readonly Section[];
@@ -148,6 +169,17 @@ export class MenusApi {
 
   setSchedule(id: string, schedule: Schedule | null, draftVersion: number): Promise<MenuResult> {
     return run(this.http.put<MenuDraft>(`${BASE}/${id}/schedule`, { schedule, draftVersion }));
+  }
+
+  setDesign(id: string, design: DesignChoice | null, draftVersion: number): Promise<MenuResult> {
+    return run(this.http.put<MenuDraft>(`${BASE}/${id}/design`, { design, draftVersion }));
+  }
+
+  async designs(): Promise<readonly DesignTemplate[]> {
+    const response = await firstValueFrom(
+      this.http.get<{ designs: DesignTemplate[] }>(`${BASE}/designs`),
+    );
+    return response.designs;
   }
 
   setStatus(id: string, status: MenuStatus, draftVersion: number): Promise<MenuResult> {

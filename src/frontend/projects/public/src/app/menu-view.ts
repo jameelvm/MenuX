@@ -10,7 +10,8 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { Localized, MenuItem, Money, Snapshot, photoSource } from './guest-files';
+import { Look } from './design';
+import { GuestFiles, Localized, MenuItem, Money, Snapshot } from './guest-files';
 import { formatDelta, formatMoney } from './money';
 import { Hours } from './schedule';
 import { Texts } from './texts';
@@ -26,6 +27,8 @@ import { Texts } from './texts';
 export class MenuView {
   protected readonly texts = inject(Texts);
   private readonly document = inject(DOCUMENT);
+  private readonly files = inject(GuestFiles);
+  private readonly look = inject(Look);
 
   readonly menu = input.required<Snapshot>();
   readonly tenantId = input.required<string>();
@@ -119,7 +122,7 @@ export class MenuView {
   }
 
   protected photo(item: MenuItem) {
-    const photo = photoSource(this.tenantId(), item.image);
+    const photo = this.look.photos() ? this.files.photo(this.tenantId(), item.image) : null;
     return photo && !this.missing().has(photo.assetId) ? photo : null;
   }
 

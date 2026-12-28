@@ -30,6 +30,10 @@ public static class MenuEndpoints
         menus.MapGet("/placements", PlacementsAsync).RequireTenant()
             .WithName("ListItemPlacements").WithSummary("Menus and sections that hold a catalog item (archived menus included)")
             .Produces<ItemPlacementsResponse>().ProducesValidationProblem();
+        menus.MapGet("/designs", () => Results.Ok(new DesignListResponse(
+                [.. MenuDesigns.All.GroupBy(t => t.Key).Select(g => DesignTemplateResponse.From(MenuDesigns.Latest(g.Key)!))]))).RequireTenant()
+            .WithName("ListMenuDesigns").WithSummary("The approved menu designs with their options and colours")
+            .Produces<DesignListResponse>();
         menus.MapPost("/", CreateAsync).RequirePermission(Permissions.MenuEdit)
             .WithName("CreateMenu").WithSummary("Create a menu")
             .Produces<MenuDraftResponse>(StatusCodes.Status201Created).ProducesValidationProblem().ProducesProblem(StatusCodes.Status403Forbidden);
@@ -43,6 +47,8 @@ public static class MenuEndpoints
             "SetMenuLocations", "Assign the menu to locations (at most 90; takes effect at the next publish)");
         Change(menus.MapPut("/{menuId:guid}/schedule", (Guid menuId, MenuScheduleRequest r, MenuService s, CancellationToken ct) => Run(s.SetScheduleAsync(menuId, r, ct))),
             "SetMenuSchedule", "Set or clear the schedule (no schedule = always available)");
+        Change(menus.MapPut("/{menuId:guid}/design", (Guid menuId, MenuDesignRequest r, MenuService s, CancellationToken ct) => Run(s.SetDesignAsync(menuId, r, ct))),
+            "SetMenuDesign", "Choose an approved design, or null for the standard look (takes effect at the next publish)");
         Change(menus.MapPost("/{menuId:guid}/archive", (Guid menuId, DraftVersionRequest r, MenuService s, CancellationToken ct) => Run(s.SetStatusAsync(menuId, r?.DraftVersion, MenuStatus.Archived, ct))),
             "ArchiveMenu", "Archive a menu that isn't live (read-only until restored)");
         Change(menus.MapPost("/{menuId:guid}/restore", (Guid menuId, DraftVersionRequest r, MenuService s, CancellationToken ct) => Run(s.SetStatusAsync(menuId, r?.DraftVersion, MenuStatus.Draft, ct))),

@@ -1,0 +1,76 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using MenuX.Menus.Domain;
+
+namespace MenuX.IntegrationTests.Publishing;
+
+/// <summary>The approved designs (doc 13 §1l): released versions never change (MB-7) and every palette is readable (WCAG 2.2 AA).</summary>
+public sealed class MenuDesignTests
+{
+    /// <summary>
+    /// The fingerprint of every released version. <b>Never edit or remove a line</b>: published menus and their old
+    /// versions use it. A new look is a new version with a new line.
+    /// </summary>
+    private static readonly Dictionary<string, string> Released = new()
+    {
+        ["classic-heritage-1"] = "328e80a33327d58dabe180f4fd268b4a",
+    };
+
+    [Fact]
+    public void Released_versions_are_never_changed_or_removed()
+    {
+        var now = MenuDesigns.All.ToDictionary(t => $"{t.Key}-{t.Version}", Fingerprint);
+        Assert.Equal(Released.OrderBy(r => r.Key, StringComparer.Ordinal), now.OrderBy(r => r.Key, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Every_palette_is_readable()
+    {
+        foreach (var (template, palette) in MenuDesigns.All.SelectMany(t => t.Palettes.Select(p => (t, p))))
+        {
+            var c = palette.Colors;
+            foreach (var behind in new[] { "background", "surface", "note" })
+            {
+                foreach (var text in new[] { "text", "muted", "heading", "extra" })
+                {
+                    Check(c[text], c[behind], $"{text} on {behind}");
+                }
+            }
+
+            Check("#ffffff", c["brand"], "white on brand");
+
+            void Check(string text, string behind, string what) =>
+                Assert.True(Contrast(text, behind) >= 4.5, $"{template.Key} {palette.Key}: {what} is {Contrast(text, behind):0.0}, at least 4.5 is needed.");
+        }
+    }
+
+    private static string Fingerprint(DesignTemplate t)
+    {
+        var parts = JsonSerializer.Serialize(new
+        {
+            t.Key, t.Version, t.Kind,
+            Palettes = t.Palettes.Select(p => new { p.Key, Colors = p.Colors.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}") }),
+            Options = t.OtherOptions.Select(o => new { o.Key, o.Values }),
+        });
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(parts)))[..32];
+    }
+
+    private static double Contrast(string a, string b)
+    {
+        var (x, y) = (Luminance(a), Luminance(b));
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
+    private static double Luminance(string color)
+    {
+        double Part(int at)
+        {
+            var v = int.Parse(color.AsSpan(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255.0;
+            return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+
+        return (0.2126 * Part(1)) + (0.7152 * Part(3)) + (0.0722 * Part(5));
+    }
+}

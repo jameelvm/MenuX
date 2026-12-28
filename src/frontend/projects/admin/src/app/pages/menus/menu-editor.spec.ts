@@ -59,6 +59,7 @@ describe('MenuEditor prices', () => {
     status: 'draft',
     locationIds: ['l1', 'l2', 'l3'],
     schedule: null,
+    design: null,
     hasUnpublishedChanges: true,
     draftVersion: 5,
     sections: [

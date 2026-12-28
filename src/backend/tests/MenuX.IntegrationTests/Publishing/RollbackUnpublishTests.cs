@@ -113,6 +113,62 @@ public sealed class RollbackUnpublishTests(PostgresFixture db, PublishingHost ho
         Assert.False(await FlagAsync(w, menu));
     }
 
+    /// <summary>MB-6, MB-8: the design is part of the published file, the preview shows exactly that file, and a rollback brings the old look back.</summary>
+    [Fact]
+    public async Task A_design_is_previewed_published_changed_and_comes_back_with_a_rollback()
+    {
+        var (w, menu) = await SetUpAsync();
+        var url = $"/api/menus/{menu.Id}/preview";
+        static object Heritage(string palette) => new { template = "classic-heritage", options = new { palette } };
+        static string? Palette(JsonElement snapshot) =>
+            snapshot.TryGetProperty("design", out var design) ? design.GetProperty("options").GetProperty("palette").GetString() : null;
+
+        // Trying a design saves and stores nothing.
+        var draft = await DraftVersionAsync(w, menu.Id);
+        var tried = await w.Owner.GetJsonAsync<MenuPreviewResponse>($"{url}?design=classic-heritage&options=palette:olive", w.Tenant);
+        Assert.Equal("olive", Palette(tried.Snapshot));
+        Assert.Equal(tried.SnapshotKey, tried.Manifest.GetProperty("menus")[0].GetProperty("snapshotKey").GetString());
+        Assert.Empty(tried.Problems);
+        Assert.Null(Palette((await w.Owner.GetJsonAsync<MenuPreviewResponse>(url, w.Tenant)).Snapshot));
+        foreach (var bad in new[] { "design=pink", "design=classic-heritage&options=palette:pink", "design=classic-heritage&options=palette" })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await w.Owner.SendAsync(HttpMethod.Get, $"{url}?{bad}", w.Tenant)).StatusCode);
+        }
+
+        Assert.Equal(draft, await DraftVersionAsync(w, menu.Id));
+        Assert.Empty(await ItemsAsync(w.Tenant));
+
+        // Saved, previewed and published: guests get the content the preview showed.
+        await DraftAsync(w, menu, "design", Heritage("burgundy"));
+        var preview = await w.Owner.GetJsonAsync<MenuPreviewResponse>(url, w.Tenant);
+        Assert.Equal((JobStatuses.Committed, (long?)1), await PublishNowAsync(w, menu));
+        var first = await LiveAsync();
+        Assert.Equal("burgundy", Palette(first));
+        Assert.True(JsonElement.DeepEquals(preview.Snapshot, first));
+        Assert.Equal(JobStatuses.Unchanged, (await PublishNowAsync(w, menu)).Status);
+
+        // A new palette alone is a change; so is going back to the standard look.
+        await DraftAsync(w, menu, "design", Heritage("olive"));
+        Assert.True(await FlagAsync(w, menu));
+        Assert.Equal((JobStatuses.Committed, (long?)2), await PublishNowAsync(w, menu));
+        Assert.Equal("olive", Palette(await LiveAsync()));
+        await DraftAsync(w, menu, "design", null);
+        Assert.Equal((JobStatuses.Committed, (long?)3), await PublishNowAsync(w, menu));
+        Assert.Null(Palette(await LiveAsync()));
+
+        // Restoring version 1 gives its exact file again; the draft keeps its own design.
+        Assert.Equal((JobStatuses.Committed, (long?)4), await ChangeNowAsync(w, menu, Rollback, target: 1));
+        Assert.True(JsonElement.DeepEquals(first, await LiveAsync()));
+        Assert.Null((await w.Owner.GetJsonAsync<MenuDraftResponse>($"/api/menus/{menu.Id}", w.Tenant)).Design);
+
+        async Task<JsonElement> LiveAsync()
+        {
+            var key = (await ItemAsync(MenuPk(w.Tenant, menu.Id), "CURRENT"))!["snapshotKey"].S;
+            using var file = await LocalStackFixture.Current.S3.GetObjectAsync(ManifestLab.Bucket, key, Ct);
+            return await JsonSerializer.DeserializeAsync<JsonElement>(file.ResponseStream, cancellationToken: Ct);
+        }
+    }
+
     [Fact]
     public async Task An_unpublish_takes_the_menu_offline_everywhere_and_it_can_be_published_or_rolled_back_again()
     {

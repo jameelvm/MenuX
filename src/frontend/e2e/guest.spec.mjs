@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base } from '@playwright/test';
-import { addresses } from './site.mjs';
+import { addresses, previews } from './site.mjs';
 
 /** What "full support" means (doc 04 §6.2.2), in English and Arabic, plus accessibility and size. */
 const test = base.extend({
@@ -11,9 +11,12 @@ const test = base.extend({
       page.on('pageerror', (error) => problems.push(String(error)));
       page.on('console', (message) => {
         // A missing or failing example file is reported by the browser as an error of its own.
+        // Firefox says the same about the stylesheet of an unknown design in its own words.
         if (
           message.type() === 'error' &&
-          !/Failed to load resource|status of (404|503)/.test(message.text())
+          !/Failed to load resource|status of (404|503)|design-[a-z-]+-99\.css.*MIME type/.test(
+            message.text(),
+          )
         ) {
           problems.push(message.text());
         }
@@ -32,6 +35,7 @@ const LANGUAGES = [
     dir: 'ltr',
     title: 'All Day Menu',
     dish: 'Classic Hummus',
+    font: 'Readex',
   },
   {
     name: 'Arabic',
@@ -39,6 +43,24 @@ const LANGUAGES = [
     dir: 'rtl',
     title: 'قائمة اليوم',
     dish: 'حمص كلاسيكي',
+    font: 'Readex',
+  },
+  // The same page in an approved design (doc 13 §1l): everything the standard look must do, it must do too.
+  {
+    name: 'English, Classic Heritage',
+    address: addresses.heritage,
+    dir: 'ltr',
+    title: 'All Day Menu',
+    font: 'Heritage',
+    design: 'classic-heritage',
+  },
+  {
+    name: 'Arabic, Classic Heritage',
+    address: addresses.heritageArabic,
+    dir: 'rtl',
+    title: 'قائمة اليوم',
+    font: 'Heritage Arabic',
+    design: 'classic-heritage',
   },
 ];
 const root = (page) => page.locator('html');
@@ -46,26 +68,33 @@ const title = (page) => page.getByRole('heading', { level: 2 });
 /** A message page has no restaurant header, so its title is the page's main heading. */
 const notice = (page) => page.getByRole('heading', { level: 1 });
 
-for (const { name, address, dir, title: menuName, dish } of LANGUAGES) {
+for (const { name, address, dir, title: menuName, dish, font, design } of LANGUAGES) {
   test.describe(name, () => {
-    test('the QR address opens the menu with its photos and fonts', async ({ page }) => {
+    test('the QR address opens the menu in its look, with its fonts', async ({ page }) => {
       await page.goto(address);
       await expect(title(page)).toHaveText(menuName);
       await expect(root(page)).toHaveAttribute('dir', dir);
       await expect(page.locator('.dish')).toHaveCount(60);
 
-      const photo = page.locator('.dish', { hasText: dish }).locator('img');
-      await photo.scrollIntoViewIfNeeded();
-      await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+      if (design) {
+        await expect(root(page)).toHaveAttribute('data-design', design);
+        await expect(page.locator('main img, header img')).toHaveCount(0); // a classic design shows no food photos
+      } else {
+        await expect(root(page)).not.toHaveAttribute('data-design');
+        const photo = page.locator('.dish', { hasText: dish }).locator('img');
+        await photo.scrollIntoViewIfNeeded();
+        await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+      }
       const fonts = await page.evaluate(async () => {
         await document.fonts.ready;
         return [...document.fonts]
           .filter((f) => f.status === 'loaded')
           .map((f) => `${f.family} ${f.unicodeRange}`);
       });
-      expect(fonts.some((f) => f.includes('Readex') && (dir === 'ltr' || f.includes('U+6')))).toBe(
-        true,
-      );
+      const loaded = (family, letters = '') =>
+        fonts.some((f) => f.includes(family) && f.includes(letters));
+      expect(loaded(font, dir === 'rtl' ? 'U+6' : '')).toBe(true);
+      expect(loaded(design ? 'Readex' : 'Heritage')).toBe(false); // only the look in use is downloaded
     });
 
     for (const width of [320, 390, 820, 1440, 2560]) {
@@ -176,6 +205,122 @@ test('works when the app blocks storage', async ({ page }) => {
   await expect(root(page)).toHaveAttribute('dir', 'rtl');
 });
 
+test.describe('a design never keeps the menu from a guest', () => {
+  const standardLook = async (page) => {
+    await expect(title(page)).toHaveText('All Day Menu');
+    await expect(root(page)).not.toHaveAttribute('data-design');
+    await expect(page.locator('.dish img').first()).toBeAttached();
+  };
+
+  test('its stylesheet is missing or fails', async ({ page }) => {
+    await page.route('**/design-*.css', (route) => route.fulfill({ status: 503 }));
+    await page.goto(addresses.heritage);
+    await standardLook(page);
+  });
+
+  test('its stylesheet never answers', async ({ page }) => {
+    await page.route('**/design-*.css', () => {});
+    await page.goto(addresses.heritage);
+    await standardLook(page);
+  });
+
+  test("this version of the app doesn't know it yet", async ({ page }) => {
+    await page.goto(addresses.heritageUnknown);
+    await standardLook(page);
+  });
+});
+
+test.describe("the admin app's preview", () => {
+  /** Opens the preview on its own and sends it a menu, as the page around the frame does. */
+  const open = async (page, name) => {
+    await page.goto('/preview/index.html');
+    await send(page, name);
+    await expect(title(page)).toBeVisible();
+  };
+  const send = (page, name) =>
+    page.evaluate(
+      (content) => window.postMessage({ type: 'menux-preview', content }, location.origin),
+      previews[name],
+    );
+  /** Everything a person sees: the elements in order with their place, colours and letters. */
+  const drawn = (page) =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.querySelectorAll('html, body, pub-root, pub-root *')].map((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return [
+          element.tagName,
+          element.className?.baseVal ?? element.className,
+          element.children.length ? '' : element.textContent,
+          [x, y, width, height].map(Math.round).join(' '),
+          style.color,
+          style.backgroundColor,
+          style.font,
+        ].join('|');
+      });
+    });
+
+  for (const name of ['heritage', 'heritageArabic', 'heritageDotted', 'menu', 'arabic']) {
+    test(`is drawn exactly like the published page, ${name}`, async ({ page }) => {
+      await page.goto(addresses[name]);
+      await expect(title(page)).toBeVisible();
+      const published = await drawn(page);
+      await open(page, name);
+      await expect.poll(async () => (await drawn(page)).join('\n')).toBe(published.join('\n'));
+    });
+  }
+
+  test('changes the look in place, back to the standard look too', async ({ page }) => {
+    await open(page, 'heritage');
+    await expect(root(page)).toHaveAttribute('data-design', 'classic-heritage');
+    await expect(page.locator('.dish img')).toHaveCount(0);
+    await send(page, 'menu');
+    await expect(root(page)).not.toHaveAttribute('data-design');
+    await expect(page.locator('.dish img').first()).toBeAttached();
+    await send(page, 'heritageDotted');
+    await expect(root(page)).toHaveAttribute('data-design-price', 'dotted');
+  });
+
+  test('works in a frame, and only its own message starts it', async ({ page }) => {
+    await page.route('**/host.html', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>host</title>' }),
+    );
+    await page.goto('/host.html');
+    await page.evaluate(
+      (content) =>
+        new Promise((resolve) => {
+          const frame = document.createElement('iframe');
+          frame.src = '/preview/index.html';
+          addEventListener('message', ({ data, source }) => {
+            if (source === frame.contentWindow && data.type === 'menux-preview-ready') {
+              frame.contentWindow.postMessage({ type: 'something-else' }, location.origin);
+              frame.contentWindow.postMessage({ type: 'menux-preview', content }, location.origin);
+              resolve();
+            }
+          });
+          document.body.append(frame);
+        }),
+      previews.heritage,
+    );
+    await expect(page.frameLocator('iframe').getByRole('heading', { level: 2 })).toHaveText(
+      'All Day Menu',
+    );
+  });
+});
+
+test('the options of a design change the page', async ({ page }) => {
+  await page.goto(addresses.heritageDotted);
+  await expect(root(page)).toHaveAttribute('data-design-price', 'dotted');
+  const drawn = (selector, part) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((e, p) => getComputedStyle(e, p).content, part);
+  expect(await drawn('.dish:has(.dish-text > .price) h4', '::after')).not.toBe('none');
+  expect(await drawn('pub-root', '::before')).toBe('none');
+});
+
 test('finds a dish', async ({ page }) => {
   await page.goto(addresses.menu);
   await page.getByRole('searchbox').fill('hummus');
@@ -257,7 +402,8 @@ for (const { name, address, title: menuName } of LANGUAGES) {
     let total = 0;
     const lines = [];
     for (const request of requests.filter(
-      (r) => r.resourceType() !== 'image' && !r.url().endsWith('.ico'),
+      (r) =>
+        (r.resourceType() !== 'image' || r.url().endsWith('.svg')) && !r.url().endsWith('.ico'),
     )) {
       const { responseBodySize, responseHeadersSize } = await request.sizes();
       total += responseBodySize + responseHeadersSize;
