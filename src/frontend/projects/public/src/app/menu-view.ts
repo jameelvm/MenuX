@@ -47,7 +47,7 @@ export class MenuView {
   protected readonly tiles = computed(() =>
     this.sections().map((section) => ({
       section,
-      photo: section.items.map((item) => this.photo(item)).find((photo) => photo) ?? null,
+      photo: this.look.photos() === 'all' ? (this.firstPhoto(section.items)?.photo ?? null) : null,
     })),
   );
   protected readonly hasPhotos = computed(() => this.tiles().some((tile) => tile.photo));
@@ -87,11 +87,14 @@ export class MenuView {
             this.markCurrent((entry.target as HTMLElement).dataset['section']!);
           }
         },
-        { rootMargin: '-140px 0px -75% 0px' },
+        // Named, because in the preview's frame it would otherwise be the admin page around it.
+        { root: this.document, rootMargin: '-140px 0px -75% 0px' },
       );
       blocks.forEach((block) => reading.observe(block.nativeElement));
-      const leaving = new IntersectionObserver(([entry]) =>
-        this.scrolled.set(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0),
+      const leaving = new IntersectionObserver(
+        ([entry]) =>
+          this.scrolled.set(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0),
+        { root: this.document },
       );
       leaving.observe(intro);
       onCleanup(() => {
@@ -121,8 +124,28 @@ export class MenuView {
     return formatDelta(money, this.texts.arabic());
   }
 
-  protected photo(item: MenuItem) {
-    const photo = this.look.photos() ? this.files.photo(this.tenantId(), item.image) : null;
+  protected dishPhoto(item: MenuItem) {
+    return this.look.photos() === 'section' ? null : this.photo(item);
+  }
+
+  /** The large photo of a section, for a design with one photo per section: its first dish that has one. */
+  protected sectionPhoto(items: readonly MenuItem[]) {
+    return this.look.photos() === 'section' ? this.firstPhoto(items) : null;
+  }
+
+  private firstPhoto(items: readonly MenuItem[]) {
+    for (const item of items) {
+      const photo = this.photo(item);
+      if (photo) {
+        return { item, photo };
+      }
+    }
+    return null;
+  }
+
+  private photo(item: MenuItem) {
+    const photo =
+      this.look.photos() !== 'none' ? this.files.photo(this.tenantId(), item.image) : null;
     return photo && !this.missing().has(photo.assetId) ? photo : null;
   }
 

@@ -49,6 +49,13 @@ public static class MenuDesigns
                 new("olive", Colors("#f6f3e6", "#fdfbf2", "#d3cdae", "#22261a", "#555a46", "#3f5224", "#3f5224", "#3f5224", "#ebe8d0", "#7a8650")),
             ],
             [new("ornament", ["olive", "none"]), new("price", ["plain", "dotted"])]),
+        new("garden-fresh", 1, Visual,
+            [
+                new("garden", Dark("#20211d", "#243620", "#f8f1e2", Colors("#f7f2e8", "#fffdf8", "#ddd5c4", "#1e211b", "#55584c", "#2b4a30", "#1f2b1d", "#2f6228", "#efe6d3", "#d29a2e"))),
+                new("tomato", Dark("#2a1d1a", "#6b2418", "#fdf2e6", Colors("#faf2ea", "#fffcf8", "#e5d5c6", "#261b18", "#62514a", "#8c2a1c", "#3a1a14", "#2f6228", "#f5e6d6", "#d29a2e"))),
+            ],
+            // photos: one large photo per section, or a small one at each dish.
+            [new("photos", ["section", "dishes"]), new("ornament", ["leaves", "none"])]),
     ];
 
     /// <summary>The newest version of a template, or null if there is no such template.</summary>
@@ -106,4 +113,8 @@ public static class MenuDesigns
             ["note"] = note,
             ["ornament"] = ornament, // decoration only
         };
+
+    /// <summary>For designs with a dark header and dark sections: their colours, and the text on both.</summary>
+    private static Dictionary<string, string> Dark(string header, string panel, string onDark, Dictionary<string, string> colors) =>
+        new(colors, StringComparer.Ordinal) { ["header"] = header, ["panel"] = panel, ["onDark"] = onDark };
 }

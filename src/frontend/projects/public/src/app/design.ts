@@ -25,7 +25,13 @@ const COLORS: Readonly<Record<string, string>> = {
   extra: '--extra',
   note: '--note',
   ornament: '--ornament',
+  header: '--header',
+  panel: '--panel',
+  onDark: '--on-dark',
 };
+
+/** Where food photos stand: `all` is the standard look (header, section buttons and dishes). */
+export type Photos = 'all' | 'section' | 'dishes' | 'none';
 
 /** The menu is shown in the standard look when the stylesheet takes longer than this. */
 const TIMEOUT_MS = 4_000;
@@ -42,7 +48,15 @@ export class Look {
   private readonly current = signal<Design | null>(null);
   private wanted: Design | null = null;
 
-  readonly photos = computed(() => this.current()?.kind !== 'classic');
+  /** `classic` shows none; other designs may offer the option `photos`. */
+  readonly photos = computed<Photos>(() => {
+    const design = this.current();
+    if (design?.kind === 'classic') {
+      return 'none';
+    }
+    const chosen = design?.options['photos'];
+    return chosen === 'section' || chosen === 'dishes' ? chosen : 'all';
+  });
 
   async use(design: Design | null | undefined): Promise<void> {
     this.wanted = design ?? null;

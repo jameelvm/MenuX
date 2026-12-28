@@ -272,7 +272,7 @@ Claude reviewed the product owner's two briefs and the template reference pack a
 - **MB-7 — Versions.** [D] A released template version never changes its options or colours; a new look is a new version. The guest app keeps every version that a published or restorable menu uses.
 - **MB-8 — Preview.** [S] Uses the same rendering as the published page. [D] The guest app itself in a frame, fed by the same snapshot builder; nothing is stored or made public.
 - **MB-9 — Limits.** [S] The 150 KB first visit (doc 04 §6.2.1) stays mandatory, and the design's colours must work under the strict Content-Security-Policy.
-- **MB-10 — Order.** [S] First only **Classic Heritage**, from choosing it to restoring it (`builder/classic-heritage`), in English and Arabic. Then one Visual design, the full builder screen, the other designs one at a time, and the quality check of all eight.
+- **MB-10 — Order.** [S] First only **Classic Heritage**, from choosing it to restoring it (`builder/classic-heritage`), in English and Arabic. Then one Visual design, the full builder screen, the other designs one at a time, and the quality check of all eight. [S] **Pull requests (2026-12-27):** Garden Fresh alone (the first design with photos); then the four text designs together (Modern Minimal, Rustic Vintage, Contemporary Arabic, Dark Elegance); then the other two photo designs together (Rustic Bistro, Modern Bistro). The builder screen has its own, right after Garden Fresh. Each design is still built, shown and checked on its own. Modern Bistro has no reference picture, so a proposal comes first.
 
 **Implementation details of the Classic Heritage foundation** (2026-12-27) [D]; values marked [A] are assumptions:
 
@@ -281,8 +281,15 @@ Claude reviewed the product owner's two briefs and the template reference pack a
 - **Preview:** the endpoint returns the snapshot and manifest that a publish would write, plus the problems that would block it; it stores nothing. The guest app has a second build (`npm run build:preview`) that shows them in a frame at `/preview/` of the admin host. A test compares the preview with the published page element by element: place, size, colours, letters.
 - **Guest app:** one stylesheet per design version, loaded when a menu needs it. If it is unknown, missing or takes longer than 4 seconds [A], the guest sees the menu in the standard look. The menu list of a location with several menus keeps the standard look [A].
 - **Fonts:** the standard fonts now start loading with the menu, not with the loading page, because a design brings its own.
-- **Not split yet:** the menu page is still one component with one stylesheet per design. Splitting it (plan, section 4) waits for the first Visual design, when it is clear what differs.
+- **Not split:** the menu page stays one component with one stylesheet per design. Garden Fresh, the first Visual design, needed only one more part in the page (the large section photo), so splitting it would only repeat the same page.
 - **Open:** native review of the new Arabic texts, and a check on real phones (both before the pilot); old design versions have to be kept as long as a restorable menu uses them (8e-7).
+
+**Implementation details of Garden Fresh** (2026-12-27) [D]; values marked [A] are assumptions:
+
+- **Look** (reference picture "v3"): charcoal header with leaves, gold brush strokes, every second section on a dark panel. Choices [A]: colours (garden green, tomato red), photos (one large per section, or a small one beside each dish), corner decoration (leaves, none).
+- **Photos:** the large photo is the section's first dish that has one, with the dish's name below it, so guests know what they see. If it can't be loaded, the next one takes its place; a section without photos is text only. Owners upload rectangular photos, so they get rounded corners instead of the cut-out food in the reference.
+- **Colours:** a design with dark areas also has `header`, `panel` and `onDark` in the published file; the readability test covers them.
+- **Fonts:** no new package. English headings in Noto Serif 500; Arabic uses Readex Pro only.
 
 ### 1k. Week-8 decisions (product owner, 2026-12-25)
 

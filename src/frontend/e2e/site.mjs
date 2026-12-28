@@ -108,8 +108,8 @@ const reference = {
 };
 /** The same menu in an approved design (doc 13 §1l); names and colours are the backend's own. */
 const heritage = example('snapshot-design.json').design;
-const designed = (design) => {
-  const content = { ...snapshot, design };
+const designed = (design, menu = snapshot) => {
+  const content = { ...menu, design };
   const key = keyOf(content);
   return { content, key, menus: [{ ...reference.menus[0], snapshotKey: key }] };
 };
@@ -119,6 +119,29 @@ const dotted = designed({
   options: { ...heritage.options, ornament: 'none', price: 'dotted' },
 });
 const unknown = designed({ ...heritage, version: 99 });
+const garden = example('snapshot-design-garden-fresh.json').design;
+/** The reference menu where only the dishes that `keep` names still have their photo. */
+const withPhotos = (keep) => ({
+  ...snapshot,
+  sections: snapshot.sections.map((s, section) => ({
+    ...s,
+    items: s.items.map((i, index) => (keep(section, index) ? i : { ...i, image: null })),
+  })),
+});
+const fresh = designed(garden);
+const freshDishes = designed({
+  ...garden,
+  options: { ...garden.options, ornament: 'none', photos: 'dishes' },
+});
+// The first section's photo comes from its third dish; the second section has none.
+const freshSome = designed(
+  garden,
+  withPhotos((section, index) => section !== 1 && index % 3 === 2),
+);
+const freshNone = designed(
+  garden,
+  withPhotos(() => false),
+);
 const lunch = example('manifest.json'); // Mondays 11:00 to 15:00, New York
 
 const manifests = {
@@ -128,6 +151,11 @@ const manifests = {
   heritageArabic: { ...reference, defaultLanguage: 'ar', menus: classic.menus },
   heritageDotted: { ...reference, menus: dotted.menus },
   heritageUnknown: { ...reference, menus: unknown.menus },
+  garden: { ...reference, menus: fresh.menus },
+  gardenArabic: { ...reference, defaultLanguage: 'ar', menus: fresh.menus },
+  gardenDishes: { ...reference, menus: freshDishes.menus },
+  gardenSome: { ...reference, menus: freshSome.menus },
+  gardenNone: { ...reference, menus: freshNone.menus },
   lunch,
   several: {
     ...lunch,
@@ -152,7 +180,10 @@ export const addresses = Object.fromEntries(
 /** Path → JSON content, or a status for a failing answer. */
 export const files = new Map([
   [`/${snapshotKey}`, snapshot],
-  ...[classic, dotted, unknown].map((d) => [`/${d.key}`, d.content]),
+  ...[classic, dotted, unknown, fresh, freshDishes, freshSome, freshNone].map((d) => [
+    `/${d.key}`,
+    d.content,
+  ]),
   [`/${lunch.menus[0].snapshotKey}`, example('snapshot.json')],
   [`/data/qr/${code('revoked')}.json`, { status: 'revoked' }],
   [`/data/qr/${code('broken')}.json`, 503],
@@ -172,13 +203,23 @@ for (const [name, manifest] of Object.entries(manifests)) {
 
 /** The same menus as the admin app sends them into its preview frame (`PreviewContent`). */
 export const previews = Object.fromEntries(
-  ['menu', 'arabic', 'heritage', 'heritageArabic', 'heritageDotted'].map((name) => {
+  [
+    'menu',
+    'arabic',
+    'heritage',
+    'heritageArabic',
+    'heritageDotted',
+    'garden',
+    'gardenArabic',
+    'gardenDishes',
+    'gardenSome',
+  ].map((name) => {
     const manifest = manifests[name];
     const { snapshotKey } = manifest.menus[0];
     const content = files.get(`/${snapshotKey}`);
     const photos = content.sections.flatMap((s) =>
       s.items.flatMap(({ image }) =>
-        image.renditions.map(({ width }) => [
+        (image?.renditions ?? []).map(({ width }) => [
           `${image.assetId}/${width}`,
           `/data/t/${TENANT}/photos/${image.assetId}/${width}.webp`,
         ]),

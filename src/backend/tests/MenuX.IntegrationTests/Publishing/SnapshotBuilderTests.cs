@@ -258,11 +258,11 @@ public sealed class SnapshotBuilderTests
 
     internal static MenuPublishSource ExampleSource() => Source();
 
-    internal static MenuPublishDesign ExampleDesign(string palette)
+    internal static MenuPublishDesign ExampleDesign(string palette, string template = "classic-heritage")
     {
-        var design = MenuDesigns.Choose("classic-heritage", new Dictionary<string, string> { ["palette"] = palette }, (_, _) => { })!;
-        var template = MenuDesigns.Of(design);
-        return new MenuPublishDesign(template.Key, template.Version, template.Kind, design.Options, template.ColorsOf(design));
+        var design = MenuDesigns.Choose(template, new Dictionary<string, string> { ["palette"] = palette }, (_, _) => { })!;
+        var version = MenuDesigns.Of(design);
+        return new MenuPublishDesign(version.Key, version.Version, version.Kind, design.Options, version.ColorsOf(design));
     }
 
     internal static PublishCatalogItem[] ExampleItems() => Items();
