@@ -76,7 +76,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 - **Status:** Accepted (Rev 0.2). Rev 0.3 draft adds a separate **Media** table (X-1), which doesn't change this split.
 
 ### ADR-08: AI suggestions require human approval
-- **Status:** Proposed (Rev 0.3 draft; recommended with amendments, pending confirmation). Applies when AI work starts (phase 2, ADR-15).
+- **Status:** Proposed (Rev 0.3 draft; recommended with amendments, pending confirmation). Applies when AI work starts (phase 2, ADR-15). The AI Design Studio (doc 13 §1l MB-2, after AWS) needs it too; for the studio only, OpenAI can be considered (product owner, 2026-12-27).
 - **Decision:** AI never writes published content; all output is a reviewable suggestion that, once accepted, becomes a draft change. Asynchronous, metered per tenant, quota-limited, one tenant per request, no action-taking tools.
 - **Rev 0.3 amendments:** uploaded source files at `t/{tenantId}/ai-inputs/…` with a 30-day lifecycle; import **extracts allergens only when printed** and flags them "unverified", never inferring them; JSON through **structured outputs** (forced `tool_choice` isn't supported on the default model); handle `refusal` stop reasons; set effort explicitly; at most one concurrent AI job per tenant; limits on file size and pages. Default model `claude-opus-5-5`; a cheaper model only after measured evaluation.
 
@@ -170,7 +170,7 @@ ADR statuses: **Accepted** · **Proposed** · **Superseded**.
 | M8 | Scale expectations | Open; needed before production |
 | M9 | Real-time availability | **Proposed:** phase 2; sold-out flag via publish in MVP-1 (U6) |
 | M10 | Allergen/dietary compliance | Market-pack allergen schemes (US: FDA nine; UAE: to verify) and optional halal/pork/alcohol fields; legal review on both tracks |
-| M11 | Branding / custom domains | Open (U8), phase 2 |
+| M11 | Branding / custom domains | Menu designs decided 2026-12-27 (doc 13 §1l); logo and custom domains open (U8), phase 2 |
 | M12 | Integrations | Open; not in MVP-1 |
 | M13 | Publish approval workflow | **Proposed:** none in MVP-1 (U11) |
 | M14 | SLA commitments | Open; before production |
@@ -252,7 +252,7 @@ Still open: C1 for the remaining P-items (by the week in doc 13 §1c), ADR-17 (P
 | L5-AE | UAE: PDPL (Federal Decree-Law 45/2021) and executive regulations; DIFC/ADGM if applicable; cross-border transfers to sub-processors; Arabic notices | Before UAE launch | Sub-processor register with data locations |
 | L6 | Image/QR library licences | Week 1 | MIT-licensed choices |
 | ADR-17 | Verify `me-central-1` services and versions | Week 1 | `me-central-1`; blocker and fallback presented if anything is missing |
-| U8 | Branding depth; custom domains | Phase 2 | — |
+| U8 | Branding depth; custom domains | Approved menu designs before AWS (decided 2026-12-27, doc 13 §1l); logo and custom domains phase 2 | — |
 | U9 | Enterprise SSO in year one | Before phase 2 | Not needed |
 | ~~U10~~ | Food-shop specifics (price per weight, prepacked labelling) | — | **Decided 2026-12-02 (C.0b):** not in MVP-1; extensible price object |
 | T1 | DynamoDB LeadingKeys session policies | **Required gate before onboarding any real pilot tenant** (draft 2026-11-21; doc 10 §12.5) | — |

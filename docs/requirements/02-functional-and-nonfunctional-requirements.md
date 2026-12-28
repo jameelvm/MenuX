@@ -44,7 +44,8 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 | FR-MENU-05 | Assign menus to locations. Assignment takes effect when the menu is next published. | [D] from Rev 0.2 #8 | Must |
 | FR-MENU-06 | Schedule menus with weekly time windows in the location's timezone **plus date-range overrides** (e.g., Ramadan iftar/suhoor menus, holidays). **Rules (approved 2026-12-06, D4-6):** times are in the location's time zone (`locations.timezone`); overnight windows are allowed (e.g., 22:00–02:00); a date-range override replaces the weekly schedule for those dates and can mark the menu closed or give custom hours; a menu with no schedule is always available. | [S] U6, P15 (approved 2026-12-06, D4-1) | Must |
 | FR-MENU-07 | Mark an item unavailable ("86'd") immediately, without a full republish. | [S] U6 | **Phase 2 (confirmed 2026-12-06, D4-1).** MVP-1: `soldOut` flag on the placement, visible after publish (< 60 s) |
-| FR-MENU-08 | Preview the customer view before publishing. | [D] | Should |
+| FR-MENU-08 | Preview the customer view before publishing. | [D] | Should; built with the Menu Builder (doc 13 §1l MB-8) |
+| FR-MENU-13 | Choose an approved design for a menu (template, colours, decorations); different menus can have different designs. No own colours, fonts, CSS or HTML. | [S] 2026-12-27 | Menu Builder, before AWS (doc 13 §1l) |
 | FR-MENU-09 | Two editors cannot silently overwrite each other's changes. Conflict handling (**T9 approved 2026-12-06, option A, D4-3**): the save is rejected (`409 Conflict`); the editor sees that someone else changed the item and reloads the latest version with one click; their unsaved values stay visible so they can re-apply them. No automatic merge, no live updates. | [D]; conflict UI approved (D4-3) | Must |
 | FR-MENU-10 | Take a live menu offline (unpublish); required before archiving or deleting a live menu. Only one publish/rollback/unpublish per menu at a time. | [D] ADR-10 | Must |
 | FR-MENU-11 | No publish approval workflow; publishing is controlled by the `menu.publish` permission. | [S] U11 (approved 2026-12-09, doc 13 §1h D5-3) | Must |
@@ -69,7 +70,7 @@ Rev 0.2 (ADR-14): the catalogue targets **food and beverage menus**. General ret
 | FR-QR-06 | The public menu shows the menus active now (venue timezone) first, then the others, alphabetically; if none is open, "Closed now" with the menus by next opening time, still readable (D7-7). | [S] U6, D7-7 | Must |
 | FR-QR-07 | Customer can switch menu language when more than one is published. | [S] U5 | Must |
 | FR-QR-08 | Customer can filter by allergen or diet (allergens are always displayed). | [A] | Should (flex scope) |
-| FR-QR-09 | Tenant branding (logo, colors) on the public menu. | [A] | Phase 2 (U8) |
+| FR-QR-09 | Tenant branding (logo, colors) on the public menu. | [A] | Menu designs before AWS (FR-MENU-13); logo: phase 2 (U8) |
 | FR-QR-10 | Revoke or disable a QR code. | [D] | Should |
 
 ### FR-AI — AI capabilities (Claude)

@@ -182,9 +182,16 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
           "calories": 650 | null,
           "soldOut": true | false,
           "image": { "assetId": "…", "renditions": [ { "width": 320, "height": 240, "key": "t/{t}/processed/{asset}/320.webp" } ] } | null
-        } ] } ]
+        } ] } ],
+  "design": {                                         // optional (MB-6); absent = the standard MenuX look
+    "template": "classic-heritage", "version": 1, "kind": "classic" | "visual",
+    "options": { "palette": "burgundy", "ornament": "olive", "price": "plain" },
+    "colors": { "background": "#fbf3e6", … }          // the palette's final values
+  }
 }
 ```
+
+**Design (2026-12-27, doc 13 §1l MB-6):** `design` is left out completely when a menu has none, so the bytes and the hash of every menu without a design are the same as before (pinned by a test). `schemaVersion` stays 1: a guest app that doesn't know the field or the template shows the standard look.
 
 **Where every guest-visible input is represented (closes the D5-16 open point):**
 
@@ -193,6 +200,7 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
 | Menu name, description, sections, order, hidden sections/items | Snapshot | Draft edit → `changeSeq` (5b) → republish |
 | Item text, variants, modifier groups, allergens, dietary, pork/alcohol/halal, calories | Snapshot (copied from the catalog at build time) | F3 catalog events → `changeSeq` → republish |
 | **Currency** | Snapshot: every price carries its own `currency` (catalog prices, variants, modifier deltas and overrides; U10 price object). The tenant's default currency only fills in a missing currency at input time; changing it later does not change stored prices | Item or override edit → tracked |
+| Design | Snapshot (`design`): names and final colours; the stylesheet belongs to the guest app | Draft edit → tracked |
 | Price override | Snapshot (`price` + `priceOverridden`) | Draft edit → tracked |
 | Sold out | Snapshot (`soldOut`, sold-out via publish, P15/U6) | Draft edit → tracked |
 | **Languages** | Snapshot holds the text in every language present; **which languages are offered and the default** come from the tenant profile (`DefaultLanguage`, `SupportedLanguages`) in the **manifest** | Read fresh by the manifest builder |
