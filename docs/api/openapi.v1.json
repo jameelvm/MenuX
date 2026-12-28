@@ -6242,7 +6242,7 @@
         "tags": [
           "Publishing"
         ],
-        "summary": "The draft as guests would see it, never stored (?design= an unsaved design, or none; ?options=palette:olive,price:dotted)",
+        "summary": "The draft as guests would see it, never stored (?design= an unsaved design, or none; ?options=palette:olive,price:dotted; ?typography=heritage)",
         "operationId": "PreviewMenu",
         "parameters": [
           {
@@ -6263,6 +6263,13 @@
           },
           {
             "name": "options",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "typography",
             "in": "query",
             "schema": {
               "type": "string"
@@ -7922,7 +7929,8 @@
           "version",
           "kind",
           "palettes",
-          "options"
+          "options",
+          "typographies"
         ],
         "type": "object",
         "properties": {
@@ -7951,6 +7959,36 @@
             "items": {
               "$ref": "#/components/schemas/DesignOptionResponse"
             }
+          },
+          "typographies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DesignTypographyResponse"
+            }
+          }
+        }
+      },
+      "DesignTypographyResponse": {
+        "required": [
+          "key",
+          "version",
+          "isOwn"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "isOwn": {
+            "type": "boolean"
           }
         }
       },
@@ -8710,6 +8748,12 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "typography": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8745,7 +8789,8 @@
         "required": [
           "template",
           "version",
-          "options"
+          "options",
+          "typography"
         ],
         "type": "object",
         "properties": {
@@ -8765,6 +8810,16 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "typography": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TypographyResponse"
+              }
+            ]
           }
         }
       },
@@ -10580,6 +10635,26 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TypographyResponse": {
+        "required": [
+          "key",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

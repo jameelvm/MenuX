@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Localized } from './localized';
+import { Money } from './money';
 import type { DesignChoice } from './menus';
 
 export type PublicationStatus = 'NOT_PUBLISHED' | 'LIVE' | 'UNPUBLISHED';
@@ -34,8 +35,13 @@ export interface MenuPreview {
   readonly manifest: unknown;
   readonly snapshot: {
     readonly design?: { readonly kind: string };
+    readonly name: Localized;
     readonly sections: readonly {
-      readonly items: readonly { readonly image: { readonly assetId: string } | null }[];
+      readonly items: readonly {
+        readonly name: Localized;
+        readonly price: Money | null;
+        readonly image: { readonly assetId: string } | null;
+      }[];
     }[];
   };
   readonly problems: readonly {
@@ -131,6 +137,7 @@ export class PublishingApi {
         params: {
           design: design?.template ?? 'none',
           ...(options.length && { options: options.join(',') }),
+          ...(design?.typography && { typography: design.typography }),
         },
       }),
     );

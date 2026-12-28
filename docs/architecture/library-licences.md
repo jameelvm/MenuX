@@ -40,6 +40,12 @@ Product owner, 2026-12-06: the admin app uses the Menu Studio design's fonts, se
 | **@fontsource/noto-serif** | 5.3.1 | OFL-1.1 (npm licence field) | Guest app headings in English, served from the app bundle; weight 500 only with the Garden Fresh and Modern Bistro designs |
 | **@fontsource/crimson-pro** | 6.0.1 | OFL-1.1 (npm licence field) | English text or headings of Classic Heritage, Rustic Vintage, Contemporary Arabic, Dark Elegance and Rustic Bistro; loaded only with these designs |
 | **@fontsource-variable/markazi-text** | 6.0.1 | OFL-1.1 (npm licence field) | Arabic text of Classic Heritage, Rustic Vintage and Dark Elegance; loaded only with these designs |
+| **@fontsource/playfair-display** | 6.0.1 | OFL-1.1 (npm licence field and LICENSE file) | Headings of Café Sign, Gallery, Printing Press and Luxury Editorial. Reserved Font Name: the file must stay unchanged; loaded only with these font combinations |
+| **@fontsource/cormorant-garamond** | 6.0.1 | OFL-1.1 (npm licence field and LICENSE file) | Headings of Elegant Heritage and Calligrapher; loaded only with these font combinations |
+| **@fontsource/lora** | 6.0.1 | OFL-1.1 (npm licence field and LICENSE file) | Trattoria, and texts of Elegant Heritage. Reserved Font Name: the files must stay unchanged; loaded only with these font combinations |
+| **@fontsource/dm-sans** | 6.0.0 | OFL-1.1 (npm licence field and LICENSE file) | Texts of five combinations; headings of Fresh Market; loaded only with these font combinations |
+| **@fontsource/el-messiri** | 6.0.0 | OFL-1.1 (npm licence field and LICENSE file) | Arabic headings; Arabic texts of Trattoria and Elegant Heritage; loaded only with these font combinations |
+| **@fontsource/tajawal** | 6.0.0 | OFL-1.1 (npm licence field and LICENSE file) | Arabic texts; Arabic headings of Fresh Market; loaded only with these font combinations |
 | **@fontsource/noto-sans-arabic** | 5.3.1 | OFL-1.1 (npm licence field) | Weights 400 and 600 only |
 
 OFL-1.1 allows bundling and redistribution with the application; the font files can't be sold on their own. Include both in the third-party notices file.

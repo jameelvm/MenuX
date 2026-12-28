@@ -1,0 +1,18 @@
+/* Classic Heritage: fine headings, calm texts. Released: never changed; a new look is `elegant-heritage-2.scss`. */
+@use 'type';
+
+@include type.combination(
+  'elegant-heritage-1',
+  $en-heading: ('@fontsource/cormorant-garamond/files/cormorant-garamond-*-600-normal', 116%),
+  $en-text: (
+    '@fontsource/lora/files/lora-*-400-normal',
+    '@fontsource/lora/files/lora-*-600-normal',
+    96%
+  ),
+  $ar-heading: ('@fontsource/el-messiri/files/el-messiri-*-600-normal', 106%),
+  $ar-text: (
+    '@fontsource/el-messiri/files/el-messiri-*-400-normal',
+    '@fontsource/el-messiri/files/el-messiri-*-600-normal',
+    100%
+  )
+);

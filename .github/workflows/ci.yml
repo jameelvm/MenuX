@@ -73,7 +73,7 @@ jobs:
         run: node scripts/check-rtl-css.mjs
 
       - name: Guest app import check (ADR-05, D7-2)
-        run: node scripts/check-guest-imports.mjs && node --test scripts/check-guest-imports.test.mjs
+        run: node scripts/check-guest-imports.mjs && node --test scripts/check-guest-imports.test.mjs scripts/type-fonts.test.mjs
 
       - name: QR edge-format check (slice 6e; deployed in the AWS phase)
         working-directory: .

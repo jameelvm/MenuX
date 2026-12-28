@@ -40,7 +40,7 @@ public sealed record MenuDraftResponse(
 {
     public static MenuDraftResponse From(MenuDraft d) => new(
         d.Header.Id, d.Header.Name, d.Header.Description, d.Header.Status, d.Header.LocationIds, ToDto(d.Header.Schedule),
-        d.Header.Design is { } design ? new MenuDesignResponse(design.Template, design.Version, design.Options) : null,
+        d.Header.Design is { } design ? new MenuDesignResponse(design.Template, design.Version, design.Options, design.Typography is { } t ? new TypographyResponse(t.Key, t.Version) : null) : null,
         d.Header.HasUnpublishedChanges, d.Version,
         [.. d.OrderedSections.Select(s => new SectionResponse(s.Id, s.Name, s.Description, s.Hidden,
             [.. d.ItemsOf(s.Id).Select(p => new PlacementResponse(
@@ -57,7 +57,11 @@ public sealed record MenuDraftResponse(
 }
 
 /// <summary>The draft's design; null in the draft = the standard MenuX look.</summary>
-public sealed record MenuDesignResponse(string Template, int Version, IReadOnlyDictionary<string, string> Options);
+public sealed record MenuDesignResponse(
+    string Template, int Version, IReadOnlyDictionary<string, string> Options, TypographyResponse? Typography);
+
+/// <summary>A font combination of a design; null in a draft = the design's own fonts.</summary>
+public sealed record TypographyResponse(string Key, int Version);
 
 public sealed record DesignPaletteResponse(string Key, IReadOnlyDictionary<string, string> Colors);
 
@@ -66,12 +70,18 @@ public sealed record DesignOptionResponse(string Key, IReadOnlyList<string> Valu
 
 /// <summary>An approved design in its newest version. The <c>palette</c> option names one of <c>Palettes</c>.</summary>
 public sealed record DesignTemplateResponse(
-    string Template, int Version, string Kind, IReadOnlyList<DesignPaletteResponse> Palettes, IReadOnlyList<DesignOptionResponse> Options)
+    string Template, int Version, string Kind, IReadOnlyList<DesignPaletteResponse> Palettes, IReadOnlyList<DesignOptionResponse> Options,
+    IReadOnlyList<DesignTypographyResponse> Typographies)
 {
     public static DesignTemplateResponse From(DesignTemplate t) => new(
         t.Key, t.Version, t.Kind, [.. t.Palettes.Select(p => new DesignPaletteResponse(p.Key, p.Colors))],
-        [.. t.Options.Select(o => new DesignOptionResponse(o.Key, o.Values))]);
+        [.. t.Options.Select(o => new DesignOptionResponse(o.Key, o.Values))],
+        [.. MenuTypographies.For(t.Key).Select(c => new DesignTypographyResponse(c.Key, c.Version, c.IsOwn))]);
 }
+
+/// <summary>An approved font combination; the first is the default for a new choice.</summary>
+/// <param name="IsOwn">The design's own fonts, which a menu without a combination has.</param>
+public sealed record DesignTypographyResponse(string Key, int Version, bool IsOwn);
 
 public sealed record DesignListResponse(IReadOnlyList<DesignTemplateResponse> Designs);
 

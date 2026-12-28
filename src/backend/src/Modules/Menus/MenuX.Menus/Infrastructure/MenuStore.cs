@@ -605,6 +605,13 @@ public sealed class MenuStore(
                     ["options"] = Text(design.Options),
                 },
             };
+            if (design.Typography is { } fonts)
+            {
+                attributes["design"].M["typography"] = new()
+                {
+                    M = new Dictionary<string, AttributeValue>(StringComparer.Ordinal) { ["key"] = new(fonts.Key), ["version"] = Number(fonts.Version) },
+                };
+            }
         }
 
         return attributes;
@@ -618,7 +625,7 @@ public sealed class MenuStore(
         Status = a["status"].S,
         LocationIds = [.. (a.GetValueOrDefault("locationIds")?.L ?? []).Select(v => Guid.Parse(v.S))],
         Schedule = a.TryGetValue("schedule", out var s) ? ReadSchedule(s) : null,
-        Design = a.TryGetValue("design", out var ds) ? new MenuDesign(ds.M["template"].S, (int)ReadLong(ds.M["version"]), ReadText(ds.M["options"])) : null,
+        Design = a.TryGetValue("design", out var ds) ? ReadDesign(ds.M) : null,
         HasUnpublishedChanges = a.GetValueOrDefault(FlagAttribute)?.BOOL ?? false,
         DraftVersion = a.TryGetValue("draftVersion", out var v) ? ReadLong(v) : 1,
         ChangeSeq = a.TryGetValue(ChangeSeqAttribute, out var cs) ? ReadLong(cs) : 0,
@@ -629,6 +636,12 @@ public sealed class MenuStore(
         UpdatedAt = ReadTime(a["updatedAt"]),
         UpdatedBy = a.GetValueOrDefault("updatedBy")?.S is { } ub ? Guid.Parse(ub) : null,
     };
+
+    private static MenuDesign ReadDesign(Dictionary<string, AttributeValue> a) =>
+        new(a["template"].S, (int)ReadLong(a["version"]), ReadText(a["options"]))
+        {
+            Typography = a.TryGetValue("typography", out var t) ? new MenuTypography(t.M["key"].S, (int)ReadLong(t.M["version"])) : null,
+        };
 
     private static Dictionary<string, AttributeValue> SectionAttributes(MenuSection s) => new(StringComparer.Ordinal)
     {

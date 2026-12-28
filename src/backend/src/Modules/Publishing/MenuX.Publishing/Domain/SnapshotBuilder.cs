@@ -178,7 +178,7 @@ public static class SnapshotBuilder
         if (source.Design is { } design)
         {
             // Optional (MB-6): a menu without a design keeps exactly the bytes and hash it had before designs existed.
-            snapshot["design"] = new JsonObject
+            var look = new JsonObject
             {
                 ["template"] = design.Template,
                 ["version"] = design.Version,
@@ -186,6 +186,13 @@ public static class SnapshotBuilder
                 ["options"] = Text(design.Options),
                 ["colors"] = Text(design.Colors),
             };
+            if (design.Typography is { } fonts)
+            {
+                // Optional too: a menu without a combination keeps its bytes, and guests see the design's own fonts.
+                look["typography"] = new JsonObject { ["key"] = fonts.Key, ["version"] = fonts.Version, ["own"] = fonts.IsOwn };
+            }
+
+            snapshot["design"] = look;
         }
 
         return (snapshot, errors, itemCount);

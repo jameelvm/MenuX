@@ -22,10 +22,10 @@ public interface IMenuPublishSourceApi
     Task<MenuPublishHeaderResult> ReadHeaderForPublishAsync(Guid menuId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// A design that isn't saved yet, for the preview (MB-8), checked like a save: null if the template, an option or a
-    /// value isn't on the approved list.
+    /// A design that isn't saved yet, for the preview (MB-8), checked like a save: null if the template, an option, a
+    /// value or the font combination isn't on the approved list.
     /// </summary>
-    MenuPublishDesign? ResolveDesign(string templateKey, IReadOnlyDictionary<string, string> options);
+    MenuPublishDesign? ResolveDesign(string templateKey, IReadOnlyDictionary<string, string> options, string? typography);
 }
 
 /// <summary>Status values of <see cref="MenuPublishHeader.Status"/> and <see cref="MenuPublishSource.Status"/>.</summary>
@@ -71,7 +71,12 @@ public sealed record MenuPublishSource(
 /// </summary>
 /// <param name="Kind"><c>classic</c> (no food photos) or <c>visual</c>.</param>
 public sealed record MenuPublishDesign(
-    string Template, int Version, string Kind, IReadOnlyDictionary<string, string> Options, IReadOnlyDictionary<string, string> Colors);
+    string Template, int Version, string Kind, IReadOnlyDictionary<string, string> Options, IReadOnlyDictionary<string, string> Colors,
+    MenuPublishTypography? Typography = null);
+
+/// <summary>The approved font combination of a design.</summary>
+/// <param name="IsOwn">The fonts of the design's own stylesheet: a guest needs no further file.</param>
+public sealed record MenuPublishTypography(string Key, int Version, bool IsOwn);
 
 /// <summary>A section; <see cref="Rank"/> orders sections (ordinal).</summary>
 public sealed record MenuPublishSection(

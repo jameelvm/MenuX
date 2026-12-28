@@ -132,7 +132,7 @@ Pattern mapping:
 - M7 `PutItem/DeleteItem` on AVAIL; then API rewrites the location's `availability.json` (debounced).
 - M8 `Query(PK=T#t#L#l, SK begins_with AVAIL#)`
 
-**Design (2026-12-27, doc 13 §1l; FR-MENU-13):** optional header attribute `design` = `{template, version, options{}}`, names from the approved list only; missing = the standard look. Changed through M3 like every header edit; no new access pattern.
+**Design (2026-12-27, doc 13 §1l; FR-MENU-13):** optional header attribute `design` = `{template, version, options{}, typography?{key, version}}`, names from the approved list only; missing = the standard look. Changed through M3 like every header edit; no new access pattern.
 
 **Schedule rules (approved 2026-12-06, doc 13 §1g D4-6; FR-MENU-06):** the header's `schedule` holds weekly windows and `dateOverrides[]`. Times are local to each assigned location (`locations.timezone`, IANA); windows may cross midnight ([D] a 22:00–02:00 window belongs to the weekday it starts on); a date-range override replaces the weekly windows for its dates and is either `closed` or has its own windows; no schedule means always available. The sold-out flag (`soldOut` on the placement) takes effect at the next publish (D4-1); real-time availability (`AVAIL#`) stays phase 2.
 

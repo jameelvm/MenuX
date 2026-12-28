@@ -91,6 +91,7 @@ public sealed class GuestFileExamplesTests
             ["snapshot-design-dark-elegance.json"] = Designed("gold", "dark-elegance"),
             ["snapshot-design-modern-bistro.json"] = Designed("green", "modern-bistro"),
             ["snapshot-design-rustic-bistro.json"] = Designed("wine", "rustic-bistro"),
+            ["snapshot-design-typography.json"] = Designed("green", "modern-bistro", "cafe-sign"),
             ["snapshot-price-conflict.json"] = WithPriceConflict(snapshot),
             ["manifest.json"] = ManifestDocument.Render(7, Chosen(), [Pointer(StoredSnapshot.Name(snapshot))]),
             ["manifest-minimal.json"] = ManifestDocument.Render(1, State(LocationPriceDisplay.None), [Pointer(name: null)]),
@@ -99,8 +100,8 @@ public sealed class GuestFileExamplesTests
         };
     }
 
-    private static byte[] Designed(string palette, string template) => SnapshotBuilder.Build(
-        SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign(palette, template) },
+    private static byte[] Designed(string palette, string template, string? typography = null) => SnapshotBuilder.Build(
+        SnapshotBuilderTests.ExampleSource() with { Design = SnapshotBuilderTests.ExampleDesign(palette, template, typography) },
         SnapshotBuilderTests.ExampleItems(), SnapshotBuilderTests.ExampleImages()).Content!;
 
     /// <summary>What a version from before D7-8 can hold: a menu price on an item with sizes. Guests see the size prices.</summary>

@@ -63,6 +63,16 @@ export interface Schedule {
 export interface DesignChoice {
   readonly template: string;
   readonly options: Readonly<Record<string, string>>;
+  /** The font combination; null: the design's own fonts, as in menus from before there was a choice. */
+  readonly typography: string | null;
+}
+
+/** A font combination of a design; guests get its fonts, for English and Arabic, from the guest app. */
+export interface DesignTypography {
+  readonly key: string;
+  readonly version: number;
+  /** The design's own fonts. */
+  readonly isOwn: boolean;
 }
 
 /** An approved design (`GET /api/menus/designs`). The `palette` option names one of `palettes`. */
@@ -76,6 +86,19 @@ export interface DesignTemplate {
   }[];
   /** The first value is the default. */
   readonly options: readonly { readonly key: string; readonly values: readonly string[] }[];
+  /** The first is the default for a new choice. */
+  readonly typographies: readonly DesignTypography[];
+}
+
+/** The design a draft was saved with, as a choice. */
+export function savedChoice({ design }: MenuDraft): DesignChoice | null {
+  return (
+    design && {
+      template: design.template,
+      options: design.options,
+      typography: design.typography?.key ?? null,
+    }
+  );
 }
 
 /** The whole draft of a menu; every change returns it again with a new `draftVersion`. */
@@ -87,7 +110,12 @@ export interface MenuDraft {
   readonly locationIds: readonly string[];
   readonly schedule: Schedule | null;
   /** null: the standard MenuX look. */
-  readonly design: (DesignChoice & { readonly version: number }) | null;
+  readonly design:
+    | (Omit<DesignChoice, 'typography'> & {
+        readonly version: number;
+        readonly typography: { readonly key: string; readonly version: number } | null;
+      })
+    | null;
   readonly hasUnpublishedChanges: boolean;
   readonly draftVersion: number;
   readonly sections: readonly Section[];

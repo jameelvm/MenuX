@@ -12,12 +12,21 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { TranslatePipe } from '../../core/i18n';
 import { MediaApi } from '../../core/media';
-import { DesignChoice, DesignTemplate, MenuDraft, MenusApi } from '../../core/menus';
+import { Money, formatMoney } from '../../core/money';
+import { TranslatePipe } from '../../core/i18n';
+import { baseLanguage } from '../../core/localized';
+import {
+  DesignChoice,
+  DesignTemplate,
+  DesignTypography,
+  MenuDraft,
+  MenusApi,
+} from '../../core/menus';
 import { MenuPreview, PublishingApi } from '../../core/publishing';
-import { Icon } from '../../shared/icon';
+import { Icon, IconName } from '../../shared/icon';
 import { DesignThumb, OptionPicture } from './design-pictures';
+import { FontSample, PaletteDots, SampleText } from './design-samples';
 import { problemKey } from './publish-state';
 
 /** The page widths a guest may have, in CSS pixels; the frame is scaled down to the space there is. */
@@ -33,6 +42,15 @@ export const DESIGN_PANES = ['templates', 'style'] as const;
 export const DESIGN_FILTERS = ['all', 'photos', 'text'] as const;
 export const DESIGN_VIEWS = ['edit', 'preview'] as const;
 
+/** The settings under Style, in this order, each with its icon. */
+export const DESIGN_SETTINGS: Readonly<Record<string, IconName>> = {
+  palette: 'design',
+  typography: 'fonts',
+  photos: 'photos',
+  ornament: 'ornament',
+  price: 'price',
+};
+
 /** The frame normally answers within a second. */
 const FRAME_TIMEOUT_MS = 15_000;
 
@@ -44,7 +62,7 @@ const FRAME_TIMEOUT_MS = 15_000;
  */
 @Component({
   selector: 'adm-design-panel',
-  imports: [DesignThumb, Icon, OptionPicture, TranslatePipe],
+  imports: [DesignThumb, FontSample, Icon, OptionPicture, PaletteDots, TranslatePipe],
   templateUrl: './design-panel.html',
 })
 export class DesignPanel implements OnInit {
@@ -87,9 +105,53 @@ export class DesignPanel implements OnInit {
       (look) => filter === 'all' || (filter === 'text') === (look?.kind === 'classic'),
     );
   });
+  /** One row per setting the design really has; one is open at a time. */
+  protected readonly settings = computed(() => {
+    const design = this.selected();
+    return Object.entries(DESIGN_SETTINGS).flatMap(([key, icon]) => {
+      const values =
+        key === 'typography' ? [] : (design?.options.find((o) => o.key === key)?.values ?? []);
+      return values.length > 0 || (key === 'typography' && design?.typographies.length)
+        ? [{ key, icon, values }]
+        : [];
+    });
+  });
+  protected readonly setting = signal<string | null>(null);
+  /** A menu saved without fonts has the design's own. */
+  protected readonly font = computed(() => {
+    const fonts = this.selected()?.typographies;
+    const chosen = this.choice()?.typography;
+    return fonts?.find((f) => (chosen ? f.key === chosen : f.isOwn)) ?? null;
+  });
+  /** The menu's name and its first dish with a price, in English and Arabic as far as the menu has them. */
+  protected readonly samples = computed<readonly SampleText[]>(() => {
+    const menu = this.content()?.snapshot;
+    const dish = menu?.sections.flatMap((s) => s.items).find((i) => i.price);
+    const languages = Object.keys(menu?.name ?? {}).filter((tag) => menu!.name[tag]);
+    const pick = (arabic: boolean) =>
+      languages.find((tag) => (baseLanguage(tag) === 'ar') === arabic);
+    return [false, true].flatMap((arabic) => {
+      const tag = pick(arabic);
+      return tag
+        ? [
+            {
+              arabic,
+              title: menu!.name[tag],
+              dish: dish?.name[tag] ?? '',
+              price: dish ? priceText(dish.price!, arabic ? 'ar' : 'en') : '',
+            },
+          ]
+        : [];
+    });
+  });
   protected readonly customized = computed(() => {
     const options = this.choice()?.options;
-    return !!this.selected()?.options.some((o) => options?.[o.key] !== o.values[0]);
+    const design = this.selected();
+    return (
+      !!design &&
+      (design.options.some((o) => options?.[o.key] !== o.values[0]) ||
+        this.font() !== design.typographies[0])
+    );
   });
 
   private readonly choices = viewChild<ElementRef<HTMLElement>>('choices');
@@ -105,7 +167,7 @@ export class DesignPanel implements OnInit {
     return { width, height, scale, shownWidth: width * scale, shownHeight: height * scale };
   });
 
-  private content: MenuPreview | null = null;
+  private readonly content = signal<MenuPreview | null>(null);
   private photos: Readonly<Record<string, string>> = {};
   private frameReady = false;
   private topWanted = false;
@@ -203,6 +265,21 @@ export class DesignPanel implements OnInit {
     }
   }
 
+  protected toggle(setting: string): void {
+    this.setting.update((open) => (open === setting ? null : setting));
+  }
+
+  protected paletteOf(design: DesignTemplate, key: string | undefined) {
+    return design.palettes.find((p) => p.key === key)?.colors ?? {};
+  }
+
+  protected setFont(font: DesignTypography): void {
+    const choice = this.choice();
+    if (choice && font !== this.font()) {
+      this.choice.set({ ...choice, typography: font.key });
+    }
+  }
+
   protected show(view: (typeof DESIGN_VIEWS)[number]): void {
     this.view.set(view);
     if (this.topWanted) {
@@ -245,7 +322,7 @@ export class DesignPanel implements OnInit {
       const photos =
         content.snapshot.design?.kind === 'classic' ? {} : await this.photosOf(content);
       if (request === this.request) {
-        this.content = content;
+        this.content.set(content);
         this.photos = photos;
         this.problems.set(content.problems);
         this.send();
@@ -286,8 +363,9 @@ export class DesignPanel implements OnInit {
   }
 
   private send(): void {
-    if (this.frameReady && this.content) {
-      const { tenantId, snapshotKey, manifest, snapshot } = this.content;
+    const content = this.content();
+    if (this.frameReady && content) {
+      const { tenantId, snapshotKey, manifest, snapshot } = content;
       this.frame()?.nativeElement.contentWindow?.postMessage(
         {
           type: 'menux-preview',
@@ -304,5 +382,11 @@ function defaultsOf(design: DesignTemplate): DesignChoice {
   return {
     template: design.template,
     options: Object.fromEntries(design.options.map((o) => [o.key, o.values[0]])),
+    typography: design.typographies[0]?.key ?? null,
   };
+}
+
+function priceText(price: Money, lang: string): string {
+  const digits = new Intl.NumberFormat('en', { style: 'currency', currency: price.currency });
+  return formatMoney(price, digits.resolvedOptions().maximumFractionDigits ?? 2, lang);
 }

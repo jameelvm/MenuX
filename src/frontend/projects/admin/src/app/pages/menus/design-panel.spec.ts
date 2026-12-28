@@ -19,6 +19,10 @@ const HERITAGE = {
     { key: 'palette', values: ['burgundy', 'olive'] },
     { key: 'price', values: ['plain', 'dotted'] },
   ],
+  typographies: [
+    { key: 'elegant-heritage', version: 1, isOwn: false },
+    { key: 'heritage', version: 1, isOwn: true },
+  ],
 };
 
 const GARDEN = {
@@ -29,6 +33,7 @@ const GARDEN = {
     { key: 'photos', values: ['section', 'dishes'] },
     { key: 'ornament', values: ['leaves', 'none'] },
   ],
+  typographies: [{ key: 'garden-classic', version: 1, isOwn: true }],
 };
 
 @Component({
@@ -81,6 +86,20 @@ describe('DesignPanel', () => {
     });
     await settle();
   };
+  /** Opens a row under Style, unless it is open. */
+  const open = async (name: string) => {
+    const row = [...fixture.nativeElement.querySelectorAll('.design-row')].find((b) =>
+      b.querySelector('strong').textContent.includes(name),
+    );
+    if (row.getAttribute('aria-expanded') === 'false') {
+      row.click();
+      await settle();
+    }
+  };
+  const option = (text: string) =>
+    [...fixture.nativeElement.querySelectorAll('.design-option')].find((b: HTMLButtonElement) =>
+      b.textContent!.includes(text),
+    ) as HTMLButtonElement;
   const frame = () => fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement;
   const ready = async (source: unknown = frame().contentWindow, origin = location.origin) => {
     window.dispatchEvent(
@@ -123,15 +142,17 @@ describe('DesignPanel', () => {
     expect(fixture.componentInstance.choice()).toEqual({
       template: 'classic-heritage',
       options: { palette: 'burgundy', price: 'plain' },
+      typography: 'elegant-heritage',
     });
     await answer('classic-heritage', 'palette:burgundy,price:plain');
     button('Customize style').click();
     await settle();
-    button('Olive green').click();
+    await open('Colors');
+    option('Olive green').click();
     await settle();
     await answer('classic-heritage', 'palette:olive,price:plain');
     expect(sent).toHaveLength(3);
-    expect(button('Olive green').getAttribute('aria-pressed')).toBe('true');
+    expect(option('Olive green').getAttribute('aria-pressed')).toBe('true');
 
     button('Templates').click();
     await settle();
@@ -164,6 +185,61 @@ describe('DesignPanel', () => {
     expect(cards()).toEqual(['Classic Heritage']);
   });
 
+  it('has one slim row per setting, opens one at a time, and shows fonts in the owner’s own words', async () => {
+    fixture.componentInstance.choice.set({
+      template: 'classic-heritage',
+      options: { palette: 'olive', price: 'plain' },
+      typography: null,
+    });
+    await settle();
+    http.expectOne((r) => r.params.get('design') === 'none');
+    const preview = http.expectOne((r) => r.params.get('design') === 'classic-heritage');
+    expect(preview.request.params.has('typography')).toBe(false);
+    preview.flush({
+      snapshot: {
+        design: { kind: 'classic' },
+        name: { 'en-US': 'Dinner', ar: 'العشاء' },
+        sections: [
+          {
+            items: [
+              { name: { 'en-US': 'Soup' }, price: null, image: null },
+              { name: { 'en-US': 'Fish', ar: 'سمك' }, price: { amount: 1250, currency: 'USD' } },
+            ],
+          },
+        ],
+      },
+      problems: [],
+    });
+    await settle();
+    button('Style').click();
+    await settle();
+    const rows = [...fixture.nativeElement.querySelectorAll('.design-row')];
+    expect(rows.map((r) => r.textContent.replace(/\s+/g, ' ').trim())).toEqual([
+      'ColorsOlive green',
+      'FontsAaHeritage', // a menu from before there was a choice has the design's own fonts
+      'PricesPlain',
+    ]);
+    expect(option('')).toBeUndefined();
+
+    await open('Colors');
+    await open('Fonts');
+    const opened = rows.filter((r) => r.getAttribute('aria-expanded') === 'true');
+    expect(opened).toEqual([rows[1]]);
+    const elegant = option('Elegant Heritage');
+    expect(elegant.textContent).toContain('Dinner');
+    expect(elegant.textContent).toContain('Fish');
+    expect(elegant.textContent).toContain('$12.50');
+    expect(elegant.querySelector('[dir=rtl]')!.textContent).toContain('سمك');
+    expect(
+      document.head.querySelector('link[href="/preview/type-elegant-heritage-1.css"]'),
+    ).not.toBeNull();
+
+    elegant.click();
+    await settle();
+    expect(fixture.componentInstance.choice()?.typography).toBe('elegant-heritage');
+    http.expectOne((r) => r.params.get('typography') === 'elegant-heritage');
+  });
+
   it('flips through the templates and keeps what was customized', async () => {
     const choice = () => fixture.componentInstance.choice();
     const flip = async (label: string) => {
@@ -175,13 +251,15 @@ describe('DesignPanel', () => {
     await answer('classic-heritage', 'palette:burgundy,price:plain');
     button('Style').click();
     await settle();
-    button('Olive green').click();
+    await open('Colors');
+    option('Olive green').click();
     await settle();
     await answer('classic-heritage', 'palette:olive,price:plain');
 
     await flip('Next template');
     await answer('garden-fresh', 'photos:section,ornament:leaves');
-    expect(button('Small, beside each dish')).toBeDefined(); // the settings follow the template
+    await open('Photos');
+    expect(option('Small, beside each dish')).toBeDefined(); // the settings follow the template
     await flip('Next template');
     expect(choice()).toBeNull(); // round and round
     await answer('none', null);
@@ -210,17 +288,19 @@ describe('DesignPanel', () => {
     await answer('garden-fresh', 'photos:section,ornament:leaves');
     button('Customize style').click();
     await settle();
-    button('Small, beside each dish').click();
+    await open('Photos');
+    option('Small, beside each dish').click();
     await settle();
     await answer('garden-fresh', 'photos:dishes,ornament:leaves');
     expect(scrollTo).not.toHaveBeenCalled(); // other settings leave the guest page where it is
-    button('None').click();
+    await open('Decoration');
+    option('None').click();
     await settle();
     await answer('garden-fresh', 'photos:dishes,ornament:none');
     expect(scrollTo).toHaveBeenCalledTimes(1);
 
     shown = null;
-    button('Leaves').click();
+    option('Leaves').click();
     await settle();
     await answer('garden-fresh', 'photos:dishes,ornament:leaves');
     expect(scrollTo).toHaveBeenCalledTimes(1);

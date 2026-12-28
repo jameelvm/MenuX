@@ -1,0 +1,18 @@
+/* The design's own fonts, for the sample in the admin app only: guests have them from the design's stylesheet. */
+@use 'type';
+
+@include type.combination(
+  'country-table-1',
+  $en-heading: ('@fontsource/crimson-pro/files/crimson-pro-*-600-italic', 112%),
+  $en-text: (
+    '@fontsource/crimson-pro/files/crimson-pro-*-400-normal',
+    '@fontsource/crimson-pro/files/crimson-pro-*-600-normal',
+    112%
+  ),
+  $ar-heading: ('@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal', 100%),
+  $ar-text: (
+    '@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal',
+    '@fontsource-variable/readex-pro/files/readex-pro-*-wght-normal',
+    100%
+  )
+);

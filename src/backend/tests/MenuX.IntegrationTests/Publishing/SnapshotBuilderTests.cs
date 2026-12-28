@@ -240,6 +240,19 @@ public sealed class SnapshotBuilderTests
     }
 
     [Fact]
+    public void The_fonts_are_part_of_the_content_and_a_design_without_them_keeps_the_bytes_it_always_had()
+    {
+        // The hash of this example on main before font combinations existed (2026-12-27).
+        var plain = SnapshotBuilder.Build(Source() with { Design = ExampleDesign("burgundy") }, Items(), Images());
+        Assert.Equal(HashBeforeTypographies, plain.Hash);
+
+        var elegant = SnapshotBuilder.Build(Source() with { Design = ExampleDesign("burgundy", typography: "elegant-heritage") }, Items(), Images());
+        Assert.NotEqual(plain.Hash, elegant.Hash);
+        using var json = JsonDocument.Parse(elegant.Content!);
+        Assert.Equal("""{"key":"elegant-heritage","own":false,"version":1}""", json.RootElement.GetProperty("design").GetProperty("typography").GetRawText());
+    }
+
+    [Fact]
     public void The_preview_is_the_published_content_and_shows_problems_beside_it()
     {
         var (content, problems) = SnapshotBuilder.Preview(Source(), Items(), Images());
@@ -254,15 +267,20 @@ public sealed class SnapshotBuilderTests
 
     // ---- fixtures ----------------------------------------------------------------------------------
 
+    private const string HashBeforeTypographies = "e049df96348891c39ddd2a8a323790cfc4b96b2e56628a1fc3cfb767a760b21f";
+
     private const string HashBeforeDesigns = "38665cc4d183388adbca20ce4bb603e4d69c5e3f5f6964f633b899418a0791ac";
 
     internal static MenuPublishSource ExampleSource() => Source();
 
-    internal static MenuPublishDesign ExampleDesign(string palette, string template = "classic-heritage")
+    internal static MenuPublishDesign ExampleDesign(string palette, string template = "classic-heritage", string? typography = null)
     {
-        var design = MenuDesigns.Choose(template, new Dictionary<string, string> { ["palette"] = palette }, (_, _) => { })!;
+        var design = MenuDesigns.Choose(template, new Dictionary<string, string> { ["palette"] = palette }, typography, (_, _) => { })!;
         var version = MenuDesigns.Of(design);
-        return new MenuPublishDesign(version.Key, version.Version, version.Kind, design.Options, version.ColorsOf(design));
+        var fonts = design.Typography is { } t ? MenuTypographies.Of(t) : null;
+        return new MenuPublishDesign(
+            version.Key, version.Version, version.Kind, design.Options, version.ColorsOf(design),
+            fonts is null ? null : new MenuPublishTypography(fonts.Key, fonts.Version, fonts.IsOwn));
     }
 
     internal static PublishCatalogItem[] ExampleItems() => Items();
