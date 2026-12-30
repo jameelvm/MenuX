@@ -511,6 +511,7 @@ main {
 }
 
 .tile {
+  max-inline-size: 100%;
   display: flex;
   flex: none;
   flex-direction: column;

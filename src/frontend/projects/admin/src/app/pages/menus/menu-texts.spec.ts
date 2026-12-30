@@ -8,6 +8,7 @@ import {
   DESIGN_VIEWS,
   PREVIEW_SIZES,
 } from './design-panel';
+import { DESIGN_THUMBS } from './design-pictures';
 import { MENU_TABS } from './menu-editor';
 import { CHANGE_NOTICE_KEYS, NOTICE_KEYS } from './publish-panel';
 import {
@@ -122,6 +123,10 @@ const dynamicKeys = [
 ];
 
 describe('menu dictionary keys', () => {
+  it('every design has its own drawing in the gallery', () => {
+    expect(Object.keys(DESIGN_THUMBS).sort()).toEqual(Object.keys(DESIGNS).sort());
+  });
+
   for (const [name, dictionary] of [
     ['en', en],
     ['ar', ar],

@@ -7930,7 +7930,8 @@
           "kind",
           "palettes",
           "options",
-          "typographies"
+          "typographies",
+          "offered"
         ],
         "type": "object",
         "properties": {
@@ -7965,6 +7966,9 @@
             "items": {
               "$ref": "#/components/schemas/DesignTypographyResponse"
             }
+          },
+          "offered": {
+            "type": "boolean"
           }
         }
       },

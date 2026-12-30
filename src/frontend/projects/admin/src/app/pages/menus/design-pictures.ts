@@ -1,195 +1,45 @@
-import { Component, computed, input } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { Component, Type, computed, input } from '@angular/core';
 import { DesignTemplate } from '../../core/menus';
+import { ClassicHeritageThumb } from './design-thumbs/classic-heritage';
+import { ContemporaryArabicThumb } from './design-thumbs/contemporary-arabic';
+import { DarkEleganceThumb } from './design-thumbs/dark-elegance';
+import { GardenFreshThumb } from './design-thumbs/garden-fresh';
+import { ModernBistroThumb } from './design-thumbs/modern-bistro';
+import { ModernMinimalThumb } from './design-thumbs/modern-minimal';
+import { RusticBistroThumb } from './design-thumbs/rustic-bistro';
+import { RusticVintageThumb } from './design-thumbs/rustic-vintage';
+import { StandardThumb } from './design-thumbs/standard';
+import { Thumb } from './design-thumbs/thumb';
 
 type Colors = Readonly<Record<string, string>>;
 
-/** A small drawing of a design in its colours, or of the standard look: the gallery and the colour choices use it. */
+/** The drawing of each design. One without a drawing gets that of the standard look. */
+export const DESIGN_THUMBS: Readonly<Record<string, Type<Thumb>>> = {
+  'modern-bistro': ModernBistroThumb,
+  'garden-fresh': GardenFreshThumb,
+  'rustic-bistro': RusticBistroThumb,
+  'classic-heritage': ClassicHeritageThumb,
+  'modern-minimal': ModernMinimalThumb,
+  'rustic-vintage': RusticVintageThumb,
+  'contemporary-arabic': ContemporaryArabicThumb,
+  'dark-elegance': DarkEleganceThumb,
+};
+
+/** A small drawing of a design in its colours, or of the standard look. */
 @Component({
   selector: 'adm-design-thumb',
-  template: `
-    <svg class="design-thumb" viewBox="0 0 120 84" aria-hidden="true">
-      @let c = colors();
-      @if (!design()) {
-        <path fill="#fbf9f6" d="M0 0h120v84H0z" />
-        <path fill="#0d0a0a" d="M0 0h120v28H0z" />
-        <path fill="#cbb9a8" d="M78 0h42v28H78z" />
-        <circle cx="15" cy="14" r="6" fill="#f6bd62" />
-        <path fill="#ffffff" d="M26 9h34v5H26zM26 17h20v2H26z" />
-        <path
-          fill="#e6dfd8"
-          d="M8 34h23v13H8zM35 34h23v13H35zM62 34h23v13H62zM89 34h23v13H89zM8 53h16v12H8zM8 69h16v12H8zM64 53h16v12H64zM64 69h16v12H64z"
-        />
-        <path fill="#6b0a18" d="M28 54h24v3H28zM28 70h20v3H28zM84 54h22v3H84zM84 70h24v3H84z" />
-        <path fill="#d0c6bd" d="M28 60h28v2H28zM28 76h26v2H28zM84 60h26v2H84zM84 76h22v2H84z" />
-      } @else if (design()!.template === 'modern-minimal') {
-        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
-        <path
-          [attr.fill]="c['ornament']"
-          d="M88 0h32v26A28 28 0 0 1 88 0zM0 60a24 24 0 0 1 26 24H0z"
-        />
-        <path
-          [attr.fill]="c['heading']"
-          d="M38 13h44v4H38zM50 21h20v2H50zM20 34h22v3H20zM20 41h80v1H20z"
-        />
-        <path
-          [attr.fill]="c['text']"
-          d="M20 48h22v3H20zM92 48h8v3h-8zM20 60h27v3H20zM92 60h8v3h-8zM36 72h20v3H36zM92 72h8v3h-8z"
-        />
-        <path [attr.fill]="c['line']" d="M20 54h40v2H20zM20 66h36v2H20z" />
-      } @else if (design()!.template === 'rustic-vintage') {
-        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
-        <path
-          fill="none"
-          [attr.stroke]="c['ornament']"
-          d="M0 13c18-9 34-7 50 0s46 6 70-4M8 22l26-6M34 23l12-7M60 23v-7M86 23l-12-7M112 22l-26-6M0 82c30-9 80-9 120 0"
-        />
-        <path
-          [attr.fill]="c['ornament']"
-          d="M62 8h16v8H62zM60 8l4-4h12l4 4zM52 16c-3-5-2-9 0-13 2 4 3 8 0 13zM90 15c-2-4-2-7 0-10 2 3 2 6 0 10z"
-        />
-        <path [attr.fill]="c['heading']" d="M36 27h48v5H36z" />
-        <path [attr.fill]="c['brand']" d="M12 38h30v7H12zM12 60h26v7H12z" />
-        <path [attr.fill]="c['ornament']" d="M46 41h62v1H46zM42 63h66v1H42z" />
-        <path
-          [attr.fill]="c['text']"
-          d="M12 49h26v3H12zM12 55h20v2H12zM12 71h24v3H12zM98 49h10v3H98zM98 71h10v3H98z"
-        />
-      } @else if (design()!.template === 'contemporary-arabic') {
-        <path [attr.fill]="c['header']" d="M0 0h120v84H0z" />
-        <path
-          fill="none"
-          [attr.stroke]="c['ornament']"
-          stroke-width=".7"
-          d="M4 0l8 8 8-8M0 4l8 8-8 8M12 8l8 8 8-8-8-8M100 0l8 8 8-8M120 4l-8 8 8 8M108 8l-8 8-8-8 8-8"
-        />
-        <path
-          [attr.fill]="c['header']"
-          [attr.stroke]="c['ornament']"
-          d="M0 24c2-6 8-6 14-7C34 15 50 16 60 4c10 12 26 11 46 13 6 1 12 1 14 7"
-        />
-        <path [attr.fill]="c['onDark']" d="M38 19h44v5H38z" />
-        <path
-          [attr.fill]="c['background']"
-          [attr.stroke]="c['ornament']"
-          d="M5 37q0-7 7-7h96q7 0 7 7v33c-2 6-8 5-12 6-20 2-34 0-43 7-9-7-23-5-43-7-4-1-10 0-12-6z"
-        />
-        <path fill="none" [attr.stroke]="c['ornament']" d="M42 35h36l4 4-4 4H42l-4-4z" />
-        <path [attr.fill]="c['heading']" d="M48 37.5h24v3H48z" />
-        <path
-          [attr.fill]="c['text']"
-          d="M14 49h26v3H14zM14 57h20v3H14zM14 65h24v3H14zM98 49h8v3h-8zM98 57h8v3h-8zM98 65h8v3h-8z"
-        />
-      } @else if (design()!.template === 'dark-elegance') {
-        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
-        <path
-          fill="none"
-          [attr.stroke]="c['ornament']"
-          d="M4.5 12q7 0 7-7h97q0 7 7 7v60q-7 0-7 7h-97q0-7-7-7z"
-        />
-        <path
-          [attr.fill]="c['ornament']"
-          d="M60 9c2 3 2 5 0 8-2-3-2-5 0-8zM54 12c3 1 4 2 5 5-3 0-5-2-5-5zM66 12c-3 1-4 2-5 5 3 0 5-2 5-5zM16 37h26v1H16zM78 37h26v1H78z"
-        />
-        <path [attr.fill]="c['heading']" d="M36 22h48v5H36zM48 35h24v4H48z" />
-        <path
-          [attr.fill]="c['text']"
-          d="M16 46h26v3H16zM16 56h20v3H16zM16 66h24v3H16zM66 46h20v3H66zM66 56h24v3H66zM66 66h16v3H66z"
-        />
-        <path
-          [attr.fill]="c['heading']"
-          d="M48 46h7v3h-7zM48 56h7v3h-7zM48 66h7v3h-7zM97 46h7v3h-7zM97 56h7v3h-7zM97 66h7v3h-7z"
-        />
-      } @else if (design()!.template === 'modern-bistro') {
-        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
-        <path fill="#cbb9a8" d="M0 0h120v32H0z" />
-        <circle cx="60" cy="18" r="11" fill="#ffffff" />
-        <circle cx="60" cy="18" r="7.5" fill="#b5532f" />
-        <path [attr.fill]="c['surface']" d="M0 0h120v7H0z" />
-        <path
-          [attr.fill]="c['header']"
-          d="M0 0h10v7a5 5 0 0 1-10 0zM20 0h10v7a5 5 0 0 1-10 0zM40 0h10v7a5 5 0 0 1-10 0zM60 0h10v7a5 5 0 0 1-10 0zM80 0h10v7a5 5 0 0 1-10 0zM100 0h10v7a5 5 0 0 1-10 0z"
-        />
-        <rect x="28" y="25" width="64" height="15" rx="2" [attr.fill]="c['header']" />
-        <path [attr.fill]="c['onDark']" d="M40 30h40v4H40z" />
-        <path [attr.fill]="c['surface']" d="M8 46h48v36H8zM62 46h23v36H62zM89 46h23v36H89z" />
-        <path fill="#cbb9a8" d="M8 46h48v24H8zM62 46h23v20H62zM89 46h23v20H89z" />
-        <circle cx="32" cy="58" r="9" [attr.fill]="c['ornament']" />
-        <circle cx="73.5" cy="56" r="6" fill="#b5532f" />
-        <circle cx="100.5" cy="56" r="6" fill="#7f9160" />
-        <path
-          [attr.fill]="c['text']"
-          d="M12 74h24v3H12zM65 70h15v3H65zM65 75h8v2h-8zM92 70h15v3H92zM92 75h8v2h-8z"
-        />
-      } @else if (design()!.template === 'rustic-bistro') {
-        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
-        <path fill="#cbb9a8" d="M0 0h50v24H0z" />
-        <circle cx="24" cy="11" r="8.5" fill="#b5532f" />
-        <path [attr.fill]="c['heading']" d="M62 8h42v5H62zM70 17h26v2H70z" />
-        <rect x="6" y="29" width="38" height="50" rx="2" [attr.fill]="c['header']" />
-        <path [attr.fill]="c['onDark']" d="M11 34h18v4H11zM11 42h26v2H11zM11 47h26v2H11z" />
-        <path fill="#cbb9a8" d="M6 54h38v25H6z" />
-        <circle cx="25" cy="67" r="9" fill="#d29a2e" />
-        <path [attr.fill]="c['heading']" d="M52 32h22v4H52z" />
-        <path [attr.stroke]="c['ornament']" d="M79 34h34" />
-        <path fill="#cbb9a8" d="M52 41h22v17H52zM52 62h22v17H52z" />
-        <circle cx="63" cy="49.5" r="6" fill="#7f9160" />
-        <circle cx="63" cy="70.5" r="6" fill="#b5532f" />
-        <path
-          [attr.fill]="c['text']"
-          d="M79 44h19v3H79zM106 44h7v3h-7zM79 50h24v2H79zM79 65h19v3H79zM106 65h7v3h-7zM79 71h24v2H79z"
-        />
-      } @else if (design()!.kind === 'classic') {
-        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
-        <path fill="none" stroke="#a8874f" d="M4.5 4.5h111v75h-111zM7.5 7.5h105v69h-105z" />
-        <path [attr.fill]="c['ornament']" d="M10 26c1-9 6-14 15-16-1 8-6 14-15 16z" />
-        <path [attr.fill]="c['ornament']" d="M110 58c-1 9-6 14-15 16 1-8 6-14 15-16z" />
-        <path [attr.fill]="c['heading']" d="M36 14h48v6H36zM50 33h20v4H50z" />
-        <path [attr.fill]="c['ornament']" d="M46 25h28v1H46zM14 35h30v1H14zM76 35h30v1H76z" />
-        <path
-          [attr.fill]="c['text']"
-          d="M14 44h24v3H14zM14 55h20v3H14zM14 66h26v3H14zM66 44h22v3H66zM66 55h25v3H66zM66 66h16v3H66z"
-        />
-        <path
-          [attr.fill]="c['heading']"
-          d="M46 44h8v3h-8zM46 55h8v3h-8zM46 66h8v3h-8zM98 44h8v3h-8zM98 55h8v3h-8z"
-        />
-      } @else {
-        <path [attr.fill]="c['background']" d="M0 0h120v84H0z" />
-        <path [attr.fill]="c['header']" d="M0 0h120v20H0z" />
-        <path
-          fill="#7f9160"
-          d="M0 20c0-9 4-13 13-14-1 8-5 13-13 14zM120 20c0-9-4-13-13-14 1 8 5 13 13 14z"
-        />
-        <path [attr.fill]="c['onDark']" d="M36 6h48v5H36z" />
-        <path
-          [attr.fill]="c['ornament']"
-          d="M46 15c9-2 19-2 28-1-9 1-19 2-28 1zM32 30c6-1 11-1 16 0-5 1-11 1-16 0z"
-        />
-        <path [attr.fill]="c['heading']" d="M8 27h21v5H8z" />
-        <path
-          [attr.fill]="c['text']"
-          d="M8 36h30v2H8zM8 41h24v2H8zM8 46h28v2H8zM56 36h7v2h-7zM56 41h7v2h-7zM56 46h7v2h-7z"
-        />
-        <rect x="72" y="25" width="40" height="24" rx="4" fill="#cbb9a8" />
-        <circle cx="92" cy="37" r="9" fill="#ffffff" />
-        <circle cx="92" cy="37" r="6" [attr.fill]="c['ornament']" />
-        <rect x="4" y="54" width="112" height="30" rx="5" [attr.fill]="c['panel']" />
-        <rect x="8" y="58" width="38" height="23" rx="4" fill="#cbb9a8" />
-        <circle cx="27" cy="69.5" r="8" fill="#ffffff" />
-        <circle cx="27" cy="69.5" r="5" fill="#b5532f" />
-        <path
-          [attr.fill]="c['onDark']"
-          d="M54 60h24v5H54zM54 69h32v2H54zM54 75h26v2H54zM102 69h7v2h-7zM102 75h7v2h-7z"
-        />
-      }
-    </svg>
-  `,
+  imports: [NgComponentOutlet],
+  template: `<ng-container *ngComponentOutlet="drawing(); inputs: { colors: colors() }" />`,
 })
 export class DesignThumb {
   readonly design = input.required<DesignTemplate | null>();
   /** One of the design's palettes; the first when left out. */
   readonly palette = input<string>();
 
+  protected readonly drawing = computed(
+    () => DESIGN_THUMBS[this.design()?.template ?? ''] ?? StandardThumb,
+  );
   protected readonly colors = computed<Colors>(() => {
     const palettes = this.design()?.palettes ?? [];
     return (palettes.find((p) => p.key === this.palette()) ?? palettes[0])?.colors ?? {};

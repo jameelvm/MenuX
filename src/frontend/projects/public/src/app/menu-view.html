@@ -200,7 +200,7 @@
                     @for (variant of item.variants; track variant.id) {
                       <li>
                         <span>
-                          <bdi>{{ texts.of(variant.name) }}</bdi>
+                          <bdi>{{ texts.of(variant.name) }}</bdi>&ngsp;
                           @if (variant.calories !== null) {
                             <span class="muted">{{
                               texts.t('item.calories', { count: variant.calories })

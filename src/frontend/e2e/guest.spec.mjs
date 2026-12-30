@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base } from '@playwright/test';
-import { addresses, combinations, previews } from './site.mjs';
+import { DESIGNS, addresses, combinations, previews } from './site.mjs';
 
 /** What "full support" means (doc 04 §6.2.2), in English and Arabic, plus accessibility and size. */
 const test = base.extend({
@@ -731,6 +731,43 @@ test.describe('Rustic Bistro with the photos a restaurant has', () => {
     }
   }
 });
+
+/** Very long names, some without a space, and every label; two plain dishes; about 200 dishes. */
+for (const template of Object.keys(DESIGNS)) {
+  for (const menu of ['hard', 'tiny', 'large']) {
+    test(`a ${menu} menu fits, ${template}`, async ({ page }) => {
+      test.slow();
+      for (const language of ['', '-ar']) {
+        await page.goto(addresses[`${menu}-${template}${language}`]);
+        await expect(page.locator('.dish').first()).toBeVisible();
+        for (const width of [320, 390, 820, 1280]) {
+          await page.setViewportSize({ width, height: 800 });
+          const outside = await page.evaluate(() => {
+            const width = document.documentElement.clientWidth;
+            const texts = 'h1, h2, h3, h4, p, li, summary, figcaption, .tile bdi';
+            return [...document.querySelectorAll(texts)]
+              .filter((element) => {
+                const box = element.getBoundingClientRect();
+                // Photos stand in a row of their own that a guest swipes; without them the names wrap.
+                const swiped = element.closest('.bar, .visually-hidden, .tiles:has(img)');
+                return !swiped && box.width && (box.left < -1 || box.right > width + 1);
+              })
+              .map((element) => element.textContent.trim().slice(0, 40));
+          });
+          const wider = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          expect({ language, width, wider, outside }).toEqual({
+            language,
+            width,
+            wider: 0,
+            outside: [],
+          });
+        }
+      }
+    });
+  }
+}
 
 test('finds a dish', async ({ page }) => {
   await page.goto(addresses.menu);

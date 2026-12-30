@@ -83,12 +83,23 @@ public sealed class MenuDesignTests
         foreach (var wrong in new[] { "trattoria", "Cafe-Sign", "", "https://fonts.example.test/a.css" })
         {
             var errors = new List<string>();
-            Assert.Null(MenuDesigns.Choose("modern-bistro", null, wrong, (field, _) => errors.Add(field)));
+            Assert.Null(MenuDesigns.Choose("modern-bistro", null, wrong, null, (field, _) => errors.Add(field)));
             Assert.Equal(["design.typography"], errors);
         }
 
-        Assert.Equal(new MenuTypography("cafe-sign", 1), MenuDesigns.Choose("modern-bistro", null, "cafe-sign", (_, _) => { })!.Typography);
-        Assert.Null(MenuDesigns.Choose("modern-bistro", null, null, (_, _) => { })!.Typography);
+        Assert.Equal(new MenuTypography("cafe-sign", 1), MenuDesigns.Choose("modern-bistro", null, "cafe-sign", null, (_, _) => { })!.Typography);
+        Assert.Null(MenuDesigns.Choose("modern-bistro", null, null, null, (_, _) => { })!.Typography);
+    }
+
+    [Fact]
+    public void A_withdrawn_design_stays_for_the_menus_that_have_it()
+    {
+        var withdrawn = MenuDesigns.Latest("rustic-vintage")! with { Offered = false };
+
+        Assert.False(withdrawn.IsAvailableTo(null)); // a menu in the standard look
+        Assert.False(withdrawn.IsAvailableTo("modern-bistro"));
+        Assert.True(withdrawn.IsAvailableTo("rustic-vintage"));
+        Assert.Equal(Fingerprint(MenuDesigns.Latest("rustic-vintage")!), Fingerprint(withdrawn)); // not a change of the design
     }
 
     private static string Fingerprint(DesignTemplate t)
