@@ -45,6 +45,9 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
     private const string ArchiveGuardSk = "ARCHIVEGUARD";
     private const int ArchiveAttempts = 3;
 
+    /// <summary>[A] How long a request waits for the cleanup's lock before it looks again.</summary>
+    internal static readonly TimeSpan CleanupWait = TimeSpan.FromMilliseconds(300);
+
     /// <summary>Attributes of <c>CURRENT</c> that a commit removes when it doesn't set them.</summary>
     private static readonly string[] OptionalPointerFields = ["schedule", "rolledBackTo"];
     private const string JobPrefix = "JOB";
@@ -275,6 +278,12 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
             {
                 if (ConditionFailed(e, 2))
                 {
+                    if (await GetActiveJobAsync(menuId, ct).ConfigureAwait(false) is null or { Type: JobTypes.Cleanup })
+                    {
+                        await Task.Delay(CleanupWait, ct).ConfigureAwait(false);
+                        continue; // the cleanup of old versions needs only a moment
+                    }
+
                     return MenuArchiveDecision.JobActive;
                 }
 
@@ -742,7 +751,9 @@ public sealed partial class PublishingStore(IAmazonDynamoDB dynamo, DynamoItemWr
         Guid.Parse(a["publishedBy"].S),
         Guid.Parse(a["jobId"].S),
         OptionalLong(a, "rolledBackTo"),
-        a.TryGetValue("priceConflict", out var conflict) ? conflict.BOOL : null);
+        a.TryGetValue("priceConflict", out var conflict) ? conflict.BOOL : null,
+        a.TryGetValue("purgedAt", out var purged) ? DateTimeOffset.Parse(purged.S, CultureInfo.InvariantCulture) : null,
+        a.ContainsKey("snapshotRemovedAt"));
 
     // ---------------------------------------------------------------- keys and values
 

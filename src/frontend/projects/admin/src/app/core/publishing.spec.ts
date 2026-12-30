@@ -51,6 +51,7 @@ describe('PublishingApi', () => {
     [409, { code: 'publishing_in_progress' }, { kind: 'busy' }],
     [409, { code: 'publication_changed' }, { kind: 'publication-changed' }],
     [409, { code: 'menu_not_live' }, { kind: 'not-live' }],
+    [409, { code: 'version_cleaned_up' }, { kind: 'version-not-found' }],
     [409, { code: 'version_already_live' }, { kind: 'already-live' }],
     [409, { code: 'menu_being_archived' }, { kind: 'being-archived' }],
     [404, { code: 'version_not_found' }, { kind: 'version-not-found' }],

@@ -29,6 +29,9 @@ internal sealed class MenuPublishSourceApi(MenuStore store) : IMenuPublishSource
         };
     }
 
+    public async Task<IReadOnlyList<Guid>> ListMenuIdsAsync(CancellationToken cancellationToken = default) =>
+        [.. (await store.ListAsync(cancellationToken).ConfigureAwait(false)).Select(h => h.Id)];
+
     public MenuPublishDesign? ResolveDesign(string templateKey, IReadOnlyDictionary<string, string> options, string? typography) =>
         // Only a preview: it may also show a withdrawn design, which the menu may still have.
         MenuDesigns.Choose(templateKey, options, typography, templateKey, (_, _) => { }) is { } design ? ToContract(design) : null;

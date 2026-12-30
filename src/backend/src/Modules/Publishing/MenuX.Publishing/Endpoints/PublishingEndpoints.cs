@@ -52,11 +52,11 @@ public sealed record PublicationResponse(
 
 /// <summary>
 /// <c>HasPriceConflict</c> (D7-8): the version has an item with sizes and a menu price; if it is restored, guests see the
-/// size prices, which the restore confirmation must explain.
+/// size prices, which the restore confirmation must explain. <c>CanBeRestored</c> is false once an old version was cleaned up (D5-5).
 /// </summary>
 public sealed record PublishedVersionResponse(
     long PublishNumber, long SourceDraftVersion, IReadOnlyList<Guid> LocationIds, int ItemCount, DateTimeOffset PublishedAt, Guid PublishedBy,
-    long? RolledBackTo, bool HasPriceConflict);
+    long? RolledBackTo, bool HasPriceConflict, bool CanBeRestored);
 
 public sealed record PublishedVersionListResponse(IReadOnlyList<PublishedVersionResponse> Versions, string? NextCursor);
 
@@ -110,6 +110,7 @@ public static class PublishingEndpoints
             .WithName("ListPublishedVersions").WithSummary("Published versions, newest first (?cursor=)")
             .Produces<PublishedVersionListResponse>().ProducesValidationProblem();
         api.MapQrCodeEndpoints();
+        api.MapSuperAdminVersionCleanupEndpoints();
         return api;
     }
 
@@ -175,6 +176,8 @@ public static class PublishingEndpoints
             "The menu is busy. Nothing was changed; please try again."),
         PublishRequestOutcome.VersionNotFound => Problem(StatusCodes.Status404NotFound, "version_not_found",
             "This menu has no published version with that number."),
+        PublishRequestOutcome.VersionCleanedUp => Problem(StatusCodes.Status409Conflict, "version_cleaned_up",
+            "This version is too old and can't be restored any more."),
         PublishRequestOutcome.PublicationChanged => Problem(StatusCodes.Status409Conflict, "publication_changed",
             "What is live for this menu changed since you opened it. Reload to see the current version first.",
             new() { ["currentPointerRevision"] = result.CurrentRevision }),
@@ -194,7 +197,7 @@ public static class PublishingEndpoints
             return Results.NotFound();
         }
 
-        var active = await store.GetActiveJobAsync(menuId, ct);
+        var active = await store.GetActiveJobAsync(menuId, ct) is { Type: not JobTypes.Cleanup } job ? job : null; // a cleanup isn't a job to follow
         return Results.Ok(current is null
             ? new PublicationResponse(menuId, "NOT_PUBLISHED", null, null, [], null, null, active?.JobId, null, null)
             : new PublicationResponse(menuId, current.Status, current.PublishNumber, current.SourceDraftVersion, current.LocationIds,
@@ -227,14 +230,14 @@ public static class PublishingEndpoints
         var (versions, next) = await store.ListVersionsAsync(menuId, before, int.Parse(VersionsPageSize, CultureInfo.InvariantCulture), ct);
         var conflicts = await Task.WhenAll(versions.Select(v => HasPriceConflictAsync(v, snapshots, ct)));
         return Results.Ok(new PublishedVersionListResponse(
-            [.. versions.Select((v, i) => new PublishedVersionResponse(v.PublishNumber, v.SourceDraftVersion, v.LocationIds, v.ItemCount, v.PublishedAt, v.PublishedBy, v.RolledBackTo, conflicts[i]))],
+            [.. versions.Select((v, i) => new PublishedVersionResponse(v.PublishNumber, v.SourceDraftVersion, v.LocationIds, v.ItemCount, v.PublishedAt, v.PublishedBy, v.RolledBackTo, conflicts[i], v.PurgedAt is null))],
             next?.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Stored with the version since slice 7a; an older version's snapshot is read (a purged one can't be restored).</summary>
     private static async Task<bool> HasPriceConflictAsync(PublishedVersion version, SnapshotStorage snapshots, CancellationToken ct) =>
-        version.HasPriceConflict
-        ?? (await snapshots.GetAsync(version.SnapshotKey, ct) is { } content && StoredSnapshot.HasPriceConflict(content));
+        version.PurgedAt is null && (version.HasPriceConflict
+        ?? (await snapshots.GetAsync(version.SnapshotKey, ct) is { } content && StoredSnapshot.HasPriceConflict(content)));
 
     private static IResult Problem(int status, string code, string title, Dictionary<string, object?>? extensions = null)
     {

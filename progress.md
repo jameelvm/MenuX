@@ -2,7 +2,7 @@
 
 Purpose: restore context quickly if a working session is lost. Read this first, then `docs/14-rev-0.3-baseline-and-kickoff.md` and `docs/README.md`.
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 ---
 
@@ -116,3 +116,4 @@ MenuX is a multi-tenant SaaS platform where US food businesses (restaurants, caf
 | 89 | 2026-12-27 | **Four text designs merged (PR #64). Modern Bistro and Rustic Bistro** on `builder/photo-designs`: the last two of eight designs, English and Arabic, with and without photos. Saved, published and restored on a separate test menu ("Design Test" in the demo business). Font combinations per design approved by the product owner; they get their own branch. Details: doc 13 §1l. **Next:** `builder/typography`: fonts per design, and the Style tab as a short list of settings like the product owner's picture; then the quality check of all eight designs. |
 | 90 | 2026-12-27 | **Font combinations and the slim Style tab** on `builder/typography` (branched from `builder/photo-designs`, which has to be merged first): two approved combinations per design, English and Arabic, chosen by name and checked by the server, part of the published file and of a rollback. The Style tab is a short list of rows that open in place. First visits between 118.9 and 149.0 KB. Details: doc 13 §1l. **Next:** quality check of all eight designs, loading speed with a design. |
 | 91 | 2026-12-28 | **Photo designs and fonts merged (PRs #65, #66); quality check of the eight designs** on `builder/quality-check`: designs can be withdrawn without harming menus that use them, every released stylesheet is pinned by a test, one gallery drawing per file. New example menus (very long names, two plain dishes, about 200 dishes) for every design in both languages found two mistakes, both corrected: long section names were cut off on phones, and the space between a size and its calories was missing. All 22 colour sets pass the readability check. Speed as without a design. Details: doc 13 §1l, doc 04 §6.2.1. **Next:** product owner looks at it, then 8e-7 (cleanup of old versions, on hold). |
+| 92 | 2026-12-30 | **Quality check merged (PR #67). Cleanup of old menu versions (8e-7)** on `week8/version-cleanup`: a Super Admin page sets the age (12 months, never below 3) and on or off for all businesses (**D8-10**, product owner). Once a day old versions are marked "Too old to restore"; their files and the photo copies only they used go 7 days later. The live version and the latest 10 are always kept; a publish or restore at the same moment is protected by the menu's lock. **Next:** 8f final validation, then AWS. |

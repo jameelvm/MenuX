@@ -237,7 +237,7 @@ internal sealed partial class PublishJobHandler(
         }
 
         var version = await store.GetVersionAsync(job.MenuId, job.TargetPublishNumber!.Value, ct).ConfigureAwait(false);
-        var content = version is null ? null : await snapshots.GetAsync(version.SnapshotKey, ct).ConfigureAwait(false);
+        var content = version is not { PurgedAt: null } ? null : await snapshots.GetAsync(version.SnapshotKey, ct).ConfigureAwait(false);
         if (content is null || !StoredSnapshot.Matches(content, version!.Checksum))
         {
             await FailAsync(job, lease, PublishErrorCodes.VersionUnavailable, ct).ConfigureAwait(false);

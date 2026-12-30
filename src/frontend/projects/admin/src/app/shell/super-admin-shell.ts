@@ -121,6 +121,7 @@ export class SuperAdminShell {
   protected readonly pages: readonly { path: string; key: string; icon: IconName }[] = [
     { path: '/platform/businesses', key: 'platform.nav.businesses', icon: 'businesses' },
     { path: '/platform/deletions', key: 'deletions.title', icon: 'deletions' },
+    { path: '/platform/version-cleanup', key: 'cleanup.title', icon: 'cleanup' },
   ];
 
   protected readonly wide = signal(true);

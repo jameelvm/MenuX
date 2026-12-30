@@ -74,6 +74,36 @@ export interface DeletionRows {
   readonly hasMore: boolean;
 }
 
+/** What an age would clean up, over all businesses. */
+export interface CleanupCount {
+  readonly ageMonths: number;
+  readonly versions: number;
+  readonly businesses: number;
+}
+
+export interface CleanupChange {
+  readonly at: string;
+  readonly by: string | null;
+  readonly oldEnabled: boolean;
+  readonly newEnabled: boolean;
+  readonly oldAgeMonths: number;
+  readonly newAgeMonths: number;
+}
+
+/** The cleanup of old menu versions (D8-10). `counts` are from the worker's daily check at `countedAt`. */
+export interface CleanupSettings {
+  readonly enabled: boolean;
+  readonly ageMonths: number;
+  readonly version: number;
+  readonly minAgeMonths: number;
+  readonly maxAgeMonths: number;
+  readonly keepLatest: number;
+  readonly graceDays: number;
+  readonly countedAt: string | null;
+  readonly counts: readonly CleanupCount[];
+  readonly history: readonly CleanupChange[];
+}
+
 /** `changed`: someone else was faster, or the business can't be suspended now. `gone`: unknown, or no longer a Super Admin. */
 export type PlatformRefusal = 'reason' | 'changed' | 'gone' | 'failed';
 export type PlatformResult<T> =
@@ -82,6 +112,7 @@ export type PlatformResult<T> =
 export const MAX_REASON = 1000;
 const BASE = '/api/platform/businesses';
 const DELETIONS = '/api/platform/deletions';
+const CLEANUP = '/api/platform/version-cleanup';
 
 /** The Super Admin addresses (D8-7). The API checks the person on every call. */
 @Injectable({ providedIn: 'root' })
@@ -131,6 +162,17 @@ export class PlatformApi {
         params: refresh ? { refresh } : {},
       }),
     );
+  }
+
+  versionCleanup(): Promise<PlatformResult<CleanupSettings>> {
+    return run(this.http.get<CleanupSettings>(CLEANUP, { context: withoutBusiness() }));
+  }
+
+  /** `version`: the settings the person saw; `changed` if someone saved since. */
+  saveVersionCleanup(
+    body: Pick<CleanupSettings, 'enabled' | 'ageMonths' | 'version'>,
+  ): Promise<PlatformResult<CleanupSettings>> {
+    return run(this.http.put<CleanupSettings>(CLEANUP, body, { context: withoutBusiness() }));
   }
 
   reactivate(id: string): Promise<PlatformResult<PlatformBusinessDetail>> {

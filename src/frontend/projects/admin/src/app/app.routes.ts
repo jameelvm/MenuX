@@ -49,6 +49,11 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./pages/platform/deletion-detail').then((m) => m.DeletionDetail),
           },
+          {
+            path: 'version-cleanup',
+            loadComponent: () =>
+              import('./pages/platform/version-cleanup').then((m) => m.VersionCleanup),
+          },
         ],
       },
     ],

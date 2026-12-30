@@ -40,6 +40,7 @@ public static class PublishingModule
         services.TryAddSingleton<IQrCodeRegistry, PostgresQrCodeRegistry>();
         services.AddScoped<QrCodeService>();
         services.AddScoped<PublicRouteStorage>();
+        services.AddScoped<VersionCleanupSettings>();
         services.AddScoped<SnapshotStorage>(); // the version list reads versions from before slice 7a (D7-8)
         return services;
     }
@@ -73,6 +74,9 @@ public static class PublishingModule
         services.AddMessageHandler<TenantProfileChangedHandler>(QueueNames.Events, TenancyEvents.TenantProfileChanged, TenantRequirement.AnyStatus);
         services.AddSingleton<PublishingWorkIndex>();
         services.AddReconcilerSweep<PublishingReconciler>();
+        services.AddSingleton<VersionCleanupPlanStore>();
+        services.AddReconcilerSweep<VersionCleanupSweep>();
+        services.AddMessageHandler<VersionCleanupHandler>(QueueNames.Publishing, PublishingStore.MessageVersionCleanup, TenantRequirement.AnyStatus);
         services.AddSingleton<SnapshotGuard>();
         services.AddSingleton<PublicFilesRebuild>();
         services.AddWorkerCommand<RebuildPublicFilesCommand>();

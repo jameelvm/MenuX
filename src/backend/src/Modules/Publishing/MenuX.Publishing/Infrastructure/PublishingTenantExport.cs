@@ -18,7 +18,7 @@ internal sealed class PublishingTenantExport(IAmazonS3 s3, IOptions<S3Options> s
         new Dictionary<string, string> { ["CURRENT"] = "liveMenus", ["VER"] = "publishedVersions", [PublishingStore.QrPrefix] = "qrCodes" },
         ["PUB", "MANIFEST", PublishingStore.RoutePrefix, "JOB", "ACTIVEJOB", "ARCHIVEGUARD", "IDEMP", "QRIDEMP", "OUTBOX"])
     {
-        HiddenAttributes = ["snapshotKey", "sourceChangeSeq", "pointerRevision", "jobId", "revision", "projectedRevision"],
+        HiddenAttributes = ["snapshotKey", "sourceChangeSeq", "pointerRevision", "jobId", "revision", "projectedRevision", "snapshotRemovedAt"],
         AddFromKey = item =>
         {
             if (DynamoTenantExport.Entity(item) == PublishingStore.QrPrefix)
@@ -48,7 +48,10 @@ internal sealed class PublishingTenantExport(IAmazonS3 s3, IOptions<S3Options> s
             }
             catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
-                archive.ReportMissing(path);
+                if (!version.ContainsKey("snapshotRemovedAt")) // cleaned up on purpose (D5-5)
+                {
+                    archive.ReportMissing(path);
+                }
             }
         }
     }

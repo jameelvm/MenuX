@@ -28,7 +28,7 @@ public sealed class PostgresQrCodeRegistry(NpgsqlDataSource dataSource) : IQrCod
     }
 }
 
-/// <summary>The Publishing module's SQL migrations (schema <c>publishing</c>: the QR code registry only).</summary>
+/// <summary>The Publishing module's SQL migrations (schema <c>publishing</c>: the QR code registry and the cleanup settings).</summary>
 public static class PublishingMigrations
 {
     public static ModuleMigrations Definition { get; } =

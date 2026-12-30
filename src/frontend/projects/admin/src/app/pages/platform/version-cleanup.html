@@ -1,0 +1,194 @@
+<div class="narrow">
+  <div class="page-header">
+    <div class="page-header-text">
+      <h1>{{ 'cleanup.title' | t }}</h1>
+      <p class="page-lead">{{ 'cleanup.lead' | t }}</p>
+    </div>
+  </div>
+
+  <div class="stack">
+    @if (saved()) {
+      <p class="notice notice-success" role="status">{{ 'cleanup.saved' | t }}</p>
+    }
+    @if (problem(); as p) {
+      <p class="notice notice-error" role="alert">{{ 'cleanup.problem.' + p | t }}</p>
+    }
+
+    @if (settings(); as s) {
+      <form class="card stack" (submit)="$event.preventDefault(); submit()" novalidate>
+        <div class="field">
+          <span id="cleanup-state" class="field-label">{{ 'cleanup.state' | t }}</span>
+          <div class="segmented" role="group" aria-labelledby="cleanup-state">
+            <button type="button" [attr.aria-pressed]="enabled()" (click)="setEnabled(true)">
+              {{ 'cleanup.on' | t }}
+            </button>
+            <button type="button" [attr.aria-pressed]="!enabled()" (click)="setEnabled(false)">
+              {{ 'cleanup.off' | t }}
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="cleanup-age">{{ 'cleanup.age' | t }}</label>
+          <div class="cleanup-age">
+            <button
+              type="button"
+              class="btn btn-icon"
+              [disabled]="age() === s.minAgeMonths"
+              [attr.aria-label]="'cleanup.less' | t"
+              (click)="step(-1)"
+            >
+              −
+            </button>
+            <input
+              #field
+              id="cleanup-age"
+              type="text"
+              inputmode="numeric"
+              dir="ltr"
+              autocomplete="off"
+              [value]="ageText()"
+              (input)="setAge(field.value)"
+              aria-describedby="cleanup-age-hint cleanup-age-error"
+              [attr.aria-invalid]="age() === null ? 'true' : null"
+            />
+            <button
+              type="button"
+              class="btn btn-icon"
+              [disabled]="age() === s.maxAgeMonths"
+              [attr.aria-label]="'cleanup.more' | t"
+              (click)="step(1)"
+            >
+              +
+            </button>
+            <span>{{ 'cleanup.unit' | t }}</span>
+          </div>
+          <p id="cleanup-age-hint" class="field-hint">
+            {{ 'cleanup.ageHint' | t: { min: '' + s.minAgeMonths, max: '' + s.maxAgeMonths } }}
+          </p>
+          <p id="cleanup-age-error" class="field-error" role="alert">
+            @if (age() === null) {
+              {{ 'cleanup.ageWrong' | t: { min: '' + s.minAgeMonths, max: '' + s.maxAgeMonths } }}
+            }
+          </p>
+        </div>
+
+        <table class="cleanup-impact">
+          <caption>
+            {{
+              'cleanup.impact' | t
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <td></td>
+              <th scope="col">{{ 'cleanup.versions' | t }}</th>
+              <th scope="col">{{ 'cleanup.businesses' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">
+                {{ 'cleanup.now' | t }}
+                <span class="muted small">{{ describe(s.enabled, s.ageMonths) }}</span>
+              </th>
+              <td>{{ before()?.versions ?? '–' }}</td>
+              <td>{{ before()?.businesses ?? '–' }}</td>
+            </tr>
+            @if (changed() && age() !== null) {
+              <tr class="cleanup-new">
+                <th scope="row">
+                  {{ 'cleanup.new' | t }}
+                  <span class="muted small">{{ describe(enabled(), age()!) }}</span>
+                </th>
+                <td>{{ after()?.versions ?? '–' }}</td>
+                <td>{{ after()?.businesses ?? '–' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="muted small">
+          {{
+            s.countedAt
+              ? ('cleanup.counted' | t: { date: date(s.countedAt) })
+              : ('cleanup.notCounted' | t)
+          }}
+        </p>
+
+        @if (confirming()) {
+          <div class="notice notice-warning" role="alert">
+            <div class="stack-tight">
+              <strong>{{ 'cleanup.confirmTitle' | t }}</strong>
+              <span>{{ 'cleanup.confirmText' | t: { days: '' + s.graceDays } }}</span>
+              <div class="row">
+                <button type="submit" class="btn btn-danger" [disabled]="busy()">
+                  {{ 'cleanup.confirm' | t }}
+                </button>
+                <button type="button" class="btn" [disabled]="busy()" (click)="reset()">
+                  {{ 'common.cancel' | t }}
+                </button>
+              </div>
+            </div>
+          </div>
+        } @else {
+          <div class="row">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="busy() || age() === null || !changed()"
+            >
+              {{ 'common.save' | t }}
+            </button>
+            @if (changed()) {
+              <button type="button" class="btn" (click)="reset()">
+                {{ 'common.cancel' | t }}
+              </button>
+            }
+          </div>
+        }
+      </form>
+
+      <section class="card stack" aria-labelledby="cleanup-kept">
+        <h2 id="cleanup-kept">{{ 'cleanup.kept' | t }}</h2>
+        <ul class="cleanup-kept">
+          <li><adm-icon name="shield" />{{ 'cleanup.kept.live' | t }}</li>
+          <li>
+            <adm-icon name="shield" />{{ 'cleanup.kept.latest' | t: { count: '' + s.keepLatest } }}
+          </li>
+          <li><adm-icon name="shield" />{{ 'cleanup.kept.photos' | t }}</li>
+        </ul>
+      </section>
+
+      <section class="card stack" aria-labelledby="cleanup-history">
+        <h2 id="cleanup-history">{{ 'cleanup.history' | t }}</h2>
+        @if (s.history.length === 0) {
+          <p class="muted">{{ 'cleanup.historyEmpty' | t }}</p>
+        } @else {
+          <ol class="suspension-history">
+            @for (change of s.history; track $index) {
+              <li>
+                <strong>{{
+                  'cleanup.change'
+                    | t
+                      : {
+                          old: describe(change.oldEnabled, change.oldAgeMonths),
+                          new: describe(change.newEnabled, change.newAgeMonths),
+                        }
+                }}</strong>
+                <span class="muted small">
+                  {{ date(change.at) }}, {{ 'platform.by' | t: { name: person(change.by) } }}
+                </span>
+              </li>
+            }
+          </ol>
+        }
+      </section>
+    } @else if (!problem()) {
+      <p class="muted" role="status">{{ 'common.loading' | t }}</p>
+    } @else {
+      <div>
+        <button type="button" class="btn" (click)="load()">{{ 'common.retry' | t }}</button>
+      </div>
+    }
+  </div>
+</div>

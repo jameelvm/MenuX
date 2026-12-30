@@ -173,6 +173,13 @@ public sealed class SnapshotStorage(IAmazonS3 s3, IOptions<S3Options> options)
         return SnapshotRestore.NoMatchingVersion;
     }
 
+    /// <summary>
+    /// Removes a cleaned-up version's file (D5-5). The bucket keeps the bytes as an old S3 version until its lifecycle rule
+    /// removes them (pending AWS). Removing it again is harmless.
+    /// </summary>
+    public Task DeleteAsync(string key, CancellationToken ct) =>
+        s3.DeleteObjectAsync(new DeleteObjectRequest { BucketName = BucketName, Key = key }, ct);
+
     /// <summary>A stored snapshot's bytes; null if the object doesn't exist (cleaned up, D5-5).</summary>
     public async Task<byte[]?> GetAsync(string key, CancellationToken ct)
     {

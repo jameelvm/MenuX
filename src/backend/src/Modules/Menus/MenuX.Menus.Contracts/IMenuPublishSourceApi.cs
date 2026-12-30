@@ -21,6 +21,9 @@ public interface IMenuPublishSourceApi
     /// </summary>
     Task<MenuPublishHeaderResult> ReadHeaderForPublishAsync(Guid menuId, CancellationToken cancellationToken = default);
 
+    /// <summary>Every menu of the current tenant, archived ones included.</summary>
+    Task<IReadOnlyList<Guid>> ListMenuIdsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>
     /// A design that isn't saved yet, for the preview (MB-8), checked like a save: null if the template, an option, a
     /// value or the font combination isn't on the approved list.
