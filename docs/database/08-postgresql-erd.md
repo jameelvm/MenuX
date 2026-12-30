@@ -224,6 +224,7 @@ Retention: 1 year hot (proposed), then exported to S3 (Object Lock for tamper ev
 
 ### 4.7a `publishing` and `ratelimit` (slice 6e, 2026-12-21)
 - **publishing.qr_code_hashes** (D6-22): code_hash bytea PK (SHA-256 of the code, 32 bytes), reserved_at. Permanent registry of every QR code ever issued; no tenant column, so no RLS: it holds nothing about a business. `menux_app` may only INSERT (`ON CONFLICT DO NOTHING`); no role reads, updates or deletes it at run time; the business purge doesn't touch it. Owned by Publishing, whose other data is in DynamoDB.
+- **publishing.version_cleanup_settings** (D8-10): one row: enabled, age_months (3–60), row_version, last_run_at. **publishing.version_cleanup_counts**: age_months PK, versions, businesses (totals only). No business data, so no RLS; the app role reaches them only through two functions that check the Super Admin list; the worker reads the settings and writes the counts.
 - **ratelimit.counters** (D6-21): bucket text (`user:{id}`, `business:{id}`, `qr-create:{id}`), window_start timestamptz, hits int, expires_at; PK (bucket, window_start). Shared admin API counters, one atomic upsert per request. Not tenant data (no RLS): IDs only. `menux_app` SELECT/INSERT/UPDATE; `menux_platform` deletes expired rows (worker sweep). Owned by the infrastructure building block.
 
 ### 4.8 Messaging (per schema)

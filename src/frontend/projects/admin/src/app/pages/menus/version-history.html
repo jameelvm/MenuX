@@ -27,7 +27,9 @@
               <p class="muted small">{{ items(version) }}</p>
               <p class="muted small">{{ locations(version, 3) }}</p>
             </div>
-            @if (!readOnly() && version.publishNumber !== liveNumber()) {
+            @if (!version.canBeRestored) {
+              <span class="muted small version-gone">{{ 'history.cleanedUp' | t }}</span>
+            } @else if (!readOnly() && version.publishNumber !== liveNumber()) {
               <button
                 type="button"
                 class="btn btn-small version-restore"

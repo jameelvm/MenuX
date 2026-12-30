@@ -127,6 +127,7 @@ Every requirement is tagged with where it came from:
 | 0.3 | 2026-12-27 | **Modern Bistro and Rustic Bistro built (FR-MENU-13): all eight designs exist.** Reason: records their options, the photo rules and the measured sizes. Changes: doc 13 §1l; doc 04 §6.2.1; library licences. No ADR status changed. |
 | 0.3 | 2026-12-27 | **Font combinations for the designs and a slimmer Style tab (FR-MENU-13; product owner).** Reason: records the approved combinations and fonts, that they replace "no font setting for now", how they are stored and versioned, and the measured sizes. Changes: doc 13 §1l; docs 04 §6.2.1, 06 §6.1, 07 §3.2; library licences and versions (six fonts); `openapi.v1.json`. No ADR status changed. |
 | 0.3 | 2026-12-28 | **Quality check of the eight designs (FR-MENU-13; product owner).** Reason: records how a design is withdrawn, how released files are protected, and the loading speed with a design. Changes: doc 13 §1l; doc 04 §6.2.1; `openapi.v1.json` (`offered` in the design list). No ADR status changed. |
+| 0.3 | 2026-12-30 | **Cleanup of old menu versions, set by a Super Admin (D8-10; product owner).** Reason: the age was fixed at 12 months in D5-5; a Super Admin can now change it for all businesses, or switch the cleanup off. Changes: doc 13 §1k (D8-10, 8e-7 no longer on hold) and D5-5; doc 04 §4.1 (retention, photo copies); doc 06; doc 07 (P8b, version fields); doc 08 (settings and counts); doc 11 (note in ADR-10); `openapi.v1.json`; `CLAUDE.md`. No ADR status changed. |
 
 ### What changed in Rev 0.3, by document
 

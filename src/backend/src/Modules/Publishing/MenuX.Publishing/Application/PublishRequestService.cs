@@ -47,6 +47,9 @@ public enum PublishRequestOutcome
     /// <summary>404 <c>version_not_found</c>: the menu has no published version with that number.</summary>
     VersionNotFound,
 
+    /// <summary>409 <c>version_cleaned_up</c>: an old version whose content was cleaned up (D5-5).</summary>
+    VersionCleanedUp,
+
     /// <summary>409 <c>publication_changed</c>: what is live changed since the member loaded it (D6-1).</summary>
     PublicationChanged,
 
@@ -206,6 +209,11 @@ public sealed partial class PublishRequestService(
             return new PublishRequestResult(PublishRequestOutcome.PublicationChanged, CurrentRevision: current.PointerRevision);
         }
 
+        if (version.PurgedAt is not null)
+        {
+            return new PublishRequestResult(PublishRequestOutcome.VersionCleanedUp);
+        }
+
         // D6-3: the live version itself, or [D] another version that guests couldn't tell from it.
         return current.Status == PointerStatuses.Live
             && (current.PublishNumber == target
@@ -328,6 +336,12 @@ public sealed partial class PublishRequestService(
                 if (active is null)
                 {
                     continue; // the other job just ended
+                }
+
+                if (active.Type == JobTypes.Cleanup)
+                {
+                    await Task.Delay(PublishingStore.CleanupWait, ct).ConfigureAwait(false);
+                    continue; // the cleanup of old versions needs only a moment
                 }
 
                 var joined = await store.GetJobAsync(menuId, active.JobId, ct).ConfigureAwait(false)

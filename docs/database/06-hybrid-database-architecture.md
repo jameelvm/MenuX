@@ -152,7 +152,7 @@ s3://ms-{env}-public-data/        (served by CloudFront under /data/)
 - Size limit (D5-18): 500 KB of serialized content; a larger snapshot fails the publish job (`snapshot_too_large`), never truncated. Splitting per language is not built.
 - **Why tenantId, not slug, in the data paths:** slugs can change; IDs don't. Public URLs use slugs, which are resolved through the route projection files.
 - QR and route files are outside the tenant prefix because they're looked up by code or slug. Tenant deletion removes them by an explicit key list (doc 07 §7.3).
-- Snapshot retention: D5-5 (doc 13 §1h, doc 04 §4.1): keep the version in `CURRENT`, the latest 10 versions and every version under 12 months; cleanup deletes only unreferenced snapshot objects after a 7-day grace period. Implementation deferred to a later slice.
+- Snapshot retention: D5-5 (doc 13 §1h, doc 04 §4.1): keep the version in `CURRENT`, the latest 10 versions and every version under 12 months; cleanup deletes only unreferenced snapshot objects after a 7-day grace period. Built in slice 8e-7; a Super Admin sets the age (D8-10).
 
 ### 6.1 Snapshot schema v1 (slice 5c; D5-18, approved 2026-12-17)
 

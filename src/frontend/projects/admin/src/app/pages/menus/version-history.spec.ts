@@ -19,6 +19,7 @@ const version = (
   publishedBy: 'u1',
   rolledBackTo: null,
   hasPriceConflict: false,
+  canBeRestored: true,
   ...over,
 });
 
@@ -148,6 +149,17 @@ describe('VersionHistory', () => {
     confirm().click();
     confirm().click(); // a double click restores once
     expect(restores).toEqual([{ publishNumber: 1, pointerRevision: 3 }]);
+  });
+
+  it('says that a cleaned-up version is too old to restore (D5-5)', async () => {
+    pages['first'] = {
+      versions: [version(3), version(2), version(1, { canBeRestored: false })],
+      nextCursor: null,
+    };
+    await show();
+    expect(restoreButton(rows()[1])).not.toBeNull();
+    expect(restoreButton(rows()[2])).toBeNull();
+    expect(rows()[2].textContent).toContain('Too old to restore');
   });
 
   it('explains which prices guests will see when the version has a price conflict (D7-8)', async () => {

@@ -3468,3 +3468,67 @@ adm-design-panel {
     display: none;
   }
 }
+
+/* Super Admin: version cleanup */
+.cleanup-age {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cleanup-age input {
+  inline-size: 5rem;
+  text-align: center;
+}
+
+.cleanup-impact {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.cleanup-impact caption {
+  padding-block-end: 0.25rem;
+  font-weight: 600;
+  text-align: start;
+}
+
+.cleanup-impact :is(th, td) {
+  padding: 0.6rem 0.75rem;
+  border-block-end: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.cleanup-impact thead th {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.cleanup-impact tbody th {
+  font-weight: 500;
+  text-align: start;
+}
+
+.cleanup-impact tbody th span {
+  display: block;
+  font-weight: 400;
+}
+
+.cleanup-new {
+  background: var(--color-accent-soft);
+}
+
+.cleanup-kept {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cleanup-kept li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}

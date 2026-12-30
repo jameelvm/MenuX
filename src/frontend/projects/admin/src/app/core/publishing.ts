@@ -61,6 +61,8 @@ export interface PublishedVersion {
   readonly rolledBackTo: number | null;
   /** Holds a menu price on an item with sizes (D7-8): guests would see the size prices. */
   readonly hasPriceConflict: boolean;
+  /** False once an old version was cleaned up (D5-5): only its entry is left. */
+  readonly canBeRestored: boolean;
 }
 
 export interface VersionPage {
@@ -209,6 +211,7 @@ const CONFLICTS: Readonly<Record<string, PublishRefusal>> = {
   menu_not_live: 'not-live',
   version_already_live: 'already-live',
   menu_being_archived: 'being-archived',
+  version_cleaned_up: 'version-not-found',
 };
 
 function toRefusal(error: unknown): PublishRequestResult {

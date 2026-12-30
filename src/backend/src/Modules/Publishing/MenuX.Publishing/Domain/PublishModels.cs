@@ -6,6 +6,9 @@ public static class JobTypes
     public const string Publish = "PUBLISH";
     public const string Rollback = "ROLLBACK";
     public const string Unpublish = "UNPUBLISH";
+
+    /// <summary>Only a lock while the cleanup deletes files of old versions (D8-10): it has no job item.</summary>
+    public const string Cleanup = "CLEANUP";
 }
 
 /// <summary>Job statuses (doc 04 §4.1). COMMITTED waits for the manifests of every affected location, then LIVE.</summary>
@@ -92,6 +95,8 @@ public sealed record PublicationPointer(
 
 /// <summary>An immutable published version (<c>VER#n</c>). A rollback adds a new one; it never changes an old one.</summary>
 /// <param name="RolledBackTo">The version this one restored, if a ROLLBACK created it.</param>
+/// <param name="PurgedAt">Cleaned up (D5-5): it can't be restored any more. Its item stays.</param>
+/// <param name="SnapshotRemoved">Its file was removed too, after the grace period.</param>
 /// <param name="HasPriceConflict">D7-8, <see cref="StoredSnapshot.HasPriceConflict"/>; null for a version from before slice 7a.</param>
 public sealed record PublishedVersion(
     long PublishNumber,
@@ -106,7 +111,9 @@ public sealed record PublishedVersion(
     Guid PublishedBy,
     Guid JobId,
     long? RolledBackTo = null,
-    bool? HasPriceConflict = null);
+    bool? HasPriceConflict = null,
+    DateTimeOffset? PurgedAt = null,
+    bool SnapshotRemoved = false);
 
 /// <summary>The per-menu lock (<c>ACTIVEJOB</c>); exists only while a job is non-terminal.</summary>
 public sealed record ActiveJobLock(Guid JobId, string Type, long? DraftVersion, long? TargetPublishNumber = null);

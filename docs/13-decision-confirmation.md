@@ -136,7 +136,7 @@ Proposed by Claude in writing on 2026-12-08 (publish race, version retention, we
 
 **D5-4 — ADR-04 (P1, P9) → Accepted:** static guest delivery from S3/CloudFront (no public API in MVP-1, DynamoDB authoritative, every public file a rebuildable projection); separate cookie-less public hostname (X-5); cache-control table per file type; TTL-based manifest refresh (~30 s) with invalidation only on revocation, slug rename, suspension and deletion (PUB-12); malformed QR codes rejected at the edge.
 
-**D5-5 — Published-version retention → Approved (option b); implementation deferred**
+**D5-5 — Published-version retention → Approved (option b); built in slice 8e-7, where a Super Admin sets the age (D8-10)**
 - **Retained:** the version referenced by `CURRENT`; the **latest 10** published versions of each menu regardless of age; and **any version published within the last 12 months**. A version becomes eligible for cleanup only when it is **both** outside the latest 10 **and** older than 12 months.
 - **Kept after cleanup:** the `VER#n` metadata item (marked `snapshotPurged = true` with the purge date) and the publication audit history (PostgreSQL audit log, its own retention). Purged versions are clearly marked and **rollback to a purged snapshot is not offered**; old versions are never rebuilt from the current catalog.
 - **Safety requirements:** never delete the snapshot referenced by `CURRENT`, by any retained `VER#`, or by an active publish/rollback operation (snapshots are content-addressed and can be shared, so deletion requires "no reference"); never clean a menu that has an `ACTIVEJOB`; 7-day grace period before deleting a snapshot object (cached manifests and open guest pages); asynchronous (SQS job), tenant-scoped, retry-safe; never runs for a tenant being deleted (ADR-09 purge handles that). Cleanup must never affect the currently served menu.
@@ -382,6 +382,14 @@ Claude proposed a plan with five recommendations; the product owner **approved i
   - **Email.** [S] Sent by the worker through a new queue `notifications`, so a long export doesn't delay it, with the MailKit package (MIT, checked 2026-12-26). [S] Local emails go only to the test mailbox (Mailpit). Real email is pending AWS (doc 10 §12.7, A11).
   - **Change role.** [S] The role of someone who already joined can be changed on the Staff page (product owner, 2026-12-26; first left out). [D] It applies at once, without an email. Only an owner makes, changes or removes an owner; the last owner keeps the role; a new owner gets all locations; otherwise the locations stay.
   - **Not included.** Changing the locations of an existing member on screen, custom roles, two-step sign-in.
+- **D8-10 — Cleanup of old menu versions, set by a Super Admin (slice 8e-7)** (product owner, 2026-12-30). Amends the fixed 12 months of D5-5; its other rules stay.
+  - **Settings.** [S] One Super Admin page for all businesses: the age (starts at 12 months, never below 3) and on or off. The live version and the latest 10 versions are always kept, whatever the age. [A] The highest age is 60 months.
+  - **Before saving.** [S] The page shows how many versions of how many businesses the change would clean up, and asks. [D] Asked in the page, when the change cleans up more (a lower age, or switching on). The numbers come from the worker's daily check, only as totals, so the API never reads a business's data for them.
+  - **History.** [S] Who changed the settings, when, the old and the new values. [D] In the platform audit events, in the same transaction.
+  - **Two steps.** [D] (from D5-5) Once a day, versions that are old enough are marked: they stay in the owner's history as "Too old to restore". Their files go 7 days later, unless the live menu or a kept version has the same file. Public photo copies that only they used go with them (D7-10); the owner's photos never do. A longer age doesn't bring marked versions back.
+  - **Safety.** [D] Marking is refused while the menu has a job. While files are deleted, the menu's `ACTIVEJOB` lock (type `CLEANUP`) keeps publishes and restores out for that moment; a lock left by a crash is released by the reconciler. Never for a business being deleted. The settings can be read and changed only through database functions that check the Super Admin list.
+  - **Designs and fonts** of kept versions aren't affected: released files are never removed (MB-7).
+  - **Open:** S3 keeps the bytes of a removed file as an old version until the lifecycle rule of the AWS phase; native review of the Arabic texts.
 - **D8-6 — Order of work and branches.** [S] 8a request and cancel (`week8/deletion-request`) → 8b erase → 8c export → 8d admin screens → 8e missing MVP-1 features → 8f final validation. Documentation on `docs/week8-decisions`. Later branch names are confirmed before each part.
 
 | Part | Content |
@@ -403,7 +411,7 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 | 8e-4 | Deletion Monitor: stage times and failure codes, read-only role and views, two endpoints, two screens in English and Arabic | – |
 | 8e-5 | Basic menu preview. **Part of the Menu Builder** [S] (product owner, 2026-12-27; §1l MB-1, MB-8), which comes before 8f and AWS | – |
 | 8e-6 | Printable QR sheet (PDF) | – |
-| 8e-7 | Cleanup of old menu versions (D5-5). **On hold** [S] (product owner, 2026-12-27) until after the first Menu Builder step | – |
+| 8e-7 | Cleanup of old menu versions (D5-5). On hold from 2026-12-27 until the Menu Builder was built | – (D8-10, 2026-12-30) |
 - **D8-9 — Suspension reason (slice 8e-3)** (product owner, written decision, 2026-12-26).
   - **Required.** [S] A Super Admin must enter a reason before suspending a business. It is stored in the audit history with who suspended the business and when.
   - **Internal.** [S] Only Super Admins can read it. It is never exposed through an owner-facing API. Owners and staff see only: "Your business has been suspended. Please contact MenuX Support for assistance."
