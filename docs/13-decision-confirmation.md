@@ -401,6 +401,13 @@ Claude proposed a plan with five recommendations; the product owner **approved i
 | 8e | The five features of D8-5 and the Deletion Monitor (D8-7), in several pull requests |
 | 8f | Crash tests at every erase step, the pre-AWS test list (doc 12 §9.5) and every protected test (doc 10 §12.2) |
 
+**8f results (2026-12-30).** Tests only, no product code changed.
+- **Crash at every erase step** (`TenantErasureCrashTests`): the worker dies after each of the 179 changes of an erase (files, items, rows, messages, login accounts; the erase, both checks and the end). A new worker always finishes; nothing is left, one record is written, another business and a shared login keep everything. A deliberately wrong order of deleting login accounts was detected.
+- **Pre-AWS list (doc 12 §9.5):** all 15 items have local tests. Three were missing and are new: tokens shaped as Cognito's (item 11, `CognitoTokenTests`), clock changes in the guest app's opening hours (item 13), a lagging index during the erase (item 15).
+- **Found for AWS:** sign-out with Cognito (doc 10 §12.7 A13).
+- **Full run:** 705 backend tests, 371 admin and 44 guest unit tests, 1,507 browser tests in five browsers (138 skipped on purpose: page size measured once, Safari's Tab setting), first paint 755 ms in English and 783 ms in Arabic (limit 1,500 ms).
+- **Not covered, needs people or devices, before the pilot:** real phones, a printed QR code, a screen reader, native review of the Arabic texts, the legal items.
+
 **Scope of 8e after D8-7.** The order after "add staff" is a recommendation [R]; each part is its own pull request, with its branch name confirmed first.
 
 | Part | Content | Open before it starts |
