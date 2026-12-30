@@ -3311,6 +3311,11 @@ adm-design-panel {
   font-weight: 600;
 }
 
+.design-withdrawn {
+  padding-block-start: var(--space-1);
+  border-block-start: 1px solid var(--color-border);
+}
+
 .design-nothing {
   display: grid;
   justify-items: start;

@@ -23,6 +23,7 @@ const HERITAGE = {
     { key: 'elegant-heritage', version: 1, isOwn: false },
     { key: 'heritage', version: 1, isOwn: true },
   ],
+  offered: true,
 };
 
 const GARDEN = {
@@ -372,5 +373,30 @@ describe('DesignPanel', () => {
     expect(button('Save')).toBeUndefined();
     expect(button('Classic Heritage').disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('[aria-label="Next template"]')).toBeNull();
+  });
+
+  it('shows a withdrawn design only for a menu that is saved with it', async () => {
+    await answer('none', null);
+    const cards = () => fixture.nativeElement.querySelectorAll('.design-card').length;
+    const again = async (design: object | null) => {
+      fixture.destroy();
+      fixture = TestBed.createComponent(Host);
+      fixture.componentInstance.menu.set({ id: 'm1', draftVersion: 1, design } as MenuDraft);
+      fixture.detectChanges();
+      http
+        .expectOne('/api/menus/designs')
+        .flush({ designs: [HERITAGE, { ...GARDEN, offered: false }] });
+      await settle();
+      await answer('none', null);
+    };
+
+    await again(null);
+    expect(cards()).toBe(2);
+    expect(button('Garden Fresh')).toBeUndefined();
+
+    await again({ template: 'garden-fresh' });
+    expect(cards()).toBe(3);
+    expect(button('Garden Fresh').textContent).toContain('No longer offered');
+    expect(button('Classic Heritage').textContent).not.toContain('No longer offered');
   });
 });

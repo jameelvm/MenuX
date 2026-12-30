@@ -161,7 +161,8 @@ public sealed class MenuService(
     public Task<MenuResult<MenuDraft>> SetDesignAsync(Guid menuId, MenuDesignRequest request, CancellationToken ct) =>
         ChangeAsync(menuId, request?.DraftVersion, "menu.design_changed", (draft, v, _) =>
         {
-            var design = request?.Design is { } chosen ? MenuDesigns.Choose(chosen.Template, chosen.Options, chosen.Typography, v.Error) : null;
+            var design = request?.Design is { } chosen ? MenuDesigns.Choose(
+                chosen.Template, chosen.Options, chosen.Typography, draft.Header.Design?.Template, v.Error) : null;
             return Task.FromResult(v.IsValid ? Change.Of(draft.Header with { Design = design }) : null);
         }, ct);
 

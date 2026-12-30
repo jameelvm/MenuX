@@ -1,6 +1,8 @@
 // Speed of the guest app's first visit (NFR-PERF-01, doc 04 §6.2.1): Lighthouse's mobile profile, a slow 4G connection
 // (150 ms, 1.6 Mbit/s) and a processor four times slower, simulated. 75th percentile over repeated visits.
 //   npx ng build public && node scripts/check-guest-speed.mjs
+// Without names: the standard look. With names of example addresses (`e2e/site.mjs`), those pages, such as a design:
+//   node scripts/check-guest-speed.mjs trattoria trattoria-ar
 // A simulation on a fast computer: the real phone on a real 4G connection is a separate check in the AWS phase.
 import { existsSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -20,10 +22,18 @@ const server = await start();
 const chromePath = existsSync(chromium.executablePath()) ? chromium.executablePath() : undefined;
 let failed = false;
 
-for (const [language, address] of [
+const named = process.argv.slice(2).map((name) => {
+  if (!addresses[name]) {
+    throw new Error(`No example address is called "${name}".`);
+  }
+  return [name, addresses[name]];
+});
+const pages = [
   ['English', addresses.menu],
   ['Arabic', addresses.arabic],
-]) {
+];
+
+for (const [language, address] of named.length ? named : pages) {
   const paint = [];
   const largest = [];
   let version;

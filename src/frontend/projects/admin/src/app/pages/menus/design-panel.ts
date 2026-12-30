@@ -97,8 +97,13 @@ export class DesignPanel implements OnInit {
   protected readonly selected = computed(
     () => this.designs()?.find((d) => d.template === this.choice()?.template) ?? null,
   );
-  /** The standard look (null) first; it shows food photos. */
-  protected readonly looks = computed(() => [null, ...(this.designs() ?? [])]);
+  /** The standard look (null) first; it shows food photos. A withdrawn design only for a menu saved with it. */
+  protected readonly looks = computed(() => [
+    null,
+    ...(this.designs() ?? []).filter(
+      (d) => d.offered || d.template === this.menu().design?.template,
+    ),
+  ]);
   protected readonly shown = computed(() => {
     const filter = this.filter();
     return this.looks().filter(

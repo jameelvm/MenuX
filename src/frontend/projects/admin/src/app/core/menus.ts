@@ -88,6 +88,8 @@ export interface DesignTemplate {
   readonly options: readonly { readonly key: string; readonly values: readonly string[] }[];
   /** The first is the default for a new choice. */
   readonly typographies: readonly DesignTypography[];
+  /** False: withdrawn; only a menu saved with it may still choose it. */
+  readonly offered: boolean;
 }
 
 /** The design a draft was saved with, as a choice. */

@@ -69,14 +69,15 @@ public sealed record DesignPaletteResponse(string Key, IReadOnlyDictionary<strin
 public sealed record DesignOptionResponse(string Key, IReadOnlyList<string> Values);
 
 /// <summary>An approved design in its newest version. The <c>palette</c> option names one of <c>Palettes</c>.</summary>
+/// <param name="Offered">False = withdrawn: only a menu saved with this design may still choose it.</param>
 public sealed record DesignTemplateResponse(
     string Template, int Version, string Kind, IReadOnlyList<DesignPaletteResponse> Palettes, IReadOnlyList<DesignOptionResponse> Options,
-    IReadOnlyList<DesignTypographyResponse> Typographies)
+    IReadOnlyList<DesignTypographyResponse> Typographies, bool Offered)
 {
     public static DesignTemplateResponse From(DesignTemplate t) => new(
         t.Key, t.Version, t.Kind, [.. t.Palettes.Select(p => new DesignPaletteResponse(p.Key, p.Colors))],
         [.. t.Options.Select(o => new DesignOptionResponse(o.Key, o.Values))],
-        [.. MenuTypographies.For(t.Key).Select(c => new DesignTypographyResponse(c.Key, c.Version, c.IsOwn))]);
+        [.. MenuTypographies.For(t.Key).Select(c => new DesignTypographyResponse(c.Key, c.Version, c.IsOwn))], t.Offered);
 }
 
 /// <summary>An approved font combination; the first is the default for a new choice.</summary>

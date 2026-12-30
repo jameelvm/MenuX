@@ -22,6 +22,14 @@ public sealed record DesignTemplate(
 {
     public const string PaletteOption = "palette";
 
+    /// <summary>
+    /// False withdraws the template: only menus saved with it may still choose it, everything published stays. Set it on
+    /// the newest version, and never take an entry off the list instead (MB-7).
+    /// </summary>
+    public bool Offered { get; init; } = true;
+
+    public bool IsAvailableTo(string? savedTemplate) => Offered || Key == savedTemplate;
+
     /// <summary>Every choice, the palette first.</summary>
     public IReadOnlyList<DesignOption> Options => [new(PaletteOption, [.. Palettes.Select(p => p.Key)]), .. OtherOptions];
 
@@ -120,15 +128,21 @@ public static class MenuDesigns
     /// <summary>
     /// The design for a choice, in the newest version of the template and of the font combination; options that aren't
     /// named get their default, and no combination means the template's own fonts. Null, with messages by field, if
-    /// anything isn't on the approved list.
+    /// anything isn't on the approved list, or was withdrawn and isn't the template the menu is saved with.
     /// </summary>
     public static MenuDesign? Choose(
-        string? template, IReadOnlyDictionary<string, string>? options, string? typography, Action<string, string> error)
+        string? template, IReadOnlyDictionary<string, string>? options, string? typography, string? savedTemplate, Action<string, string> error)
     {
         ArgumentNullException.ThrowIfNull(error);
         if (Latest(template) is not { } found)
         {
             error("design.template", "Unknown design.");
+            return null;
+        }
+
+        if (!found.IsAvailableTo(savedTemplate))
+        {
+            error("design.template", "This design is no longer offered.");
             return null;
         }
 

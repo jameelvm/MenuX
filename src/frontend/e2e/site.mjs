@@ -14,7 +14,11 @@ import {
 
 const example = (name) =>
   JSON.parse(readFileSync(new URL(`../../../tests/guest-files/${name}`, import.meta.url), 'utf8'));
-const code = (name) => name.padEnd(22, '0');
+/** 22 characters, as in a real QR address. */
+const code = (name) =>
+  name.length > 22
+    ? createHash('sha256').update(name).digest('hex').slice(0, 22)
+    : name.padEnd(22, '0');
 const text = ([en, ar]) => ({ ar, 'en-US': en });
 const usd = (amount) => ({ amount, currency: 'USD' });
 
@@ -199,6 +203,113 @@ const unknownFonts = designed({
   ...bistro,
   typography: { key: 'cafe-sign', own: false, version: 99 },
 });
+/** Menus that are hard to lay out, in the standard look and in every design: at `{menu}-{template}` and `…-ar`. */
+const longDish = (index) => ({
+  name: text([
+    [
+      'Slow-roasted shoulder of lamb with caramelised onions, toasted almonds, saffron rice and pomegranate molasses',
+      'Donaudampfschifffahrtsgesellschaftskapitänsschnitzel',
+      'Chef’s tasting plate for the whole table',
+    ][index % 3],
+    [
+      'كتف خروف مطهو ببطء مع البصل المكرمل واللوز المحمص وأرز الزعفران ودبس الرمان',
+      'والمستشفياتوالمطاعموالمقاهيوالاستراحات',
+      'طبق الشيف للمائدة كلها',
+    ][index % 3],
+  ]),
+  description: text([
+    'Marinated overnight, roasted for eight hours and finished over charcoal. '.repeat(4).trim(),
+    'متبل طوال الليل ومشوي لمدة ثماني ساعات ثم يُنهى على الفحم. '.repeat(4).trim(),
+  ]),
+});
+const LABELS = {
+  allergens: [...new Set(snapshot.sections.flatMap((s) => s.items.flatMap((i) => i.allergens)))],
+  dietary: [...new Set(snapshot.sections.flatMap((s) => s.items.flatMap((i) => i.dietary)))],
+};
+const hard = {
+  ...snapshot,
+  name: text([
+    'Weekend Brunch, Lunch and Early Dinner Menu for Families and Friends',
+    'قائمة الفطور المتأخر والغداء والعشاء المبكر للعائلات والأصدقاء',
+  ]),
+  description: longDish(0).description,
+  sections: snapshot.sections.slice(0, 4).map((s, section) => ({
+    ...s,
+    name:
+      section % 2
+        ? text([
+            'From the charcoal grill, served with bread and pickles',
+            'من مشاوي الفحم، تُقدم مع الخبز والمخللات',
+          ])
+        : s.name,
+    description: longDish(0).description,
+    items: s.items.slice(0, 5).map((i, index) => ({
+      ...i,
+      ...(index === 3 ? {} : longDish(index)),
+      ...LABELS,
+      calories: 1250,
+      soldOut: index === 1,
+      price: index % 2 ? usd(1_234_567) : null,
+      variants:
+        index % 2
+          ? []
+          : Array.from({ length: 6 }, (_, v) => ({
+              calories: 2100,
+              id: id(`size ${section} ${index} ${v}`),
+              name: text(['Sharing platter for four to six people', 'طبق للمشاركة لأربعة إلى ستة']),
+              price: usd(12_500 + v * 111_111),
+            })),
+    })),
+  })),
+};
+const tiny = {
+  ...snapshot,
+  description: {},
+  sections: [
+    {
+      ...snapshot.sections[0],
+      items: snapshot.sections[0].items.slice(0, 2).map((i) => ({
+        ...i,
+        allergens: [],
+        description: {},
+        dietary: [],
+        image: null,
+        modifierGroups: [],
+      })),
+    },
+  ],
+};
+const large = {
+  ...snapshot,
+  sections: [1, 2, 3].flatMap((round) =>
+    snapshot.sections.map((s) => ({
+      ...s,
+      id: id(`${s.id} ${round}`),
+      items: s.items.map((i) => ({ ...i, id: id(`${i.id} ${round}`) })),
+    })),
+  ),
+};
+export const DESIGNS = {
+  standard: undefined,
+  'classic-heritage': heritage,
+  'garden-fresh': garden,
+  'modern-minimal': example('snapshot-design-modern-minimal.json').design,
+  'rustic-vintage': example('snapshot-design-rustic-vintage.json').design,
+  'contemporary-arabic': example('snapshot-design-contemporary-arabic.json').design,
+  'dark-elegance': example('snapshot-design-dark-elegance.json').design,
+  'modern-bistro': bistro,
+  'rustic-bistro': trattoria,
+};
+const difficult = Object.entries({ hard, tiny, large }).flatMap(([menu, content]) =>
+  Object.entries(DESIGNS).map(([template, design]) => ({
+    name: `${menu}-${template}`,
+    ...(menu === 'hard' && {
+      businessName: 'The Old Harbour Seafood, Grill and Garden Restaurant',
+      locationName: 'Riverside Promenade, next to the Museum of Modern Art',
+    }),
+    ...designed(design, content),
+  })),
+);
 const lunch = example('manifest.json'); // Mondays 11:00 to 15:00, New York
 
 const manifests = {
@@ -238,6 +349,15 @@ const manifests = {
       [name, { ...reference, menus }],
       [`${name}-ar`, { ...reference, defaultLanguage: 'ar', menus }],
     ]),
+  ),
+  ...Object.fromEntries(
+    difficult.flatMap(({ name, menus, businessName, locationName }) => {
+      const names = businessName ? { businessName, locationName } : {};
+      return [
+        [name, { ...reference, ...names, menus }],
+        [`${name}-ar`, { ...reference, ...names, defaultLanguage: 'ar', menus }],
+      ];
+    }),
   ),
   lunch,
   several: {
@@ -286,6 +406,7 @@ export const files = new Map([
     ownFonts,
     unknownFonts,
     ...combinations,
+    ...difficult,
   ].map((d) => [`/${d.key}`, d.content]),
   [`/${lunch.menus[0].snapshotKey}`, example('snapshot.json')],
   [`/data/qr/${code('revoked')}.json`, { status: 'revoked' }],

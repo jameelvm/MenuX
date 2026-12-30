@@ -377,6 +377,7 @@
   "design.reset": "Reset to original style",
   "design.noStyle": "The MenuX look has no style settings. Choose another template to change colors and decoration.",
   "design.choose": "Choose a template",
+  "design.withdrawn": "No longer offered. This menu can keep it, but can't return to it after you save another template.",
   "design.previous": "Previous template",
   "design.next": "Next template",
   "design.undo": "Undo",

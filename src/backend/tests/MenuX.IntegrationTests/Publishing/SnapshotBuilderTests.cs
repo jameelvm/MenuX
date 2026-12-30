@@ -275,7 +275,7 @@ public sealed class SnapshotBuilderTests
 
     internal static MenuPublishDesign ExampleDesign(string palette, string template = "classic-heritage", string? typography = null)
     {
-        var design = MenuDesigns.Choose(template, new Dictionary<string, string> { ["palette"] = palette }, typography, (_, _) => { })!;
+        var design = MenuDesigns.Choose(template, new Dictionary<string, string> { ["palette"] = palette }, typography, null, (_, _) => { })!;
         var version = MenuDesigns.Of(design);
         var fonts = design.Typography is { } t ? MenuTypographies.Of(t) : null;
         return new MenuPublishDesign(

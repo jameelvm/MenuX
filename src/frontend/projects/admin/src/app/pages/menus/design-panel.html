@@ -58,6 +58,9 @@
               <span class="muted small">{{
                 'design.' + (look?.template ?? 'standard') + '.text' | t
               }}</span>
+              @if (look && !look.offered) {
+                <span class="small design-withdrawn">{{ 'design.withdrawn' | t }}</span>
+              }
             </button>
           }
         </div>
