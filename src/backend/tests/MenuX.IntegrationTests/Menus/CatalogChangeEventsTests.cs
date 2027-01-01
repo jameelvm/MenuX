@@ -230,7 +230,7 @@ public sealed class CatalogChangeEventsTests(PostgresFixture db, LocalStackFixtu
         }
 
         Assert.DoesNotContain(await CatalogEventsAsync(tenant), e => e.Unsent);
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
+        await worker.DrainAsync(QueueNames.Events);
     }
 
     private static async Task SendAsync(WorkerHarness worker, Guid tenant, string type, object payload, Guid messageId) =>

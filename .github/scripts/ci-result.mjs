@@ -1,4 +1,4 @@
-// The last job of ci.yml, the one check GitHub requires. It fails unless every job succeeded and every test that
+// The last job of ci.yml, the one check GitHub requires, and of nightly.yml. It fails unless every job succeeded and every test that
 // exists was run: the jobs run only parts of the suites, so a test missing in all parts must not go unnoticed.
 //   NEEDS='{…}' node .github/scripts/ci-result.mjs <folder with the downloaded reports>
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -126,7 +126,7 @@ export function summary(groups, problems) {
       .replace(/[\r\n|]+/g, ' ')
       .replace(/</g, '&lt;');
   const count = (tests, wanted) => tests.filter(({ status }) => status === wanted).length;
-  const lines = [problems.length === 0 ? '## All checks passed' : '## Not ready to merge', ''];
+  const lines = [problems.length === 0 ? '## All checks passed' : '## Something is wrong', ''];
   lines.push(...problems.map((problem) => `- ${cell(problem)}`), '');
   if (groups.length > 0) {
     lines.push('| Tests | Passed | Failed | Skipped |', '|---|---|---|---|');
@@ -196,7 +196,7 @@ export function evaluate(needs, folder) {
       problems.push(`The list of ${suite} tests is missing.`);
     }
   }
-  if (!groups.some(({ suite }) => suite === 'unit')) {
+  if (needs.frontend && !groups.some(({ suite }) => suite === 'unit')) {
     problems.push('The reports of the frontend unit tests are missing.');
   }
   problems.push(...testProblems({ expected, groups }));

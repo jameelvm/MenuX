@@ -65,7 +65,10 @@ test('a failed test, an empty report and an unexplained skip stop the merge; an 
 });
 
 test('reports that never arrived stop the merge', () => {
-  assert.equal(evaluate({ changes: code }, 'no such folder').problems.length, 3);
+  assert.equal(
+    evaluate({ changes: code, frontend: { result: 'success' } }, 'no such folder').problems.length,
+    3,
+  );
   assert.deepEqual(
     evaluate({ changes: documents, backend: { result: 'skipped' } }, 'no such folder').problems,
     [],

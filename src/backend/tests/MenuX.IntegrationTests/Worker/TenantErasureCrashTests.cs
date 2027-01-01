@@ -289,12 +289,14 @@ public sealed class TenantErasureCrashTests(PostgresFixture db, LocalStackFixtur
     [Fact]
     public async Task A_worker_that_dies_after_any_change_is_replaced_by_one_that_finishes_the_erase()
     {
-        while (await _worker.RelayAsync() > 0)
-        {
-            // Messages that earlier tests left behind.
-        }
-
-        await _worker.DrainAsync(QueueNames.Tenancy, maxPolls: 200);
+        // The worker handles every business that is due, and the steps are counted: erases that earlier tests left
+        // unfinished wait until tomorrow, and their messages are handled now.
+        await Sql.ExecuteAsync(Admin, """
+            UPDATE tenancy.tenants SET deletion_requested_at = now() WHERE status = 'pending_deletion';
+            UPDATE tenancy.tenant_deletion_module_status SET next_attempt_at = now() + interval '1 day' WHERE status <> 'done';
+            """);
+        await _worker.RunSupervisorAsync();
+        await _worker.ClearLeftoversAsync(QueueNames.Tenancy);
         var shared = await CreateUserAsync();
         var other = await SeedAsync(shared, doomed: false);
         var before = await CountsAsync(other);

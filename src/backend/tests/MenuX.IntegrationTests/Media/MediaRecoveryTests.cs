@@ -134,7 +134,7 @@ public sealed class MediaRecoveryTests(PostgresFixture db, LocalStackFixture loc
         Assert.Equal(crashedPhoto.Length + busyPhoto.Length + failingPhoto.Length, pendingBefore);
 
         await worker.RelayDynamoAsync();
-        await worker.DrainAsync(QueueNames.Media, maxPolls: 40);
+        await worker.DrainAsync(QueueNames.Media);
 
         var done = await GetAsync(owner, tenant, crashed.Id);
         Assert.Equal(MediaStatus.Ready, done.Status);

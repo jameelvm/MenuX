@@ -269,6 +269,7 @@ Approved as a plan in five steps, each its own pull request: (1) parallel jobs a
 - **CI-4 — Cancelling.** [S] A newer push replaces the run of the same pull request; runs on `main` are never cancelled.
 - **CI-5 — Diagnostics.** [S] Reports are available when a job fails. [D] Kept for 7 days: test reports, container logs, browser traces and screenshots. No automatic retries.
 - **CI-6 — Whole-app test as the last step** [S], isolated and repeatable. **Security findings** are only reported at first [S].
+- **Nightly run (step 3)** [D]: `nightly.yml`, 03:17 UTC and by hand, only adds to CI-1. All backend tests twice, each time in a new random order; every browser test twice, also in the released Chrome and Edge; the loading speed of the standard look and all designs in English and Arabic. xUnit takes the order from a `.uniqueid` file next to the tests (its seed has no effect), so the text shown in the job name repeats a failed order. Security scans follow in step 4.
 - **Reason [D]:** the browser job had reached its limit of 20 minutes (both runs of PR #67 were stopped there), and pull requests could be merged before the tests had finished.
 
 ### 1l. Menu Builder decisions (product owner, 2026-12-27)

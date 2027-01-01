@@ -184,8 +184,9 @@ public sealed class WorkerHarness : IAsyncDisposable
     /// <summary>
     /// Polls until a receive returns nothing. Uses short polls (no wait): LocalStack answers them from one queue
     /// copy, so an empty answer means empty, and a long poll would add a second of idle waiting to every drain.
+    /// The limit only stops an endless loop: other tests may have left hundreds of messages, 10 come with each poll.
     /// </summary>
-    public async Task<int> DrainAsync(string queue, int maxPolls = 20)
+    public async Task<int> DrainAsync(string queue, int maxPolls = 200)
     {
         var total = 0;
         var processor = _provider.GetRequiredService<SqsMessageProcessor>();

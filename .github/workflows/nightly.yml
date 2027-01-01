@@ -1,0 +1,205 @@
+# Extra checks every night, on top of ci.yml, which already runs every test on every pull request (doc 13 §1m, CI-1).
+# They look for tests that depend on luck or on each other, and for what changes without us, such as new browsers.
+# No deployment, no cloud credentials, no secrets. GitHub sends an email when a run fails.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # UTC; not on the hour, when GitHub is busiest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  backend:
+    name: All backend tests, order ${{ github.run_number }}-${{ matrix.order }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [a, b]
+    defaults:
+      run:
+        working-directory: src/backend
+    env:
+      # xUnit derives the order of the tests from this text. To repeat a failed run, here or on your own computer, put the
+      # same text into the same two files (below).
+      ORDER: nightly-${{ github.run_number }}-${{ matrix.order }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/backend/global.json
+
+      - name: Restore
+        run: dotnet restore MenuX.slnx
+
+      - name: Build (warnings are errors)
+        run: dotnet build MenuX.slnx --no-restore --configuration Release
+
+      - name: Choose the order, and list all tests for the last job
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/reports"
+          for suite in Architecture Integration; do
+            tests="tests/MenuX.${suite}Tests/bin/Release/net10.0/MenuX.${suite}Tests"
+            printf %s "$ORDER" > "$tests.uniqueid"
+            dotnet "$tests.dll" -list tests/json -preEnumerateTheories -noColor > "$GITHUB_WORKSPACE/reports/list.backend.$suite.json"
+          done
+
+      - name: Architecture tests
+        run: >-
+          dotnet test --project tests/MenuX.ArchitectureTests/MenuX.ArchitectureTests.csproj --no-build
+          --configuration Release --fail-skips on --results-directory "$GITHUB_WORKSPACE/reports"
+          --report-xunit-ctrf --report-xunit-ctrf-filename "result.backend.architecture-$ORDER.json"
+
+      - name: Integration tests, all in one piece
+        if: ${{ !cancelled() }}
+        timeout-minutes: 28 # less than the job has, so that the reports are still kept
+        env:
+          MENUX_CONTAINER_LOGS: ${{ github.workspace }}/reports/containers
+        run: >-
+          dotnet test --project tests/MenuX.IntegrationTests/MenuX.IntegrationTests.csproj --no-build
+          --configuration Release --fail-skips on --results-directory "$GITHUB_WORKSPACE/reports"
+          --report-xunit-ctrf --report-xunit-ctrf-filename "result.backend.integration-$ORDER.json"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-backend-${{ matrix.order }}
+          path: reports
+          retention-days: 14
+          overwrite: true # when a job is run again
+
+  browsers:
+    name: Guest app twice, ${{ matrix.browser }}${{ matrix.installed && ' (real browser)' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # the projects of playwright.config.mjs
+          - { browser: chrome-phone, engine: chromium }
+          - { browser: safari-phone, engine: webkit }
+          - { browser: safari-computer, engine: webkit }
+          - { browser: edge-computer, engine: chromium }
+          - { browser: firefox-computer, engine: firefox }
+          # The released Chrome and Edge that guests have, as installed on GitHub's machines.
+          - { browser: chrome-phone, installed: true }
+          - { browser: edge-computer, installed: true }
+    defaults:
+      run:
+        working-directory: src/frontend
+    env:
+      MENUX_INSTALLED_BROWSERS: ${{ matrix.installed && '1' || '' }}
+      REPORT: ${{ matrix.browser }}${{ matrix.installed && '-real' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: src/frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Install the browser
+        if: matrix.engine
+        run: npx playwright install --with-deps ${{ matrix.engine }}
+
+      - name: Version of the real browser
+        if: matrix.installed
+        run: ${{ matrix.browser == 'edge-computer' && 'microsoft-edge' || 'google-chrome' }} --version
+
+      - name: Build public and its preview
+        run: npx ng build public && npm run build:preview
+
+      - name: List the tests, for the last job
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/reports"
+          npx playwright test --project=${{ matrix.browser }} --repeat-each=2 --list --reporter=json > "$GITHUB_WORKSPACE/reports/list.browser.$REPORT.json"
+
+      - name: Every browser test, twice
+        timeout-minutes: 20 # less than the job has, so that the reports are still kept
+        run: MENUX_RESULTS="$GITHUB_WORKSPACE/reports/result.browser.$REPORT.json" npx playwright test --project=${{ matrix.browser }} --repeat-each=2
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-browser-${{ env.REPORT }}
+          path: |
+            reports
+            src/frontend/dist/e2e-page
+          retention-days: 14
+          overwrite: true # when a job is run again
+
+  speed:
+    name: Loading speed of every design
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: src/frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build public and its preview
+        run: npx ng build public && npm run build:preview
+
+      - name: Speed check of the standard look and all designs, English and Arabic (NFR-PERF-01)
+        run: node scripts/check-guest-speed.mjs --designs
+
+  result:
+    name: Nightly result
+    needs: [backend, browsers, speed]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the reports
+        continue-on-error: true # the next step says what is missing
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: report-*
+          path: reports
+
+      - name: Every job succeeded and every test ran
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node .github/scripts/ci-result.mjs reports
