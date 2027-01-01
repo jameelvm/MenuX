@@ -1,0 +1,39 @@
+# Pull requests for package updates. They run the same checks as any other (ci.yml); nothing is merged by itself.
+# Small updates come once a month, in one pull request per kind. A fix for a known weakness comes at once, if "Dependabot
+# security updates" is switched on in the repository's settings. A merged update also changes docs/architecture/versions.md.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /src/backend
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7 # a harmful release is usually found within days; security fixes don't wait
+    open-pull-requests-limit: 3
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /src/frontend
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      angular: # these only work together
+        patterns: ["@angular/*", typescript]
+      small-updates:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      small-updates:
+        update-types: [minor, patch]
