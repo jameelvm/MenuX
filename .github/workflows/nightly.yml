@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: "17 3 * * *" # UTC; not on the hour, when GitHub is busiest
   workflow_dispatch:
+  push: # TEMPORARY, for the first try; removed before the pull request
+    branches: [ci/nightly]
 
 permissions:
   contents: read
