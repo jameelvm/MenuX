@@ -129,6 +129,7 @@ Every requirement is tagged with where it came from:
 | 0.3 | 2026-12-28 | **Quality check of the eight designs (FR-MENU-13; product owner).** Reason: records how a design is withdrawn, how released files are protected, and the loading speed with a design. Changes: doc 13 §1l; doc 04 §6.2.1; `openapi.v1.json` (`offered` in the design list). No ADR status changed. |
 | 0.3 | 2026-12-30 | **Cleanup of old menu versions, set by a Super Admin (D8-10; product owner).** Reason: the age was fixed at 12 months in D5-5; a Super Admin can now change it for all businesses, or switch the cleanup off. Changes: doc 13 §1k (D8-10, 8e-7 no longer on hold) and D5-5; doc 04 §4.1 (retention, photo copies); doc 06; doc 07 (P8b, version fields); doc 08 (settings and counts); doc 11 (note in ADR-10); `openapi.v1.json`; `CLAUDE.md`. No ADR status changed. |
 | 0.3 | 2026-12-30 | **Final validation before AWS (slice 8f).** Reason: records the results and two checks found for the AWS phase. Changes: doc 13 §1k (8f results); doc 10 §12.7 (A13 sign-out with Cognito, A14 lifecycle rule for old file versions). Tests only; no ADR status changed. |
+| 0.3 | 2027-01-01 | **CI in parallel jobs with one required result (CI-1…CI-6; product owner).** Reason: the browser job had reached its time limit, and a merge was possible before the tests had finished. Changes: new doc 13 §1m; `.github/workflows/ci.yml`. No test removed or moved; no ADR status changed. |
 
 ### What changed in Rev 0.3, by document
 

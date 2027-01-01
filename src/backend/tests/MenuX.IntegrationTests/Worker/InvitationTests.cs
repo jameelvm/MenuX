@@ -316,6 +316,7 @@ public sealed class InvitationTests(PostgresFixture db, LocalStackFixture localS
         var emails = worker.Services.GetRequiredService<FakeInvitationEmails>();
         using var owner = await _api.SignInAsync("inv-owner");
         using var person = await _api.SignInAsync("inv-mail");
+        await worker.ClearLeftoversAsync(QueueNames.Notifications);
         var tenant = await owner.CreateTenantAsync();
         var address = await AddressAsync(person);
         var id = (await InviteAsync(owner, tenant, address, "editor")).Id;

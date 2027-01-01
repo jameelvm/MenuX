@@ -68,7 +68,11 @@ public sealed class PostgresFixture : IAsyncLifetime
         await MenuX.Infrastructure.Persistence.SqlMigrationRunner.ApplyAsync(OwnerConnectionString, MigrationCatalog.All);
     }
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await ContainerLogs.SaveAsync(_container, "postgres");
+        await _container.DisposeAsync();
+    }
 
     /// <summary>App-role connection string with its own pool (optionally a single connection).</summary>
     public string App(int? maxPoolSize = null, string? applicationName = null)
