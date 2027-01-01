@@ -3,9 +3,10 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Browser checks of the guest app (slice 7e, doc 04 §6.2.2) against its production build and example files.
  * CI uses Playwright's own browsers. Locally Chrome and Edge are the installed ones; Safari's engine and Firefox need
- * `npx playwright install webkit firefox` once.
+ * `npx playwright install webkit firefox` once. The nightly run also uses the installed Chrome and Edge.
  */
-const installed = (channel) => (process.env.CI ? {} : { channel });
+const installed = (channel) =>
+  process.env.CI && !process.env.MENUX_INSTALLED_BROWSERS ? {} : { channel };
 
 export default defineConfig({
   testDir: 'e2e',

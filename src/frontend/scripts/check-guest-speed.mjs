@@ -3,13 +3,14 @@
 //   npx ng build public && node scripts/check-guest-speed.mjs
 // Without names: the standard look. With names of example addresses (`e2e/site.mjs`), those pages, such as a design:
 //   node scripts/check-guest-speed.mjs trattoria trattoria-ar
+// With --designs: the standard look and every design, each in English and Arabic (the nightly run).
 // A simulation on a fast computer: the real phone on a real 4G connection is a separate check in the AWS phase.
 import { existsSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { launch } from 'chrome-launcher';
 import lighthouse from 'lighthouse';
 import { PORT, start } from '../e2e/server.mjs';
-import { addresses } from '../e2e/site.mjs';
+import { DESIGNS, addresses } from '../e2e/site.mjs';
 
 // GitHub's Linux machines don't allow Chrome's sandbox for a downloaded browser; only our own files are opened.
 const FLAGS = ['--headless=new', ...(process.env.CI ? ['--no-sandbox'] : [])];
@@ -22,7 +23,25 @@ const server = await start();
 const chromePath = existsSync(chromium.executablePath()) ? chromium.executablePath() : undefined;
 let failed = false;
 
-const named = process.argv.slice(2).map((name) => {
+/** The example page of each design; a new design without one stops the check instead of being left out. */
+const PAGES = {
+  standard: ['menu', 'arabic'],
+  'classic-heritage': ['heritage', 'heritageArabic'],
+  'garden-fresh': ['garden', 'gardenArabic'],
+  'modern-minimal': ['minimal', 'minimalArabic'],
+  'rustic-vintage': ['rustic', 'rusticArabic'],
+  'contemporary-arabic': ['arch', 'archArabic'],
+  'dark-elegance': ['dark', 'darkArabic'],
+  'modern-bistro': ['bistro', 'bistroArabic'],
+  'rustic-bistro': ['turns', 'turnsArabic'],
+};
+const names = process.argv
+  .slice(2)
+  .flatMap((name) =>
+    name === '--designs' ? Object.keys(DESIGNS).flatMap((design) => PAGES[design] ?? design) : name,
+  );
+
+const named = names.map((name) => {
   if (!addresses[name]) {
     throw new Error(`No example address is called "${name}".`);
   }

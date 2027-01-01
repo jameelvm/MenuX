@@ -41,17 +41,17 @@ public sealed class PublicationEventsDeliveryTests(PostgresFixture db, LocalStac
 
         await SendAsync(worker, tenant, PublishingEvents.MenuPublicationCommitted,
             new MenuPublicationCommittedEvent(menu.Id, Guid.CreateVersion7(), PublicationTypes.Publish, 1, 1, seq));
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
+        await worker.DrainAsync(QueueNames.Events);
         Assert.False((await HeaderAsync(tenant, menu.Id))["hasUnpublishedChanges"].BOOL);
 
         await SendAsync(worker, tenant, PublishingEvents.MenuPublicationCommitted,
             new MenuPublicationCommittedEvent(menu.Id, Guid.CreateVersion7(), PublicationTypes.Rollback, 1, 2, null));
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
+        await worker.DrainAsync(QueueNames.Events);
         Assert.True((await HeaderAsync(tenant, menu.Id))["hasUnpublishedChanges"].BOOL);
 
         await SendAsync(worker, tenant, PublishingEvents.MenuPublishUnchanged,
             new MenuPublishUnchangedEvent(menu.Id, Guid.CreateVersion7(), 1, 2, seq));
-        await worker.DrainAsync(QueueNames.Events, maxPolls: 100);
+        await worker.DrainAsync(QueueNames.Events);
         var header = await HeaderAsync(tenant, menu.Id);
         Assert.False(header["hasUnpublishedChanges"].BOOL);
         Assert.Equal("2", header["publicationRevision"].N);
