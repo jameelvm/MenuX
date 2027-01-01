@@ -117,4 +117,20 @@ public sealed class SqsEmulatorBehaviourTests(PostgresFixture db, LocalStackFixt
         Assert.Single(back);
         Assert.Equal("{\"poison\":true}", back[0].Body);
     }
+
+    /// <summary>The helper the other tests rely on: one receive returns at most 10 messages.</summary>
+    [Fact]
+    public async Task Looking_into_a_queue_sees_every_message_and_leaves_them_visible()
+    {
+        await using var worker = await WorkerHarness.CreateAsync(db, localStack);
+        var url = (await worker.Sqs.CreateQueueAsync($"peek-{Guid.NewGuid():N}", Ct)).QueueUrl;
+        for (var i = 0; i < 25; i++)
+        {
+            await worker.Sqs.SendMessageAsync(url, "{}", Ct);
+        }
+
+        Assert.Equal(25, (await worker.PeekAsync(url)).DistinctBy(m => m.MessageId).Count());
+        Assert.Equal(25, (await worker.PeekAsync(url)).DistinctBy(m => m.MessageId).Count());
+        await worker.Sqs.DeleteQueueAsync(url, Ct);
+    }
 }

@@ -259,6 +259,18 @@ Reason (found while planning slice 5e): the catalog event handler finds the affe
 
 **D5-6 — Branches:** documentation on `docs/week5-gate-decisions`, created from `main` at `154a4cd` (includes PR #22); implementation on `week5/publishing`, created after this branch is merged, with the implementation breakdown reviewed before any code.
 
+### 1m. CI decisions (product owner, 2027-01-01)
+
+Approved as a plan in five steps, each its own pull request: (1) parallel jobs and one result, (2) the rule on `main` (set by the product owner in GitHub), (3) nightly workflow, (4) dependency and security scans, (5) a browser test through the whole app.
+
+- **CI-1 — Every test on every pull request.** [S] All current tests, every protected one included, stay on pull requests; a nightly run only adds checks. This keeps D6-19.
+- **CI-2 — One required check, "CI result".** [S] It fails if a required job fails or is unexpectedly skipped. [D] It also compares the reports with the full list of backend and browser tests, so a test that no job ran is noticed, and accepts a skipped browser test only for an agreed reason. Only a change of nothing but documents may skip the jobs (`docs/api` counts as code).
+- **CI-3 — Same infrastructure.** [S] Testcontainers with PostgreSQL, DynamoDB Local, LocalStack and Keycloak, no AWS, no AI service. [D] The backend tests run in three parts, each with its own containers; the worker tests still run one at a time within a part.
+- **CI-4 — Cancelling.** [S] A newer push replaces the run of the same pull request; runs on `main` are never cancelled.
+- **CI-5 — Diagnostics.** [S] Reports are available when a job fails. [D] Kept for 7 days: test reports, container logs, browser traces and screenshots. No automatic retries.
+- **CI-6 — Whole-app test as the last step** [S], isolated and repeatable. **Security findings** are only reported at first [S].
+- **Reason [D]:** the browser job had reached its limit of 20 minutes (both runs of PR #67 were stopped there), and pull requests could be merged before the tests had finished.
+
 ### 1l. Menu Builder decisions (product owner, 2026-12-27)
 
 Claude reviewed the product owner's two briefs and the template reference pack and proposed a plan; the product owner **approved it in writing** with the decisions below. A MenuX-controlled design layer on top of the existing menus: catalog, menu editing and publishing aren't rewritten. No accepted ADR changes.

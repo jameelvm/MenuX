@@ -28,7 +28,11 @@ public sealed class KeycloakFixture : IAsyncLifetime
         Authority = new Uri(new Uri(_container.GetBaseAddress()), "realms/menux").ToString();
     }
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await ContainerLogs.SaveAsync(_container, "keycloak");
+        await _container.DisposeAsync();
+    }
 }
 
 /// <summary>

@@ -70,6 +70,7 @@ public sealed class LocalStackFixture : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         S3?.Dispose();
+        await ContainerLogs.SaveAsync(_container, "localstack");
         await _container.DisposeAsync();
     }
 }
@@ -202,6 +203,16 @@ public sealed class WorkerHarness : IAsyncDisposable
         throw new InvalidOperationException($"Queue {queue} did not drain after {maxPolls} polls.");
     }
 
+    /// <summary>Handles what earlier tests left for this queue, for a test that counts its own messages. Worker tests run one at a time.</summary>
+    public async Task ClearLeftoversAsync(string queue)
+    {
+        while (await RelayAsync() > 0)
+        {
+        }
+
+        await DrainAsync(queue);
+    }
+
     public Task RunSupervisorAsync() => _provider.GetRequiredService<TenantDeletionSupervisor>().RunOnceAsync();
 
     /// <summary>One supervisor pass and everything it enqueued for <paramref name="tenantId"/>.</summary>
@@ -248,18 +259,41 @@ public sealed class WorkerHarness : IAsyncDisposable
         return (attributes.ApproximateNumberOfMessages, attributes.ApproximateNumberOfMessagesNotVisible);
     }
 
+    /// <summary>
+    /// Every visible message. One receive returns at most 10, and the queues are shared by all worker tests, so each
+    /// batch is hidden while the next one is read; afterwards all are visible again.
+    /// </summary>
     public async Task<List<Message>> PeekAsync(string url, int waitSeconds = 1)
     {
-        var response = await Sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+        var all = new List<Message>();
+        try
         {
-            QueueUrl = url,
-            MaxNumberOfMessages = 10,
-            WaitTimeSeconds = waitSeconds,
-            VisibilityTimeout = 0,
-            MessageAttributeNames = ["All"],
-            MessageSystemAttributeNames = ["All"],
-        });
-        return response.Messages ?? [];
+            while (true)
+            {
+                var response = await Sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+                {
+                    QueueUrl = url,
+                    MaxNumberOfMessages = 10,
+                    WaitTimeSeconds = all.Count == 0 ? waitSeconds : 0,
+                    VisibilityTimeout = 60,
+                    MessageAttributeNames = ["All"],
+                    MessageSystemAttributeNames = ["All"],
+                });
+                if (response.Messages is not { Count: > 0 } batch)
+                {
+                    return all;
+                }
+
+                all.AddRange(batch);
+            }
+        }
+        finally
+        {
+            foreach (var message in all)
+            {
+                await Sqs.ChangeMessageVisibilityAsync(url, message.ReceiptHandle, 0);
+            }
+        }
     }
 
     /// <summary>

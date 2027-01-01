@@ -13,8 +13,19 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 2 : 4,
-  reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:4311', trace: 'retain-on-failure' },
+  // In CI also a page with traces and screenshots, and the results for the last job (.github/scripts/ci-result.mjs).
+  reporter: process.env.CI
+    ? [
+        ['list'],
+        ['html', { open: 'never', outputFolder: 'dist/e2e-page' }],
+        ['json', { outputFile: process.env.MENUX_RESULTS ?? 'dist/e2e-results.json' }],
+      ]
+    : 'list',
+  use: {
+    baseURL: 'http://127.0.0.1:4311',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
   projects: [
     { name: 'chrome-phone', use: { ...devices['Pixel 7'], ...installed('chrome') } },
     { name: 'safari-phone', use: { ...devices['iPhone 15'] } },

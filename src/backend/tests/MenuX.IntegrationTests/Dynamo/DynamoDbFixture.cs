@@ -67,6 +67,7 @@ public sealed class DynamoDbFixture : IAsyncLifetime
         finally
         {
             Client?.Dispose();
+            await ContainerLogs.SaveAsync(_container, "dynamodb");
             await _container.DisposeAsync();
         }
     }

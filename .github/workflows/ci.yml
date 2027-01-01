@@ -1,4 +1,5 @@
 # Build and test. No deployment, no cloud credentials, no secrets.
+# The jobs run side by side; "CI result" at the end is the one required check for merging (doc 13 §1m).
 name: CI
 
 on:
@@ -10,21 +11,47 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces the run of the same pull request. Every other run has a group of its own, so a run on main is
+# never cancelled, not even while it waits for a machine.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_NOLOGO: "true"
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
 
 jobs:
-  backend:
-    name: Backend build and tests
+  changes:
+    name: What changed
     runs-on: ubuntu-latest
-    # The step below runs the whole backend suite, integration tests included
-    # (about 19 min locally after slice 6c); 15 min was no longer enough.
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changed.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # a pull request is checked as merged into main: its first parent is main
+
+      - name: Only documents, or code too
+        id: changed
+        shell: bash # stops when one part of a pipe fails
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD | node .github/scripts/what-changed.mjs | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "code=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  backend-fast:
+    name: Backend build and architecture tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: src/backend
@@ -43,13 +70,87 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build MenuX.slnx --no-restore --configuration Release
 
-      # Protected test group "boundaries" (doc 10 §12.2). Register this job as a required
-      # status check in branch protection once the workflow has run on GitHub.
-      - name: Architecture and integration tests
-        run: dotnet test --solution MenuX.slnx --no-build --configuration Release
+      # Protected test group "boundaries" (doc 10 §12.2).
+      - name: Architecture tests
+        run: >-
+          dotnet test --project tests/MenuX.ArchitectureTests/MenuX.ArchitectureTests.csproj --no-build
+          --configuration Release --fail-skips on --results-directory "$GITHUB_WORKSPACE/reports"
+          --report-xunit-ctrf --report-xunit-ctrf-filename result.backend.architecture.json
+
+      - name: List all backend tests, for the last job
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/reports"
+          for suite in Architecture Integration; do
+            dotnet "tests/MenuX.${suite}Tests/bin/Release/net10.0/MenuX.${suite}Tests.dll" -list tests/json -preEnumerateTheories > "$GITHUB_WORKSPACE/reports/list.backend.$suite.json"
+          done
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-backend-fast
+          path: reports
+          retention-days: 7
+          overwrite: true # when a job is run again
+
+  backend-tests:
+    name: Backend tests, ${{ matrix.part }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Together these are all integration tests: new ones land in the last part by themselves, and the last job
+        # compares with the full list. Each part has its own PostgreSQL, DynamoDB, LocalStack and Keycloak.
+        include:
+          - part: publishing-failures
+            filter: --filter-class "*.FaultMatrixTests"
+          - part: publishing
+            filter: --filter-namespace MenuX.IntegrationTests.Publishing --filter-not-class "*.FaultMatrixTests"
+          - part: everything-else
+            filter: --filter-not-namespace MenuX.IntegrationTests.Publishing
+    defaults:
+      run:
+        working-directory: src/backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/backend/global.json
+
+      - name: Restore
+        run: dotnet restore MenuX.slnx
+
+      - name: Build (warnings are errors)
+        run: dotnet build MenuX.slnx --no-restore --configuration Release
+
+      - name: Integration tests
+        timeout-minutes: 12 # less than the job has, so that the reports are still kept
+        env:
+          MENUX_CONTAINER_LOGS: ${{ github.workspace }}/reports/containers
+        run: >-
+          dotnet test --project tests/MenuX.IntegrationTests/MenuX.IntegrationTests.csproj --no-build
+          --configuration Release ${{ matrix.filter }} --fail-skips on --results-directory "$GITHUB_WORKSPACE/reports"
+          --report-xunit-ctrf --report-xunit-ctrf-filename result.backend.${{ matrix.part }}.json
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-backend-${{ matrix.part }}
+          path: reports
+          retention-days: 7
+          overwrite: true # when a job is run again
 
   frontend:
     name: Frontend build and tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -79,6 +180,10 @@ jobs:
         working-directory: .
         run: node --test "infrastructure/cloudfront/*.test.mjs"
 
+      - name: Check of the CI scripts themselves
+        working-directory: .
+        run: node --test .github/scripts/ci.test.mjs
+
       - name: Build the guest preview (part of the admin app, MB-8)
         run: npm run build:preview
 
@@ -88,13 +193,40 @@ jobs:
       - name: Build public
         run: npx ng build public
 
-      - name: Unit tests
-        run: npx ng test admin --watch=false && npx ng test public --watch=false
+      - name: Unit tests of the admin app
+        run: npx ng test admin --watch=false --reporters=default --reporters=json --output-file="$GITHUB_WORKSPACE/reports/result.unit.admin.json"
 
-  guest:
-    name: Guest app in browsers
+      - name: Unit tests of the guest app
+        if: ${{ !cancelled() }}
+        run: npx ng test public --watch=false --reporters=default --reporters=json --output-file="$GITHUB_WORKSPACE/reports/result.unit.guest.json"
+
+      - name: List all browser tests, for the last job
+        run: mkdir -p "$GITHUB_WORKSPACE/reports" && npx playwright test --list --reporter=json > "$GITHUB_WORKSPACE/reports/list.browser.all.json"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-frontend
+          path: reports
+          retention-days: 7
+          overwrite: true # when a job is run again
+
+  browsers:
+    name: Guest app, ${{ matrix.browser }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # the projects of playwright.config.mjs
+          - { browser: chrome-phone, engine: chromium }
+          - { browser: safari-phone, engine: webkit }
+          - { browser: safari-computer, engine: webkit }
+          - { browser: edge-computer, engine: chromium }
+          - { browser: firefox-computer, engine: firefox }
     defaults:
       run:
         working-directory: src/frontend
@@ -112,14 +244,81 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Install browsers
-        run: npx playwright install --with-deps chromium webkit firefox
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.engine }}
 
       - name: Build public and its preview
         run: npx ng build public && npm run build:preview
 
       - name: Browser, accessibility and size checks (D7-6, NFR-ACC-01, NFR-PERF-02)
-        run: npx playwright test
+        timeout-minutes: 12 # less than the job has, so that the reports are still kept
+        env:
+          MENUX_RESULTS: ${{ github.workspace }}/reports/result.browser.${{ matrix.browser }}.json
+        run: npx playwright test --project=${{ matrix.browser }}
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-browser-${{ matrix.browser }}
+          path: |
+            reports
+            src/frontend/dist/e2e-page
+          retention-days: 7
+          overwrite: true # when a job is run again
+
+  speed:
+    name: Guest app, loading speed
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: src/frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build public and its preview
+        run: npx ng build public && npm run build:preview
 
       - name: Speed check (NFR-PERF-01)
         run: node scripts/check-guest-speed.mjs
+
+  result:
+    name: CI result
+    needs: [changes, backend-fast, backend-tests, frontend, browsers, speed]
+    if: always() # a skipped check would count as passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the reports
+        if: needs.changes.outputs.code == 'true'
+        continue-on-error: true # the next step says what is missing
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: report-*
+          path: reports
+
+      - name: Every job succeeded and every test ran
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node .github/scripts/ci-result.mjs reports
