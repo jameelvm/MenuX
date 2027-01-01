@@ -59,6 +59,25 @@ describe('Menu hours', () => {
     expect(at(late, '2026-12-25T06:00Z')?.open).toBe(false);
   });
 
+  it('follows the clock changes of the location (daylight saving)', () => {
+    const sunday = { ...lunch, weekly: [{ day: 0, start: '11:00', end: '15:00' }] };
+    // Forward on Sunday 14 March 2027: 11:00 is 15:00 UTC that day, and was 16:00 UTC a week before.
+    expect(at(sunday, '2027-03-07T15:30Z')?.open).toBe(false);
+    expect(at(sunday, '2027-03-14T14:59Z')?.open).toBe(false);
+    expect(at(sunday, '2027-03-14T15:00Z')?.open).toBe(true);
+    expect(at(sunday, '2027-03-14T19:00Z')?.open).toBe(false);
+    // Back on Sunday 7 November 2027.
+    expect(at(sunday, '2027-11-07T15:59Z')?.open).toBe(false);
+    expect(at(sunday, '2027-11-07T16:00Z')?.open).toBe(true);
+
+    // The night itself, open from Saturday 22:00 to 02:30.
+    const night = { ...lunch, weekly: [{ day: 6, start: '22:00', end: '02:30' }] };
+    expect(at(night, '2027-03-14T06:59Z')?.open).toBe(true); // 01:59
+    expect(at(night, '2027-03-14T07:00Z')?.open).toBe(false); // the clock jumps to 03:00
+    expect(at(night, '2027-11-07T06:30Z')?.open).toBe(true); // 01:30 for the second time
+    expect(at(night, '2027-11-07T07:30Z')?.open).toBe(false); // 02:30
+  });
+
   it('replaces the weekly hours on the dates of an override', () => {
     const holidays: Schedule = {
       weekly: lunch.weekly,
