@@ -131,6 +131,7 @@ Every requirement is tagged with where it came from:
 | 0.3 | 2026-12-30 | **Final validation before AWS (slice 8f).** Reason: records the results and two checks found for the AWS phase. Changes: doc 13 §1k (8f results); doc 10 §12.7 (A13 sign-out with Cognito, A14 lifecycle rule for old file versions). Tests only; no ADR status changed. |
 | 0.3 | 2027-01-01 | **CI in parallel jobs with one required result (CI-1…CI-6; product owner).** Reason: the browser job had reached its time limit, and a merge was possible before the tests had finished. Changes: new doc 13 §1m; `.github/workflows/ci.yml`. No test removed or moved; no ADR status changed. |
 | 0.3 | 2027-01-01 | **Nightly run (CI step 3).** Reason: two tests had relied on the order of the tests; the nightly run looks for such problems. Changes: doc 13 §1m; `.github/workflows/nightly.yml`. No test moved out of pull requests; no ADR status changed. |
+| 0.3 | 2027-01-01 | **Security checks and Dependabot (CI step 4).** Reason: doc 09 asks for dependency scans; findings only report at first (CI-6). Changes: doc 13 §1m; `.github/workflows/security.yml`, `.github/dependabot.yml`. No ADR status changed. |
 
 ### What changed in Rev 0.3, by document
 

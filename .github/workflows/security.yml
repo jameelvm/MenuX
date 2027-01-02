@@ -1,0 +1,79 @@
+# Security checks every night. They only report and never stop a pull request (doc 13 §1m, CI-6): a red run means that
+# there is something to look at, and GitHub sends an email. Separate from nightly.yml, so that a finding doesn't hide a
+# failed test. Updates of packages come from Dependabot (dependabot.yml).
+name: Security
+
+on:
+  schedule:
+    - cron: "47 3 * * *" # UTC
+  workflow_dispatch:
+  pull_request: # only to try out a change of these checks themselves
+    paths:
+      - .github/workflows/security.yml
+      - .github/scripts/known-weaknesses.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    name: Packages with known weaknesses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/backend/global.json
+
+      - name: Restore (here a weakness must not stop it, so that the report can name it)
+        working-directory: src/backend
+        run: dotnet restore MenuX.slnx -p:TreatWarningsAsErrors=false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: src/frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Ask NuGet and npm
+        run: |
+          (cd src/backend && dotnet list MenuX.slnx package --no-restore --vulnerable --include-transitive --format json > "$RUNNER_TEMP/nuget.json")
+          cd src/frontend # npm ends with an error when it finds something; the next step reads the answers
+          npm audit --json > "$RUNNER_TEMP/npm.json" || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm-shipped.json" || true
+
+      - name: Nothing found
+        run: node .github/scripts/known-weaknesses.mjs "$RUNNER_TEMP/nuget.json" "$RUNNER_TEMP/npm.json" "$RUNNER_TEMP/npm-shipped.json"
+
+  code:
+    name: Code scan, ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # to list its findings under Security, Code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

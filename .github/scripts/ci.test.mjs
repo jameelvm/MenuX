@@ -9,6 +9,7 @@ import {
   summary,
   testProblems,
 } from './ci-result.mjs';
+import { npmFindings, nugetFindings } from './known-weaknesses.mjs';
 import { onlyDocuments } from './what-changed.mjs';
 
 const code = { result: 'success', outputs: { code: 'true' } };
@@ -99,4 +100,30 @@ test('a flaky browser test counts as failed, and the summary names it', () => {
     summary([{ name: 'browser: firefox', tests }], ['x']),
     /\*\*\[firefox\] opens\*\*: too\s+slow\n/,
   );
+});
+
+test('a known weakness is listed once, with where the package is used', () => {
+  const weak = {
+    id: 'Weak',
+    resolvedVersion: '1.0.0',
+    vulnerabilities: [{ severity: 'High', advisoryurl: 'x' }],
+  };
+  const project = { frameworks: [{ transitivePackages: [weak] }] };
+  assert.deepEqual(nugetFindings({ projects: [project, project, {}] }), [
+    { name: 'Weak 1.0.0', severity: 'high', link: 'x', where: 'backend' },
+  ]);
+  const tool = { name: 'tool', via: [{ severity: 'low', url: 'y' }] };
+  const user = { name: 'user', via: ['tool'] };
+  const where = (shipped) =>
+    npmFindings({ vulnerabilities: { tool, user } }, { vulnerabilities: shipped }).map(
+      (f) => f.where,
+    );
+  assert.deepEqual(where({}), ['build tools only']);
+  assert.deepEqual(where({ tool }), ['apps']);
+});
+
+test('a check that could not be made is not taken for a clean one', () => {
+  assert.throws(() => nugetFindings({ projects: [] }));
+  assert.throws(() => nugetFindings({ projects: [{}], problems: [{ level: 'error' }] }));
+  assert.throws(() => npmFindings({ error: {} }, { vulnerabilities: {} }));
 });
